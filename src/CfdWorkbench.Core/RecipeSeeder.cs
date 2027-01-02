@@ -51,7 +51,11 @@ public sealed record SetupSeedRequest(
     string? ClassRulePresetId = null,
     string? ClassRuleVersion = null,
     IReadOnlyList<FlaggedAcknowledgement>? FlaggedAcknowledgements = null,
-    bool AcknowledgeAllFlagged = false);
+    bool AcknowledgeAllFlagged = false,
+    bool RoundTipLeading = false,
+    bool RoundTipTrailing = false,
+    double? CornerLeMeters = null,
+    double? CornerTeMeters = null);
 
 public static class RecipeSeeder
 {

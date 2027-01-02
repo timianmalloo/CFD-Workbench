@@ -118,6 +118,7 @@ internal static class StudioCoreTests
         Check("Studio_Envelope_FormatChunkingReopenAndTamperRefusal", TestEnvelopeStudioRoundTrip);
         Check("Studio_SeedMaxSpan_EnforcesStatedUpperBoundAcrossPresets", TestSeedMaxSpanEnforcement);
         Check("Studio_BriefExtractor_PlainEnglishDisciplinesConstraintsAndSeedCommand", TestBriefExtractorAndSeedCompiler);
+        Check("Studio_Fr360_OfflinePresetCarriesReadTargetsAndNamesUnused", TestFr360OfflinePresetTargets);
         Check("Studio_SlashEdit_PlanformParityDualRailDeltaAndFlagValidation", TestSlashEditPlanformParityAndSiblings);
         Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
         Check("Studio_BriefExtractor_AWishForStiffnessIsNoNumber", TestStiffnessWish);
@@ -914,6 +915,58 @@ internal static class StudioCoreTests
         var depthOnly = StudioBriefExtractor.ExtractFromPlainText("riding depth under 0.5 m, 88 kg rider");
         Must(depthOnly.Document.FindConstraint("max_span")?.Tag.Kind != "@stated",
             "Depth 'under 0.5 m' without 'span' keyword must not mutate max_span to @stated");
+    }
+
+    private static void TestFr360OfflinePresetTargets()
+    {
+        const string prompt = "surf wing, 90 kg rider, 10 to 20 kn, area 850 cm2, span under 920 mm, root chord 115 mm, tip chord 20% of root, rounded tips";
+        var extracted = StudioBriefExtractor.ExtractFromPlainText(prompt);
+        Must(extracted.MatchedAnyField && extracted.Request is not null, "FR-360 prompt did not extract");
+
+        // 1. Even doc-only BuildSeedCommand carries --taper
+        string docOnlyCmd = StudioBriefExtractor.BuildSeedCommand(extracted.Document);
+        Must(docOnlyCmd.Contains("--taper 0.2", StringComparison.Ordinal), $"FR-360 doc-only dropped tip share (--taper): '{docOnlyCmd}'");
+
+        // 2. CompileOfflinePreset uses the same WingRequest numbers: carries taper, root chord, strict span, rounding, and names speeds as not used.
+        var compiled = StudioBriefExtractor.CompileOfflinePreset(extracted.Document, extracted.Request, acknowledgeFlagged: true, rawText: prompt);
+        string seedCmd = compiled.Command;
+        Must(seedCmd.Contains("--max-span 919mm", StringComparison.Ordinal), $"FR-360 strict span wrong: '{seedCmd}'");
+        Must(seedCmd.Contains("--taper 0.2", StringComparison.Ordinal), $"FR-360 dropped tip share (--taper): '{seedCmd}'");
+        Must(seedCmd.Contains("--root-chord 115mm", StringComparison.Ordinal), $"FR-360 dropped root chord (--root-chord): '{seedCmd}'");
+        Must(seedCmd.Contains("--tip-round", StringComparison.Ordinal), $"FR-360 dropped tip rounding (--tip-round): '{seedCmd}'");
+        Must(compiled.NotUsed.Any(u => u.Contains("speeds (10, 20 kn)", StringComparison.Ordinal) && u.Contains("without speed screening", StringComparison.Ordinal)),
+            $"FR-360 did not name speeds as not used: {string.Join(" | ", compiled.NotUsed)}");
+
+        var parsed = StudioSlashCommandParser.Parse(seedCmd);
+        Must(parsed.IsValid && parsed.Command is StudioSlashCommand.Seed, parsed.ErrorMessage ?? $"Failed to parse '{seedCmd}'");
+
+        using var session = new AuthoringSession();
+        var outcome = StudioEditExecutor.ExecuteCommand(session, parsed.Command!);
+        Must(outcome.Succeeded, $"Seed failed: {outcome.ReceiptLine}");
+        byte[] source = session.Snapshot().Source;
+        var est = WingEstimates.From(source, "check", 0);
+        double taper = est.TipChordBeforeRoundingMeters / est.RootChordMeters;
+        Must(Math.Abs(taper - 0.20) <= 0.015, $"FR-360 tip share lost on seeded wing: got {taper:0.###} ({seedCmd})");
+        Must(est.RootChordMeters <= 0.116, $"FR-360 root chord lost on seeded wing: got {est.RootChordMeters * 1000:0.0} mm");
+        Must(est.OverallSpanMeters < 0.92, $"FR-360 strict span violated: got {est.OverallSpanMeters * 1000:0.0} mm");
+        var corners = TipCornerState.Of(source);
+        Must(corners is { LeadingRadiusMeters: > 0, TrailingRadiusMeters: > 0 }, $"FR-360 rounding lost on seeded wing: {corners}");
+
+        // 3. Explicit tip corner radius reaches the command and wing; lower-only root chord & ellipse shape are named in NotUsed.
+        const string radiusPrompt = "surf wing, 90 kg rider, 10 to 18 kn, area 850 cm2, root chord at least 140 mm, rounded tips radius 2 mm, an ellipse";
+        var ex2 = StudioBriefExtractor.ExtractFromPlainText(radiusPrompt);
+        var comp2 = StudioBriefExtractor.CompileOfflinePreset(ex2.Document, ex2.Request, acknowledgeFlagged: true, rawText: radiusPrompt);
+        Must(comp2.Command.Contains("--tip-le 2mm", StringComparison.Ordinal) && comp2.Command.Contains("--tip-te 2mm", StringComparison.Ordinal),
+            $"FR-360 explicit corner radii dropped: '{comp2.Command}'");
+        Must(comp2.NotUsed.Any(u => u.Contains("root chord lower bound", StringComparison.Ordinal)), $"Missing lower-only root chord notice: {string.Join(" | ", comp2.NotUsed)}");
+        Must(comp2.NotUsed.Any(u => u.Contains("sheared ellipse", StringComparison.Ordinal)), $"Missing ellipse notice: {string.Join(" | ", comp2.NotUsed)}");
+        var parsed2 = StudioSlashCommandParser.Parse(comp2.Command);
+        Must(parsed2.IsValid && parsed2.Command is StudioSlashCommand.Seed, parsed2.ErrorMessage ?? $"Failed to parse '{comp2.Command}'");
+        using var session2 = new AuthoringSession();
+        var out2 = StudioEditExecutor.ExecuteCommand(session2, parsed2.Command!);
+        Must(out2.Succeeded, $"Seed2 failed: {out2.ReceiptLine}");
+        var corners2 = TipCornerState.Of(session2.Snapshot().Source);
+        Must(corners2 is { LeadingRadiusMeters: >= 0.00199, TrailingRadiusMeters: >= 0.00199 }, $"FR-360 explicit 2mm radii lost: {corners2}");
     }
 
     private static void TestSlashEditPlanformParityAndSiblings()

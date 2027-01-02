@@ -319,7 +319,7 @@ public partial class StudioWorkspaceView
             // FR-205: looking is not accepting. The preview touches no revision, and a seed waits in the command line for Enter.
             actions.Add(closest is null
                 ? new(StudioCopy.WingStageSeedLabel, StudioCopy.VerdictActionStageTip,
-                    () => StageCommand(StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true)), true)
+                    () => StageCommand(StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true, request: ReadableStanding()?.Request)), true)
                 : new("Load closest candidate into 3D view", "Load geometry for review only. The failed checks still apply.",
                     () => { if (Current()) ShowCandidateForReview(closest); }, true));
             var b = report.Brief;

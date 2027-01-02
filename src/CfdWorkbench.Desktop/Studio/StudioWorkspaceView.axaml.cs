@@ -814,9 +814,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                     sw);
             }
 
-            string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(
+            var offlinePreset = StudioBriefExtractor.CompileOfflinePreset(
                 extracted.MatchedAnyField ? extracted.Document : (activeFoilReq ?? DefaultFoilReq2.Value),
-                acknowledgeFlagged: true);
+                extracted.Request,
+                acknowledgeFlagged: true,
+                rawText: rawInput);
+            string offlineSeedCommand = offlinePreset.Command;
+            string offlineNotUsedNote = offlinePreset.NotUsed.Count > 0
+                ? "\nNot used by Run offline preset: " + string.Join("; ", offlinePreset.NotUsed) + "."
+                : "";
 
             if (extracted.MatchedAnyField)
             {
@@ -836,7 +842,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 return FailNaturalLanguageTurn(
                     briefText,
                     OfflineGateCode(),
-                    OfflineInitialBriefGateMessage(),
+                    OfflineInitialBriefGateMessage() + offlineNotUsedNote,
                     showCfg: true,
                     repairCommand: offlineSeedCommand,
                     repairLabel: "Run offline preset");
@@ -850,7 +856,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 // A word of the person in the summary is no copy of ours. When the lint stops at one, the reading below still names every value.
                 if (!StudioNarrativeBuilder.IsCopyClean(summaryJoin, out _)) summaryJoin = "as read below";
                 string briefReceipt = SanitizeUserText(
-                    $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset.");
+                    $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset." + offlineNotUsedNote);
                 var briefOutcome = new StudioCommandOutcome(true, false, "prompt", briefReceipt);
                 AppendStreamEntry(
                     "prompt",
@@ -929,7 +935,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (lowerVerb == "/seed" && text.Trim().Equals("/seed", StringComparison.OrdinalIgnoreCase))
         {
-            text = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true);
+            text = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true, request: ReadableStanding()?.Request);
         }
 
         var parsed = StudioSlashCommandParser.Parse(text);
@@ -1101,8 +1107,17 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (seed.TargetAreaSquareMeters is { } area) setup.TargetAreaCm2 = area * 1e4;
         if (seed.TargetAspectRatio is { } ar) setup.TargetAspectRatio = ar;
         if (seed.Taper is { } taper) setup.Taper = taper;
+        if (seed.RootChordMeters is { } rootChord)
+        {
+            setup.MaxChordMm = rootChord * 1000.0;
+            setup.WeightChord = 8.0;
+        }
         if (seed.RootThicknessRatio is { } tc) setup.RootThicknessPercent = tc * 100.0;
         if (seed.RiderMassKg is { } kg) setup.RiderMassKg = kg;
+        setup.RoundTipLeading = seed.RoundTipLeading;
+        setup.RoundTipTrailing = seed.RoundTipTrailing;
+        setup.CornerLeMeters = seed.CornerLeMeters;
+        setup.CornerTeMeters = seed.CornerTeMeters;
         setup.SetFlaggedAcknowledged(seed.AcknowledgeFlagged || setup.RequiredFlagged.Count > 0);
         setup.RecomputePreview(notify: false);
 
@@ -1707,7 +1722,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         activeFoilReq ??= DefaultFoilReq2.Value;
         var req1 = activeFoilReq.ToFoilReq1Document();
-        string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq, acknowledgeFlagged: true);
+        string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq, acknowledgeFlagged: true, request: ReadableStanding()?.Request);
         string effectiveBriefPrompt = !string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
             ? pendingAiInitialBriefPrompt
             : (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? activeUserRawBriefPrompt : triggerLabel);
@@ -3485,7 +3500,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 return;
             }
 
-            string seedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true);
+            string seedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true, request: ReadableStanding()?.Request);
             await ExecuteUiSecondaryCommandAsync(seedCommand);
         };
         Stage1DismissButton.Click += (_, _) => SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);

@@ -3777,6 +3777,48 @@ public sealed class AuthoringSession : IDisposable
 
         var solved = RecipeSeeder.Solve(solveInput);
         byte[] foilBytes = RecipeSeeder.EmitFoilDsl(solved.Recipe, genEntry, preset.Name);
+        if (request.RoundTipLeading || request.RoundTipTrailing || request.CornerLeMeters is > 0 || request.CornerTeMeters is > 0)
+        {
+            var sharpDef = ParseOwned(foilBytes).Definition!;
+            double tipChord = TipChordMeters(sharpDef);
+            double le = 0, te = 0;
+            if (request.RoundTipLeading || request.CornerLeMeters is > 0)
+            {
+                double maxLe = TipCornerMath.MaxRadiusMeters(sharpDef, "leading");
+                if (request.CornerLeMeters is > 0 and var reqLe)
+                {
+                    if (reqLe > maxLe)
+                        throw new ContractError(TipCornerMath.BoundsCode, CornerRefusalReason(reqLe, maxLe, offEdge: false, sharpDef));
+                    le = Math.Floor(reqLe * 1e5) / 1e5;
+                }
+                else
+                {
+                    le = Math.Floor(Math.Min(0.30 * tipChord, 0.90 * maxLe) * 1e5) / 1e5;
+                }
+            }
+            if (request.RoundTipTrailing || request.CornerTeMeters is > 0)
+            {
+                double maxTe = TipCornerMath.MaxRadiusMeters(sharpDef with { Corners = new(le, 0, false) }, "trailing");
+                if (request.CornerTeMeters is > 0 and var reqTe)
+                {
+                    if (reqTe > maxTe)
+                        throw new ContractError(TipCornerMath.BoundsCode, CornerRefusalReason(reqTe, maxTe, offEdge: false, sharpDef));
+                    te = Math.Floor(reqTe * 1e5) / 1e5;
+                }
+                else
+                {
+                    te = Math.Floor(Math.Min(0.30 * tipChord, 0.90 * maxTe) * 1e5) / 1e5;
+                }
+            }
+            if (le > 0 || te > 0)
+            {
+                string prov = "gen:" + genEntry.Id;
+                string datText = FoilSource.Utf8.GetString(genEntry.Coordinates);
+                foilBytes = RecipeSeeder.EmitFoilDsl(
+                    solved.Recipe, genEntry.Id, datText, genEntry.Id, datText, preset.Name,
+                    rootProvenance: prov, tipProvenance: prov, cornerLeMeters: le, cornerTeMeters: te);
+            }
+        }
 
         lock (sync)
         {

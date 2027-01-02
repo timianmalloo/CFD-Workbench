@@ -659,37 +659,64 @@ public static class StudioBriefExtractor
     private static bool SeedRequested(string text) =>
         SeedIntentRegex.IsMatch(text) && (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text)) || RequestsExplicitNewWingReset(text);
 
-    /// <summary>
-    /// Compiles a <see cref="FoilReq2Document"/> into an executable deterministic <c>/seed</c> slash command
-    /// carrying stated envelope and rider constraints so seeding from a brief honors every stated target.
-    /// </summary>
-    public static string BuildSeedCommand(FoilReq2Document? doc, bool acknowledgeFlagged = true)
-    {
-        if (doc is null)
-            return acknowledgeFlagged ? "/seed wingfoil-race --acknowledge-flagged" : "/seed wingfoil-race";
+    /// <summary>An offline <c>/seed</c> command compiled from a brief, plus any read brief items that <c>/seed</c> does not apply and why (FR-360).</summary>
+    public sealed record OfflinePresetCommand(string Command, IReadOnlyList<string> NotUsed);
 
-        string purpose = string.IsNullOrWhiteSpace(doc.Brief.Discipline)
+    /// <summary>
+    /// Compiles a <see cref="FoilReq2Document"/> (and the same <see cref="WingRequest"/> numbers from <see cref="WingRequestReader"/>)
+    /// into an executable deterministic <c>/seed</c> slash command, carrying tip share, root chord, tip rounding, and envelope targets,
+    /// and naming every read item that <c>/seed</c> cannot apply with its reason (FR-360).
+    /// </summary>
+    public static OfflinePresetCommand CompileOfflinePreset(
+        FoilReq2Document? doc,
+        WingRequest? request = null,
+        bool acknowledgeFlagged = true,
+        string? rawText = null)
+    {
+        if (doc is null && request is null)
+            return new(acknowledgeFlagged ? "/seed wingfoil-race --acknowledge-flagged" : "/seed wingfoil-race", []);
+
+        string purpose = string.IsNullOrWhiteSpace(doc?.Brief.Discipline)
             ? "wingfoil-race"
-            : doc.Brief.Discipline.Trim().Replace('_', '-');
+            : doc!.Brief.Discipline.Trim().Replace('_', '-');
 
         var sb = new StringBuilder();
+        var notUsed = new List<string>();
         sb.Append("/seed ").Append(purpose);
 
-        if (doc.FindConstraint("max_span") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } spanQ } &&
+        WingLimit? Upper(WingLimitKind kind) => request?.Limits.Where(l => l.Kind == kind && l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).MinBy(l => l.Value);
+        WingLimit? Lower(WingLimitKind kind) => request?.Limits.Where(l => l.Kind == kind && l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).MaxBy(l => l.Value);
+        WingLimit? About(WingLimitKind kind) => request?.Limits.FirstOrDefault(l => l.Kind == kind && l.Relation == WingLimitRelation.About);
+
+        // Span (--max-span)
+        if ((Upper(WingLimitKind.Span) ?? About(WingLimitKind.Span)) is { } reqSpan)
+        {
+            double spanMm = reqSpan.Value - (reqSpan.Relation == WingLimitRelation.Below ? 1.0 : 0.0);
+            double spanM = spanMm / 1000.0;
+            if (spanM is >= FoilReqValidator.MinWingSpanMeters and <= FoilReqValidator.MaxWingSpanMeters)
+                sb.Append(CultureInfo.InvariantCulture, $" --max-span {spanMm:0.#}mm");
+        }
+        else if (doc?.FindConstraint("max_span") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } spanQ } &&
             spanQ.TryToMeters(out double spanM) &&
             spanM is >= FoilReqValidator.MinWingSpanMeters and <= FoilReqValidator.MaxWingSpanMeters)
         {
             sb.Append(CultureInfo.InvariantCulture, $" --max-span {spanM * 1000.0:0.#}mm");
         }
+        else if (Lower(WingLimitKind.Span) is { } minSpan)
+        {
+            notUsed.Add(string.Create(CultureInfo.InvariantCulture, $"span lower bound ({minSpan.Value:0.#} mm): Run offline preset only sets a maximum span"));
+        }
 
-        if (doc.FindConstraint("target_area") is { IsUnknown: false, Tag.Kind: "@stated" or "@inferred", Quantity: { } areaQ } &&
+        // Area (--area)
+        if (doc?.FindConstraint("target_area") is { IsUnknown: false, Tag.Kind: "@stated" or "@inferred", Quantity: { } areaQ } &&
             areaQ.TryToSquareMeters(out double areaM2) &&
             areaM2 is >= 0.02 and <= 0.40)
         {
             sb.Append(CultureInfo.InvariantCulture, $" --area {areaM2 * 1e4:0.#}cm2");
         }
 
-        if (doc.FindConstraint("target_ar") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } arQ } &&
+        // Aspect ratio (--ar)
+        if (doc?.FindConstraint("target_ar") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } arQ } &&
             double.IsFinite(arQ.Value) &&
             arQ.Value is >= 3.0 and <= 22.0)
         {
@@ -697,7 +724,41 @@ public static class StudioBriefExtractor
             sb.Append(CultureInfo.InvariantCulture, $" --ar {ar:0.##}");
         }
 
-        if (doc.FindConstraint("root_tc") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } tcQ } &&
+        // Tip share / taper (--taper)
+        double? taperVal = null;
+        if (About(WingLimitKind.TipChordRatio) is { } tipAbout) taperVal = tipAbout.Value / 100.0;
+        else if (Lower(WingLimitKind.TipChordRatio) is { } tipLow && Upper(WingLimitKind.TipChordRatio) is { } tipHigh)
+            taperVal = 0.5 * (tipLow.Value + tipHigh.Value) / 100.0;
+        else if (Upper(WingLimitKind.TipChordRatio) is { } tipUp)
+            taperVal = tipUp.Value / 100.0 - (tipUp.Relation == WingLimitRelation.Below ? 0.001 : 0.0);
+        else if (Lower(WingLimitKind.TipChordRatio) is { } tipLo)
+            taperVal = tipLo.Value / 100.0 + (tipLo.Relation == WingLimitRelation.Above ? 0.001 : 0.0);
+        else if (doc?.FindConstraint("taper") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } tapQ } tapCon && double.IsFinite(tapQ.Value))
+            taperVal = tapQ.Value - (tapCon.Tag.Rationale == StrictLimit ? 0.001 : 0.0);
+        if (taperVal is { } tap && double.IsFinite(tap) && tap is >= RecipeSeeder.MinTaper and <= RecipeSeeder.MaxTaper)
+            sb.Append(CultureInfo.InvariantCulture, $" --taper {tap:0.###}");
+        else if ((About(WingLimitKind.TipChord) ?? Upper(WingLimitKind.TipChord) ?? Lower(WingLimitKind.TipChord)) is { } tipMm)
+            notUsed.Add(string.Create(CultureInfo.InvariantCulture, $"tip chord ({tipMm.Value:0.#} mm): Run offline preset takes taper as a share of root chord (--taper), not tip chord in mm"));
+
+        // Root chord (--root-chord)
+        double? rootChordMm = null;
+        if (About(WingLimitKind.RootChord) is { } rcAbout) rootChordMm = rcAbout.Value;
+        else if (Lower(WingLimitKind.RootChord) is { } rcLow && Upper(WingLimitKind.RootChord) is { } rcHigh)
+            rootChordMm = 0.5 * (rcLow.Value + rcHigh.Value);
+        else if (Upper(WingLimitKind.RootChord) is { } rcUp)
+            rootChordMm = rcUp.Value - (rcUp.Relation == WingLimitRelation.Below ? 1.0 : 0.0);
+        if (rootChordMm is { } rcMm && double.IsFinite(rcMm) &&
+            rcMm is >= RecipeSeeder.MinRootChordMeters * 1000.0 and <= RecipeSeeder.MaxRootChordMeters * 1000.0)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $" --root-chord {rcMm:0.#}mm");
+        }
+        else if (Lower(WingLimitKind.RootChord) is { } rcMin && Upper(WingLimitKind.RootChord) is null && About(WingLimitKind.RootChord) is null)
+        {
+            notUsed.Add(string.Create(CultureInfo.InvariantCulture, $"root chord lower bound ({rcMin.Value:0.#} mm): Run offline preset only sets a maximum root chord"));
+        }
+
+        // Root thickness (--tc)
+        if (doc?.FindConstraint("root_tc") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } tcQ } &&
             double.IsFinite(tcQ.Value) &&
             tcQ.Value > 0.0)
         {
@@ -706,18 +767,68 @@ public static class StudioBriefExtractor
                 sb.Append(CultureInfo.InvariantCulture, $" --tc {pct:0.##}%");
         }
 
-        if (doc.Rider.Find("mass") is { Tag.Kind: "@stated", Quantity: { } massQ } &&
+        // Rider mass (--rider-kg)
+        if (doc?.Rider.Find("mass") is { Tag.Kind: "@stated", Quantity: { } massQ } &&
             massQ.TryToKg(out double riderKg) &&
             riderKg is > 0.0 and <= 200.0)
         {
             sb.Append(CultureInfo.InvariantCulture, $" --rider-kg {riderKg:0.#}");
         }
 
+        // Tip rounding (--tip-round / --tip-le / --tip-te)
+        if (request?.Rounding is { } round && (round.Leading || round.Trailing))
+        {
+            if (round.Leading && round.Trailing && round.LeadingMinMm is null && round.TrailingMinMm is null)
+                sb.Append(" --tip-round");
+            else
+            {
+                if (round.Leading && round.LeadingMinMm is null) sb.Append(" --tip-round leading");
+                if (round.Trailing && round.TrailingMinMm is null) sb.Append(" --tip-round trailing");
+                if (round.LeadingMinMm is > 0 and var leMm) sb.Append(CultureInfo.InvariantCulture, $" --tip-le {leMm:0.##}mm");
+                if (round.TrailingMinMm is > 0 and var teMm) sb.Append(CultureInfo.InvariantCulture, $" --tip-te {teMm:0.##}mm");
+            }
+        }
+
         if (acknowledgeFlagged)
             sb.Append(" --acknowledge-flagged");
 
-        return sb.ToString();
+        // Speeds (not used by /seed parametric preset)
+        var statedSpeeds = new List<double>();
+        if (request is not null)
+        {
+            foreach (var s in request.Speeds.Where(s => s.Stated)) statedSpeeds.Add(s.SpeedKn);
+            foreach (var c in request.Brief.Where(b => b.Field == WingBriefField.Cavitation)) statedSpeeds.Add(c.Value);
+        }
+        else if (doc is not null)
+        {
+            foreach (var o in doc.Objectives.Where(o => o.Tag.Kind == "@stated" && o.Quantity is { } q && q.TryToKnots(out _)))
+                if (o.Quantity!.TryToKnots(out double kn)) statedSpeeds.Add(kn);
+        }
+        double[] distinctSpeeds = [.. statedSpeeds.Distinct().Order()];
+        if (distinctSpeeds.Length > 0)
+        {
+            string joined = string.Join(", ", distinctSpeeds.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)));
+            notUsed.Add($"speeds ({joined} kn): Run offline preset seeds one parametric wing without speed screening; speeds apply when you run /solve, /verdict, or /wing goal-seek");
+        }
+
+        // Requested outline / arch shape (not used by /seed parametric preset)
+        bool ellipse = WingOutlineWords.AsksForShearedEllipse(rawText);
+        bool gull = WingArch.AsksForGull(rawText);
+        if (ellipse || gull)
+        {
+            string shapes = (ellipse, gull) switch { (true, true) => "sheared ellipse and gull arch", (true, false) => "sheared ellipse", _ => "gull arch" };
+            notUsed.Add($"{shapes}: Run offline preset builds the standard tapered preset; use /wing goal-seek for that shape");
+        }
+
+        return new(sb.ToString(), notUsed);
     }
+
+    /// <summary>
+    /// Compiles a <see cref="FoilReq2Document"/> into an executable deterministic <c>/seed</c> slash command
+    /// carrying stated envelope and rider constraints so seeding from a brief honors every stated target.
+    /// </summary>
+    public static string BuildSeedCommand(FoilReq2Document? doc, bool acknowledgeFlagged = true, WingRequest? request = null) =>
+        CompileOfflinePreset(doc, request, acknowledgeFlagged).Command;
 
     /// <summary>
     /// Returns true when a prompt on an already-open wing expresses a geometry modification attempt rather than a Stage-1

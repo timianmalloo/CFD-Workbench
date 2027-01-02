@@ -56,6 +56,7 @@ public static class StudioDesktopTests
         DesktopChecks.Check("StudioDesktop_CandidateFoilRenders3DGeometryImmediatelyAfterSeedWithoutFlowBundle", CheckCandidateFoil3DRenderWithoutFlowBundle);
         DesktopChecks.Check("StudioDesktop_ViewportCameraAndLayerChips_MeetWcagContrastAcrossAllThreeThemes", CheckViewportControlsWcagContrastAcrossThemes);
         DesktopChecks.Check("StudioDesktop_PlainEnglishWaveFreerideBrief_ExtractsFoilReqAndSeedsNonRaceUnder950Mm", CheckPlainEnglishWaveFreerideBriefAndSeed);
+        DesktopChecks.Check("StudioDesktop_Fr360_OfflinePresetReachesWingAndNamesUnused", CheckFr360OfflinePresetReachesWingAndNamesUnused);
         DesktopChecks.Check("StudioDesktop_PostSeedRefinementGrilling_ReturnAutoRun_DraftPreservation_AndViewSiblings", CheckPostSeedRefinementGrillingReturnAutoRunAndSiblings);
         DesktopChecks.Check("StudioDesktop_ByokConsentGate_CadEditAndOptInVerdictNarrative_ZeroPreConsentBytes_DriftAndDecline", CheckByokConsentGateCadEditAndVerdictNarrative);
         DesktopChecks.Check("StudioDesktop_SlashCommandAst_EveryViewAndDomainFieldPerturbsAuthoritativeStudioState", CheckSlashCommandAstViewAndDomainPerturbations);
@@ -1830,6 +1831,86 @@ public static class StudioDesktopTests
         finally
         {
             hostWindow.Close();
+        }
+    }
+
+    private static void CheckFr360OfflinePresetReachesWingAndNamesUnused()
+    {
+        const string prompt = "create a new wingfoil surf wing, 90 kg rider, 10 to 20 kn, area 850 cm2, span under 920 mm, root chord 115 mm, tip chord 20% of root, rounded tips";
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1200, Height = 760 };
+        var hostWin = new Window { Content = studio, Width = 1200, Height = 760 };
+        studio.BindController(controller);
+        hostWin.Show();
+        Settle();
+        try
+        {
+            var outcome = Wait(studio.ExecuteCommandAsync(prompt));
+            Settle();
+            if (studio.StreamEntries.Count < 1)
+                throw new InvalidOperationException("Expected stream entry for FR-360 brief.");
+            var entry = studio.StreamEntries[0];
+            string cmd = entry.RepairCommand ?? "";
+            string reply = entry.Summary;
+            if (!cmd.Contains("--taper 0.2", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-360 offered command dropped tip share: '{cmd}'");
+            if (!cmd.Contains("--root-chord 115mm", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-360 offered command dropped root chord: '{cmd}'");
+            if (!cmd.Contains("--tip-round", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-360 offered command dropped tip rounding: '{cmd}'");
+            if (!reply.Contains("Run offline preset", StringComparison.OrdinalIgnoreCase) ||
+                !reply.Contains("speed", StringComparison.OrdinalIgnoreCase) ||
+                !reply.Contains("not used", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"FR-360 reply did not name speeds as not used by Run offline preset: '{reply}'");
+
+            var btn = studio.StreamScrollViewer.GetVisualDescendants()
+                .OfType<Button>()
+                .FirstOrDefault(b => (b.Content as string)?.Contains("Run offline preset", StringComparison.OrdinalIgnoreCase) == true)
+                ?? throw new InvalidOperationException("Missing 'Run offline preset' chip.");
+            btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, btn));
+            WaitIdle(controller, studio);
+
+            if (controller.Inspection is null || controller.Estimates is null)
+                throw new InvalidOperationException("Clicking 'Run offline preset' did not seed a wing.");
+            byte[] source = controller.ActiveSession.Snapshot().Source;
+            var est = WingEstimates.From(source, "check", 0);
+            double taper = est.TipChordBeforeRoundingMeters / est.RootChordMeters;
+            if (Math.Abs(taper - 0.20) > 0.015)
+                throw new InvalidOperationException($"FR-360 wing dropped tip share: expected ~0.20, got {taper:0.###}");
+            if (est.RootChordMeters > 0.116)
+                throw new InvalidOperationException($"FR-360 wing dropped root chord: expected <= 116 mm, got {est.RootChordMeters * 1000:0.0} mm");
+            if (est.OverallSpanMeters >= 0.92)
+                throw new InvalidOperationException($"FR-360 wing exceeded strict span < 920 mm: got {est.OverallSpanMeters * 1000:0.0} mm");
+            var corners = TipCornerState.Of(source);
+            if (corners is not { LeadingRadiusMeters: > 0, TrailingRadiusMeters: > 0 })
+                throw new InvalidOperationException($"FR-360 wing dropped tip rounding: {corners}");
+            if (Lab01BannedRegex.IsMatch(reply) || Fr020InternalIdRegex.IsMatch(reply))
+                throw new InvalidOperationException($"FR-360 reply failed copy hygiene: '{reply}'");
+
+            // Also check the non-creation brief path ("Recorded local brief targets ... Run offline preset")
+            using var ctrl2 = new WorkbenchController();
+            var studio2 = new StudioWorkspaceView { Width = 1200, Height = 760 };
+            var win2 = new Window { Content = studio2, Width = 1200, Height = 760 };
+            studio2.BindController(ctrl2);
+            win2.Show();
+            Settle();
+            try
+            {
+                const string notePrompt = "surf wing, 88 kg rider, 10 to 18 kn, area 820 cm2, root chord 118 mm, tip chord 22% of root, rounded tips";
+                Wait(studio2.ExecuteCommandAsync(notePrompt));
+                Settle();
+                var e2 = studio2.StreamEntries[0];
+                string cmd2 = e2.RepairCommand ?? "";
+                if (!cmd2.Contains("--taper 0.22", StringComparison.Ordinal) || !cmd2.Contains("--root-chord 118mm", StringComparison.Ordinal) || !cmd2.Contains("--tip-round", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"FR-360 note path dropped targets: '{cmd2}'");
+                if (!e2.Summary.Contains("Not used by Run offline preset:", StringComparison.Ordinal) || !e2.Summary.Contains("speeds (10, 18 kn)", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"FR-360 note reply missing unused speeds notice: '{e2.Summary}'");
+            }
+            finally { win2.Close(); }
+        }
+        finally
+        {
+            hostWin.Close();
         }
     }
 

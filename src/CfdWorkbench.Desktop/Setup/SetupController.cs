@@ -49,6 +49,10 @@ public sealed class SetupController
     public double RootThicknessPercent { get; set; } = 10.0;
     public double AnhedralDeg { get; set; } = -5.0;
     public double WashoutDeg { get; set; } = -1.0;
+    public bool RoundTipLeading { get; set; }
+    public bool RoundTipTrailing { get; set; }
+    public double? CornerLeMeters { get; set; }
+    public double? CornerTeMeters { get; set; }
 
     public double RiderMassKg { get; set; } = 90.0;
     public bool IsSaltWater { get; set; } = true;
@@ -360,6 +364,10 @@ public sealed class SetupController
         RootThicknessPercent = p.RootThicknessRatio * 100.0;
         AnhedralDeg = p.AnhedralDeg;
         WashoutDeg = p.WashoutDeg;
+        RoundTipLeading = false;
+        RoundTipTrailing = false;
+        CornerLeMeters = null;
+        CornerTeMeters = null;
         RiderMassKg = p.DefaultMasses.First(m => m.Id == "rider").MassKg;
         IsSaltWater = true;
         WaterTemperatureC = 15.0;
@@ -519,7 +527,11 @@ public sealed class SetupController
                 ProfileId: SelectedProfileId,
                 ClassRulePresetId: ClassRulePresetId,
                 ClassRuleVersion: ClassRuleVersion,
-                AcknowledgeAllFlagged: FlaggedAcknowledged);
+                AcknowledgeAllFlagged: FlaggedAcknowledged,
+                RoundTipLeading: RoundTipLeading,
+                RoundTipTrailing: RoundTipTrailing,
+                CornerLeMeters: CornerLeMeters,
+                CornerTeMeters: CornerTeMeters);
 
             var outcome = session.Seed(req, Guid.NewGuid().ToString("D"));
             lastSyncedAcceptedId = outcome.AcceptedId;

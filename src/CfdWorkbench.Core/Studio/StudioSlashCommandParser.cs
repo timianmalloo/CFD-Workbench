@@ -43,7 +43,12 @@ public abstract record StudioSlashCommand(string RawCommand)
         double? Taper = null,
         double? RootThicknessRatio = null,
         double? RiderMassKg = null,
-        bool AcknowledgeFlagged = false) : StudioSlashCommand(RawCommand);
+        bool AcknowledgeFlagged = false,
+        double? RootChordMeters = null,
+        bool RoundTipLeading = false,
+        bool RoundTipTrailing = false,
+        double? CornerLeMeters = null,
+        double? CornerTeMeters = null) : StudioSlashCommand(RawCommand);
 
     public sealed record Edit(
         string RawCommand,
@@ -330,16 +335,25 @@ public static class StudioSlashCommandParser
     private static StudioCommandParseResult ParseSeed(string raw, List<string> tokens)
     {
         if (tokens.Count < 2)
-            return Fail(SyntaxErrorCode, "Usage: /seed <preset|purpose> [--max-span <mm|m>] [--area <cm2|m2>] [--ar <val>] [--taper <val>] [--tc <%>] [--rider-kg <kg>] [--acknowledge-flagged]");
+            return Fail(SyntaxErrorCode, "Usage: /seed <preset|purpose> [--max-span <mm|m>] [--area <cm2|m2>] [--ar <val>] [--taper <val>] [--root-chord <mm|m>] [--tc <%>] [--rider-kg <kg>] [--tip-round [leading|trailing|both]] [--tip-le <mm>] [--tip-te <mm>] [--acknowledge-flagged]");
 
         string preset = tokens[1];
-        double? maxSpanM = null, areaM2 = null, ar = null, taper = null, tc = null, riderKg = null;
-        bool ack = false;
+        double? maxSpanM = null, areaM2 = null, ar = null, taper = null, tc = null, riderKg = null, rootChordM = null, cornerLeM = null, cornerTeM = null;
+        bool ack = false, roundLe = false, roundTe = false;
 
         for (int i = 2; i < tokens.Count; i++)
         {
             string flag = tokens[i].ToLowerInvariant();
             if (flag is "--acknowledge-flagged" or "--ack") { ack = true; continue; }
+            if (flag == "--tip-round")
+            {
+                string edge = i + 1 < tokens.Count && tokens[i + 1].ToLowerInvariant() is "both" or "leading" or "trailing"
+                    ? tokens[++i].ToLowerInvariant()
+                    : "both";
+                if (edge is "both" or "leading") roundLe = true;
+                if (edge is "both" or "trailing") roundTe = true;
+                continue;
+            }
             if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, $"Missing value after '{tokens[i]}'.");
             string val = tokens[++i];
             switch (flag)
@@ -365,6 +379,25 @@ public static class StudioSlashCommandParser
                         return Fail(RangeErrorCode, $"Invalid taper '{val}'.");
                     taper = tapV;
                     break;
+                case "--root-chord":
+                case "--max-chord":
+                    if (!TryParseLengthMeters(val, defaultMmWhenLarge: true, out double rcm) ||
+                        rcm < RecipeSeeder.MinRootChordMeters || rcm > RecipeSeeder.MaxRootChordMeters)
+                        return Fail(RangeErrorCode, $"Invalid root chord '{val}'.");
+                    rootChordM = rcm;
+                    break;
+                case "--tip-le":
+                    if (!TryParseLengthMeters(val, defaultMmWhenLarge: true, out double leM) || leM <= 0)
+                        return Fail(RangeErrorCode, $"Invalid leading tip radius '{val}'.");
+                    roundLe = true;
+                    cornerLeM = leM;
+                    break;
+                case "--tip-te":
+                    if (!TryParseLengthMeters(val, defaultMmWhenLarge: true, out double teM) || teM <= 0)
+                        return Fail(RangeErrorCode, $"Invalid trailing tip radius '{val}'.");
+                    roundTe = true;
+                    cornerTeM = teM;
+                    break;
                 case "--tc":
                     if (!TryParseNumberAndUnit(val, out double tcV, out string tcU, out _))
                         return Fail(RangeErrorCode, $"Invalid thickness '{val}'.");
@@ -380,7 +413,7 @@ public static class StudioSlashCommandParser
             }
         }
 
-        return Ok(new StudioSlashCommand.Seed(raw, preset, maxSpanM, areaM2, ar, taper, tc, riderKg, ack));
+        return Ok(new StudioSlashCommand.Seed(raw, preset, maxSpanM, areaM2, ar, taper, tc, riderKg, ack, rootChordM, roundLe, roundTe, cornerLeM, cornerTeM));
     }
 
     private static StudioCommandParseResult ParseEdit(string raw, List<string> tokens) =>
@@ -1507,14 +1540,15 @@ public static class StudioEditExecutor
         {
             var resolution = DisciplinePresets.ResolvePurpose(seed.PresetOrPurpose);
             SoftTargetSet? targets = null;
-            if (seed.MaxSpanMeters.HasValue || seed.TargetAreaSquareMeters.HasValue || seed.TargetAspectRatio.HasValue || seed.Taper.HasValue)
+            if (seed.MaxSpanMeters.HasValue || seed.TargetAreaSquareMeters.HasValue || seed.TargetAspectRatio.HasValue || seed.Taper.HasValue || seed.RootChordMeters.HasValue)
             {
                 var def = DisciplinePresets.DefaultSoftTargets(resolution.Preset);
                 double spanWeight = seed.MaxSpanMeters.HasValue ? 8.0 : def.MaxSpanMeters!.Weight;
-                string weightBasis = seed.MaxSpanMeters.HasValue ? "custom" : def.WeightBasis;
+                double chordWeight = seed.RootChordMeters.HasValue ? 8.0 : def.MaxChordMeters!.Weight;
+                string weightBasis = (seed.MaxSpanMeters.HasValue || seed.RootChordMeters.HasValue) ? "custom" : def.WeightBasis;
                 targets = new SoftTargetSet(
                     new SoftTargetScalar(seed.MaxSpanMeters ?? def.MaxSpanMeters!.Value, spanWeight, seed.MaxSpanMeters.HasValue ? "Stated" : def.MaxSpanMeters!.Provenance, "Studio /seed"),
-                    def.MaxChordMeters,
+                    new SoftTargetScalar(seed.RootChordMeters ?? def.MaxChordMeters!.Value, chordWeight, seed.RootChordMeters.HasValue ? "Stated" : def.MaxChordMeters!.Provenance, "Studio /seed"),
                     new SoftTargetScalar(seed.TargetAreaSquareMeters ?? def.TargetAreaSquareMeters!.Value, def.TargetAreaSquareMeters!.Weight, seed.TargetAreaSquareMeters.HasValue ? "Stated" : def.TargetAreaSquareMeters!.Provenance, "Studio /seed"),
                     new SoftTargetScalar(seed.TargetAspectRatio ?? def.TargetAspectRatio!.Value, def.TargetAspectRatio!.Weight, seed.TargetAspectRatio.HasValue ? "Stated" : def.TargetAspectRatio!.Provenance, "Studio /seed"),
                     new SoftTargetTaper(seed.Taper ?? def.Taper.Value, seed.Taper.HasValue ? "Stated" : def.Taper.Provenance, "Studio /seed"),
@@ -1527,7 +1561,11 @@ public static class StudioEditExecutor
                 EntryKind: "parameters",
                 RiderMassKg: seed.RiderMassKg,
                 RootThicknessRatio: seed.RootThicknessRatio,
-                AcknowledgeAllFlagged: seed.AcknowledgeFlagged);
+                AcknowledgeAllFlagged: seed.AcknowledgeFlagged,
+                RoundTipLeading: seed.RoundTipLeading,
+                RoundTipTrailing: seed.RoundTipTrailing,
+                CornerLeMeters: seed.CornerLeMeters,
+                CornerTeMeters: seed.CornerTeMeters);
 
             var outcome = session.Seed(req, opId);
             var est = WingEstimates.From(session.Snapshot().Source, "accepted", 0);
