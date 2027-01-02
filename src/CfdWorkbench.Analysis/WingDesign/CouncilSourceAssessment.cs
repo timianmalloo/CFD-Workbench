@@ -41,9 +41,13 @@ public sealed record CouncilSourceAssessment(
     private const int MaxSourceBytes = 1_048_576;
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
+    /// <summary>Runs before each measuring. A check puts something there that fails.</summary>
+    internal static readonly AsyncLocal<Action?> BeforeMeasuring = new();
+
     public static CouncilSourceAssessment Assess(string foilDsl, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        BeforeMeasuring.Value?.Invoke();
         string digest = "";
         string? surface = null;
         CouncilSourceAssessment Refuse(string code, string? words = null) => new(false, code, digest, surface,
@@ -89,6 +93,17 @@ public sealed record CouncilSourceAssessment(
             or FormatException or IndexOutOfRangeException or KeyNotFoundException or System.Text.Json.JsonException)
         {
             return Refuse("DSL-GEOMETRY");
+        }
+    }
+
+    /// <summary>The check of a reply that was paid for. When the check itself fails, the assessment says so, and the reply stays what it is.</summary>
+    public static CouncilSourceAssessment OfReply(string foilDsl, CancellationToken cancellation)
+    {
+        try { return Assess(foilDsl, cancellation); }
+        catch (Exception error) when (error is not OutOfMemoryException && !cancellation.IsCancellationRequested)
+        {
+            // No words of the error: this text goes to the other models too.
+            return new(false, CouncilDrafts.NotMeasuredCode, Identity.Blake3(Encoding.UTF8.GetBytes(foilDsl)), Fault: new(null, null, null, "Workbench could not check this draft"));
         }
     }
 

@@ -201,23 +201,6 @@ public sealed partial class StudioWorkspaceView
         DrawForReview(source, FoilSource.Parse(source).SurfaceHash!);
     }
 
-    /// <summary>The seed that the person chose on its card although it misses something, as it was typed.</summary>
-    private string? seededAlthough;
-
-    /// <summary>Holds a recipe on the card when it misses what the person stated. Null when it can be applied.</summary>
-    private StudioCommandOutcome? HoldSeed(StudioSlashCommand.Seed seed)
-    {
-        if (seededAlthough == seed.RawCommand || controller!.Setup.SeedSource() is not { } source || MissesOf(StatedNow(activeUserRawBriefPrompt), source) is not { } misses) return null;
-        HoldOnCard(seed.RawCommand, source, misses, async _ =>
-        {
-            seededAlthough = seed.RawCommand;
-            StopStudioBusy();
-            try { await ExecuteUiSecondaryCommandAsync(seed.RawCommand); }
-            finally { seededAlthough = null; }
-        });
-        return new StudioCommandOutcome(false, false, "seed", string.Join("\n", [StudioCopy.ModelWingHeld, .. misses.Missed]), RefusalCode: "WING-OUTSIDE-CONSTRAINT");
-    }
-
     private async Task ApplyInitialCandidateAsync(string briefText, string candidateId, string although, Stopwatch sw)
     {
         CadHandoffOutcome handoff;

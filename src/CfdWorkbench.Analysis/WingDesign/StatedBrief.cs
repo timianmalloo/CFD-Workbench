@@ -13,7 +13,7 @@ public sealed record StatedBrief(IReadOnlyList<WingLimit> Limits, WingRoundingRe
 {
     /// <summary>
     /// The words say each limit as it was typed. The requirements add the sizes that the words do not name, and a later answer
-    /// (<see cref="GrillTreeEngine.Answer"/>) takes the place of the words on that size.
+    /// (<see cref="GrillTreeEngine.Answer"/>) takes the place of what it speaks of (<see cref="WingLimit.GivesWayTo"/>).
     /// </summary>
     public static StatedBrief Of(WingRequest? words, IReadOnlyList<FoilReqConstraint>? requirements) => Of(words, requirements, _ => false);
 
@@ -21,10 +21,11 @@ public sealed record StatedBrief(IReadOnlyList<WingLimit> Limits, WingRoundingRe
     {
         // A later size with the value of the words is no other size, and the words say it more exactly.
         bool Said(WingLimit limit) => words?.Limits.Any(w => w.Kind == limit.Kind && Math.Abs(w.Value - limit.Value) < 1e-6) == true;
-        var held = (requirements ?? []).SelectMany(c => SizesIn(c).Select(l => (Limit: l, Answer: c.Tag.Rationale == GrillTreeEngine.Answer || isLater(c) && !Said(l)))).ToArray();
-        var answered = held.Where(h => h.Answer).Select(h => h.Limit.Kind).ToHashSet();
-        WingLimit[] typed = [.. (words?.Limits ?? []).Where(l => !answered.Contains(l.Kind))];
-        return new([.. typed, .. held.Where(h => h.Answer || !answered.Contains(h.Limit.Kind) && typed.All(l => l.Kind != h.Limit.Kind)).Select(h => h.Limit)], words?.Rounding);
+        var held = (requirements ?? []).SelectMany(c => StatedSizes.Of(c).Select(l => (Limit: l, Answer: c.Tag.Rationale == GrillTreeEngine.Answer || isLater(c) && !Said(l)))).ToArray();
+        WingLimit[] answers = [.. held.Where(h => h.Answer).Select(h => h.Limit)];
+        WingLimit[] typed = [.. words?.Limits ?? []];
+        WingLimit[] before = [.. typed, .. held.Where(h => !h.Answer && typed.All(l => l.Kind != h.Limit.Kind)).Select(h => h.Limit)];
+        return new([.. before.Where(l => !answers.Any(l.GivesWayTo)), .. answers], words?.Rounding);
     }
 
     /// <summary>The brief of a notebook candidate: the requirement version that it was made for, and the words which that version grew from.</summary>
@@ -83,38 +84,9 @@ public sealed record StatedBrief(IReadOnlyList<WingLimit> Limits, WingRoundingRe
     public static IReadOnlyList<FoilReqConstraint> WithAnswers(IReadOnlyList<FoilReqConstraint> read, IReadOnlyList<FoilReqConstraint>? before)
     {
         FoilReqConstraint[] answers = [.. (before ?? []).Where(c => c.Tag.Rationale == GrillTreeEngine.Answer)];
-        return answers.Length == 0 ? read : [.. read.Where(c => answers.All(a => a.Key != c.Key)), .. answers];
-    }
-
-    private static IEnumerable<WingLimit> SizesIn(FoilReqConstraint c)
-    {
-        if (c.Quantity is not { } size || c.IsUnknown) yield break;
-        // The document holds the middle of a stated range of areas; its two ends stand in the tag.
-        if (StudioBriefExtractor.StatedAreaRange(c.Tag) is { } range && c.Key == "target_area")
-        {
-            yield return new(WingLimitKind.Area, WingLimitRelation.AtLeast, range.LowCm2, "");
-            yield return new(WingLimitKind.Area, WingLimitRelation.AtMost, range.HighCm2, "");
-        }
-        if (c.Tag.Kind != "@stated") yield break;
-        (WingLimitKind Kind, double Value)? read = c.Key switch
-        {
-            "max_span" or "min_span" when size.TryToMeters(out double m) => (WingLimitKind.Span, m * 1000),
-            "max_chord" when size.TryToMeters(out double m) => (WingLimitKind.RootChord, m * 1000),
-            "min_tip_chord" when size.TryToMeters(out double m) => (WingLimitKind.TipChord, m * 1000),
-            "target_area" when size.TryToSquareMeters(out double m2) => (WingLimitKind.Area, m2 * 1e4),
-            "target_ar" when size.Unit is null => (WingLimitKind.AspectRatio, size.Value),
-            "taper" when size.Unit is null => (WingLimitKind.TipChordRatio, size.Value * 100),
-            _ => null
-        };
-        if (read is not { } limit) yield break;
-        bool strict = c.Tag.Rationale == StudioBriefExtractor.StrictLimit;
-        var relation = c.Comparator switch
-        {
-            "<=" or "<" => strict || c.Comparator == "<" ? WingLimitRelation.Below : WingLimitRelation.AtMost,
-            ">=" or ">" => strict || c.Comparator == ">" ? WingLimitRelation.Above : WingLimitRelation.AtLeast,
-            _ => WingLimitRelation.About
-        };
-        // Only the span is stored with a word on whether it is a wish; for the others "soft" says how a model weighs them.
-        yield return new(limit.Kind, relation, Math.Round(limit.Value, 6), "") { Wish = c.Key == "max_span" && c.Priority?.Kind == "soft" };
+        if (answers.Length == 0) return read;
+        var all = read.ToList();
+        foreach (var answer in answers) StatedSizes.Answer(all, answer);
+        return all;
     }
 }

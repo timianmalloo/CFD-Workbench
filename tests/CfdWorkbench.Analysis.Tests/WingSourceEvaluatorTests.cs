@@ -1,6 +1,8 @@
 using System.Text;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -263,6 +265,60 @@ internal static class WingSourceEvaluatorTests
             Equal(true, Lacks("Tip must be rounded at leading edge", sharp), "a sharp corner");
             Equal(true, Lacks("Tip must be rounded at leading edge with a 4 mm radius", Wing.Value), "2 mm for 4 mm");
             Equal(false, Lacks("span under 900 mm", sharp), "nobody asked");
+        });
+        Check("StatedBrief_AnAnswerReplacesOnlyWhatItSpeaksOf", () =>
+        {
+            string[] signs = ["under ", "at most ", "above ", "at least ", "about "];
+            string Said(IEnumerable<WingLimit> limits) => string.Join(", ", limits.Where(l => l.Kind == WingLimitKind.AspectRatio).OrderBy(l => l.Relation).Select(l => FormattableString.Invariant($"{signs[(int)l.Relation]}{l.Value:0.###}")));
+            FoilReqConstraint Answer(string sign, double value) => new("target_ar", sign, new FoilReqQty(value, null), false, new FoilReqPriority("soft", 0.8), new FoilReqTag("@stated", GrillTreeEngine.Answer));
+            WingLimit Word(int relation, double value) => new(WingLimitKind.AspectRatio, (WingLimitRelation)relation, value, "");
+            const int Below = 0, AtMost = 1, AtLeast = 3, About = 4;
+            foreach (var (words, answers, counts) in new (WingLimit[], FoilReqConstraint[], string)[]
+            {
+                // A target in the answer: it is the target now, and a bound of the words stands unless the answer lies beyond it.
+                ([Word(About, 10)], [Answer("~", 9.1)], "about 9.1"),
+                ([Word(AtMost, 9.4)], [Answer("~", 9.1)], "at most 9.4, about 9.1"),
+                ([Word(Below, 9.4)], [Answer("~", 9.1)], "under 9.4, about 9.1"),
+                ([Word(AtLeast, 8.5), Word(AtMost, 11)], [Answer("~", 9.1)], "at most 11, at least 8.5, about 9.1"),
+                ([Word(AtMost, 9.4)], [Answer("~", 10.2)], "about 10.2"),
+                ([Word(Below, 9.1)], [Answer("~", 9.1)], "about 9.1"),
+                ([Word(AtLeast, 8), Word(AtMost, 9)], [Answer("~", 9.1)], "at least 8, about 9.1"),
+                // A bound in the answer: it is the bound of its side now, and what it shuts out falls.
+                ([Word(AtMost, 9.4)], [Answer("<=", 10.5)], "at most 10.5"),
+                ([Word(AtMost, 10.5)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(AtLeast, 8.5)], [Answer("<=", 9.4)], "at most 9.4, at least 8.5"),
+                ([Word(AtLeast, 10)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(About, 9)], [Answer("<=", 9.4)], "at most 9.4, about 9"),
+                ([Word(About, 10)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(AtMost, 9.4)], [Answer(">=", 10), Answer("<=", 10.5)], "at most 10.5, at least 10"),
+                ([Word(About, 9)], [Answer(">=", 10), Answer("<=", 10.5)], "at most 10.5, at least 10"),
+            })
+            {
+                string pair = Said(words) + " | " + string.Join(", ", answers.Select(a => $"{a.Comparator} {a.Quantity!.Value}"));
+                var of = StatedBrief.Of(WingRequestReader.Read("surf, 90 kg rider, 15 kn, span under 900 mm") is var read ? read with { Limits = [.. read.Limits, .. words] } : null, answers);
+                Equal(counts, Said(of.Limits), pair);
+                Equal(1, of.Limits.Count(l => l.Kind == WingLimitKind.Span), pair + ": an answer on the aspect ratio says nothing on the span");
+            }
+
+            // The whole way of the button, and the bound stands in the requirements too, where no words can be read.
+            FoilReqDocument Doc(string words) => StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, " + words).Document.ToFoilReq1Document();
+            var pressed = GrillTreeEngine.ResolveQuestion(Doc("aspect ratio at most 9.4, area 600 to 960 cm2"), GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff");
+            var stated = StatedBrief.Of(null, pressed.Envelope);
+            Equal("at most 9.4, about 9.1", Said(stated.Limits), "after the button");
+            Equal("AtMost 960, AtLeast 600, About 930", string.Join(", ", stated.Limits.Where(l => l.Kind == WingLimitKind.Area).OrderBy(l => l.Relation).Select(l => $"{l.Relation} {l.Value}")), "both ends of a stated range");
+            Equal(9.1, pressed.FindConstraint("target_ar")!.Quantity!.Value, "who reads one value reads the answer");
+            var outside = WingLimits.Missed(stated.Limits, Built.Value with { AspectRatio = 9.5, AreaSquareMeters = 0.093 });
+            Equal("AspectRatio AtMost 9.4", string.Join("; ", outside.Select(m => $"{m.Kind} {m.Relation} {m.Stated}")), "9.5 is outside the ceiling of 9.4");
+            var moved = StatedBrief.Of(null, GrillTreeEngine.ResolveQuestion(Doc("aspect ratio at most 9.4, area 600 to 800 cm2"), GrillTreeEngine.Q2PhysicsTensionId, "opt-balanced-ar").Envelope);
+            Equal("about 10.2", Said(moved.Limits), "'Relax to AR 10.0-10.5 (810-860 cm2)' moves the ceiling");
+            Equal("AtLeast 600, About 845", string.Join(", ", moved.Limits.Where(l => l.Kind == WingLimitKind.Area).OrderBy(l => l.Relation).Select(l => $"{l.Relation} {l.Value}")), "and the upper end of the area");
+            // The same when a model reads the words again after the answer.
+            Equal("at most 9.4, about 9.1", Said(StatedBrief.Of(null, StatedBrief.WithAnswers(Doc("aspect ratio at most 9.4").Envelope, [Answer("~", 9.1)])).Limits), "read again");
+            var planned = StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, aspect ratio at most 9.4").Document;
+            Equal(true, StudioBriefExtractor.BuildSeedCommand(GrillTreeEngine.ResolveQuestion(planned, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff")).Contains("--ar 9.1", StringComparison.Ordinal), "a wing is planned to the answer, not to the middle between it and the ceiling");
+            // New words on that size take the place of the answer and of what stood beside it.
+            var again = StudioBriefExtractor.ExtractFromPlainText("area 700 cm2", GrillTreeEngine.ResolveQuestion(StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, area 600 to 960 cm2").Document, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff")).Document;
+            Equal("700", string.Join(", ", again.Envelope.Where(c => c.Key == "target_area").Select(c => $"{c.Quantity!.Value}")), "one area");
         });
         Check("CouncilLimits_DerivedValuesAreNoLimits", () =>
         {

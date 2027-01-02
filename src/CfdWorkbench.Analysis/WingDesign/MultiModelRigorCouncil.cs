@@ -521,6 +521,12 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             FlushPending(run, cancelled: false);
             result = Seal(run, CouncilOutcome.StoppedByRefusal, null, StoreFailed, "Workbench could not read or write its own files. The answers so far are kept.");
         }
+        // Nor does a failure of our own measuring between the rounds take an answer with it.
+        catch (Exception error) when (error is not OutOfMemoryException and not ContractError)
+        {
+            FlushPending(run, cancelled: false);
+            result = Seal(run, CouncilOutcome.StoppedByRefusal, null, CheckFailed, "A check of Workbench failed, so the council stopped. The answers so far are kept.");
+        }
         finally
         {
             running.TryRemove(accepted.ConsentId, out _);
@@ -1207,7 +1213,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
     }
 
-    private const string StoreFailed = "ASSISTANT-STORE-IO";
+    private const string StoreFailed = "ASSISTANT-STORE-IO", CheckFailed = "WING-COUNCIL-CHECK-FAILED";
     internal const string CostNotWritten = "Workbench could not write the cost of this request to the disk, so all that was set aside for it counts.";
     private const string SentAgain = "This request was sent again after a fault. It may be billed twice.";
 

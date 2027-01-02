@@ -491,36 +491,6 @@ public sealed class SetupController
         if (notify) Changed?.Invoke();
     }
 
-    private SetupSeedRequest SeedRequest()
-    {
-        var water = WaterTable.At(WaterTemperatureC, IsSaltWater ? OperatingPoints.SaltSalinityGPerKg : 0.0);
-        return new SetupSeedRequest(
-            Purpose: Purpose,
-            SoftTargets: BuildSoftTargets(),
-            EntryKind: "parameters",
-            RiderMassKg: RiderMassKg,
-            Water: water,
-            HRefMeters: HRefMeters,
-            MastLengthCm: MastLengthCm,
-            RootThicknessRatio: RootThicknessPercent / 100.0,
-            AnhedralDeg: AnhedralDeg,
-            WashoutDeg: WashoutDeg,
-            ProfileId: SelectedProfileId,
-            ClassRulePresetId: ClassRulePresetId,
-            ClassRuleVersion: ClassRuleVersion,
-            AcknowledgeAllFlagged: FlaggedAcknowledged);
-    }
-
-    /// <summary>The wing that <see cref="SeedDesign"/> would make now, in a session of its own. Null when it cannot make one.</summary>
-    internal byte[]? SeedSource()
-    {
-        if (!CanSeed) return null;
-        using var aside = new AuthoringSession();
-        try { aside.Seed(SeedRequest(), Guid.NewGuid().ToString("D")); }
-        catch (ContractError) { return null; }   // SeedDesign says why
-        return aside.Snapshot().Source;
-    }
-
     public SetupSeedOutcome? SeedDesign()
     {
         RecomputePreview(notify: false);
@@ -534,7 +504,24 @@ public sealed class SetupController
 
         try
         {
-            var outcome = session.Seed(SeedRequest(), Guid.NewGuid().ToString("D"));
+            var water = WaterTable.At(WaterTemperatureC, IsSaltWater ? OperatingPoints.SaltSalinityGPerKg : 0.0);
+            var req = new SetupSeedRequest(
+                Purpose: Purpose,
+                SoftTargets: BuildSoftTargets(),
+                EntryKind: "parameters",
+                RiderMassKg: RiderMassKg,
+                Water: water,
+                HRefMeters: HRefMeters,
+                MastLengthCm: MastLengthCm,
+                RootThicknessRatio: RootThicknessPercent / 100.0,
+                AnhedralDeg: AnhedralDeg,
+                WashoutDeg: WashoutDeg,
+                ProfileId: SelectedProfileId,
+                ClassRulePresetId: ClassRulePresetId,
+                ClassRuleVersion: ClassRuleVersion,
+                AcknowledgeAllFlagged: FlaggedAcknowledged);
+
+            var outcome = session.Seed(req, Guid.NewGuid().ToString("D"));
             lastSyncedAcceptedId = outcome.AcceptedId;
             LastReceipt = Labels.SetupSeedReceipt(outcome.RevisionOrdinal, SelectedPresetName, session.ReadSetup()!.Briefs.Count, session.ReadSetup()!.GoalStates.Count);
             RefreshFromSession(notify: false);

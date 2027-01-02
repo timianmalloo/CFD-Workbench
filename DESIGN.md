@@ -1949,6 +1949,9 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2978 | `<name>` not known (a size that is missing or no number; it holds no limit) — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
 | COPY-2979 | The drafts were not measured: `<why>`. The answers and the drafts of the council are kept. — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
 | COPY-2980 | This wing cannot be drawn: `<why>`. Its text is kept. — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
+| COPY-2981 | Design review complete. Drafts received: `<n>`. Inspect the model answers and Workbench assessments. No design was applied. (the receipt, kept before any draft is measured; the card says COPY-2117) — proposed — CN r8c, 2027-01-02 (FR-356 to FR-358; `CouncilDesignReview.cs`) |
+| COPY-2982 | Workbench could not check this draft. Its text is kept. — proposed — CN r8c, 2027-01-02 (FR-356 to FR-358; `CouncilDesignReview.cs`) |
+| COPY-2983 | A check of Workbench failed, so the council stopped. The answers so far are kept. — proposed — CN r8c, 2027-01-02 (FR-358; `MultiModelRigorCouncil.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

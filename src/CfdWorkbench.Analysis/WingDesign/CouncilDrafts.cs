@@ -80,8 +80,8 @@ public static class CouncilDrafts
         // The mean stands over the speeds that have a drag only where the others are above the section data, as for a recipe.
         bool drag = points.Count > 0 && points.All(p => p.Drag != WingDragState.NotAssessed) && assessment!.MeanDragNcrit2Newtons is not null;
         double low = drag ? assessment!.MeanDragNcrit2Newtons!.Value : double.NaN, high = drag ? assessment!.MeanDragNcrit4Newtons!.Value : double.NaN;
-        var (code, reason) = !built ? (NotBuiltCode, NotBuilt(draft.Geometry!))
-            : assessment is null ? (NotMeasuredCode, $"This draft was not measured: {(why ?? "no reason was given").TrimEnd('.')}.")
+        var (code, reason) = !built && draft.Geometry!.Status != NotMeasuredCode ? (NotBuiltCode, NotBuilt(draft.Geometry))
+            : !built || assessment is null ? (NotMeasuredCode, $"This draft was not measured: {(why ?? "no reason was given").TrimEnd('.')}.")
             : Refusal(assessment) is { Length: > 0 } words ? (NotHeldCode, words) : (null, (string?)null);
         return new WingGoalSeekCandidateResult(null, code is null, code, reason, slug, slug, title, [], default, default,
             Math.Max(low, high), low, high, double.NaN, null, null, [],

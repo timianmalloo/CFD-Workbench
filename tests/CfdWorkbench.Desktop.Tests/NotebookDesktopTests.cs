@@ -79,6 +79,7 @@ public static class NotebookDesktopTests
         var answered = NotebookRecords.CreateRequirementVersion(GrillTreeEngine.ResolveQuestion(doc, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff"), "v1.1", read.ReqVersionId);
         var cand = NotebookRecords.CreateCandidateRecord(1, answered.ReqVersionId, delta, FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(delta)).SurfaceHash!, nameof(GeometryStatus.Certified), null, []);
         using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());   // a project without a wing is not saved
         controller.ActiveSession.RecordNotebookSession(NotebookRecords.FinalizeSession(new NotebookSessionRecord(Guid.NewGuid().ToString("D"), "FR-357", DateTimeOffset.UtcNow, [read, answered],
             [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", read.ReqVersionId, null, NotebookRecords.ChunkText("85 kg rider, root chord under 90 mm, span under 900 mm"))], [cand], [], "")));
         var view = new NotebookWorkspaceView();
@@ -86,15 +87,21 @@ public static class NotebookDesktopTests
         window.Show();
         try
         {
-            view.Bind(controller);
-            view.BindSession(controller.ActiveSession.ReadNotebookSession()!, cand.CandidateId);
+            // A save on the disk and another controller that opens it: what the dialog says can only come from the file.
+            string path = Path.Combine(TestTemp.NewDirectory("fr357-"), "answers.cfdw");
+            Require(Pump(controller.SaveAsync(path)).Code == "OK", "Setup: the project is saved");
+            using var later = new WorkbenchController();
+            Require(Pump(later.OpenAsync(path)) is OpenOutcome.Opened, "Setup: the project opens again");
+            view.Bind(later);
+            view.BindSession(later.ActiveSession.ReadNotebookSession()!, cand.CandidateId);
             Settle(window);
+            int before = later.CurrentRevisionOrdinal;
             var handoff = view.RequestCadHandoffAsync();
             Settle(window);
             var dialog = window.OwnedWindows.OfType<CadHandoffDialog>().Single();
             string said = string.Join("\n", dialog.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
             dialog.Close();
-            Require(Pump(handoff) is null && controller.CurrentRevisionOrdinal == 0, "closing the confirmation applies nothing");
+            Require(Pump(handoff) is null && later.CurrentRevisionOrdinal == before, "closing the confirmation applies nothing");
             Require(said.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && said.Contains("you asked for under 90 mm", StringComparison.Ordinal), "the confirmation names the limit of the words: " + said);
             Require(said.Contains("area 700 cm², you asked for about 930 cm²", StringComparison.Ordinal) && said.Contains("you asked for about 9.1", StringComparison.Ordinal), "and the sizes of the answer: " + said);
         }

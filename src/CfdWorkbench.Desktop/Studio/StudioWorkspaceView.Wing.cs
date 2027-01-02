@@ -1398,7 +1398,7 @@ public partial class StudioWorkspaceView
             var bounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
             double? min = bounds.FirstOrDefault(c => c.Comparator == ">=") is { } low ? low.Quantity!.Value + (IsStrict(low) ? 0.01 : 0) : null;
             double? max = bounds.FirstOrDefault(c => c.Comparator == "<=") is { } high ? high.Quantity!.Value - (IsStrict(high) ? 0.01 : 0) : null;
-            double? target = min.HasValue && max.HasValue ? (min + max) / 2 : max ?? min ?? bounds.FirstOrDefault()?.Quantity?.Value;
+            double? target = bounds.FirstOrDefault(c => c.Comparator == "~")?.Quantity!.Value ?? (min.HasValue && max.HasValue ? (min + max) / 2 : max ?? min);
             if (target is > 0)
             {
                 double arSpan = Math.Sqrt(targetAreaM2.Value * target.Value);
@@ -2547,7 +2547,8 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel);
         if (projection.Outcome == "fallback-t1")
             return StudioCopy.CouncilFallbackOffline;
-        if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
+        // The receipt is kept before any draft is measured, so it is made without measuring. The card beside it counts the drafts that pass.
+        if (CouncilDesignReview.StatusText(report, measure: false) is { } reviewStatus)
             return reviewStatus;
         if (projection.Outcome == "stopped-oversize")
             return StudioCopy.CouncilPromptOversize(projection.StageReached);

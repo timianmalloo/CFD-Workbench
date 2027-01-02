@@ -1515,8 +1515,9 @@ public static class StudioWingCouncilTests
                 mode: FakeCouncilMode.FullConverged);
             studio.MultiModelRigorCouncil = fakeEngine;
 
+            // The wing of the stand-in council has 1130 cm2, so the brief asks for that: a pick that meets the brief is applied without a question (FR-358).
             var nlOutcome = Wait(studio.ExecuteCommandAsync(
-                "/wing run --discipline downwind --mass-kg 85 --kit-kg 11 --speeds-kn 10,16,22 --max-span-m 1.05 --area-cm2 1050"));
+                "/wing run --discipline downwind --mass-kg 85 --kit-kg 11 --speeds-kn 10,16,22 --max-span-m 1.06 --area-cm2 1130"));
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(nlOutcome.Succeeded && studio.IsCouncilConsentPending && fakeEngine.PreviewCalls == 1 && fakeEngine.RunCalls == 0,
                 $"A wing brief of numbers with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
@@ -1533,7 +1534,7 @@ public static class StudioWingCouncilTests
 
             Require(fakeEngine.RunCalls == 1 && controller.Inspection is not null &&
                     controller.Inspection.Authored.Binding.SurfaceHash == c0.SurfaceHash,
-                $"Default end-to-end brief loop must auto-promote winning Council pick into active 3D wing (expected {c0.SurfaceHash}, got {controller.Inspection?.Authored.Binding.SurfaceHash})");
+                $"Default end-to-end brief loop must auto-promote winning Council pick into active 3D wing (expected {c0.SurfaceHash}, got {controller.Inspection?.Authored.Binding.SurfaceHash}): {studio.StreamText}");
 
             // 3. With 'Auto-approve council runs for this session' enabled, a second '/wing --discipline ...' brief runs
             //    straight through all 4 council stages + auto-promotes c1/c0 with ZERO additional consent pause (and 1-step Undo works)!
@@ -1544,7 +1545,7 @@ public static class StudioWingCouncilTests
             studio.MultiModelRigorCouncil = secondFake;
 
             var flagLoop = Wait(studio.ExecuteCommandAsync(
-                "/wing --discipline surf --mass-kg 80 --kit-kg 10 --speeds-kn 9,14,19 --max-span-m 0.96 --area-cm2 980"));
+                "/wing --discipline surf --mass-kg 80 --kit-kg 10 --speeds-kn 9,14,19 --max-span-m 1.06 --area-cm2 1130"));
             Wait(studio.ActiveCouncilRunTask ?? Task.CompletedTask);
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(flagLoop.Succeeded && !studio.IsCouncilConsentPending && secondFake.RunCalls == 1 &&

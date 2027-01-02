@@ -39,14 +39,7 @@ public static class WingLimits
 
     private const string StraightEdge = "straight-tip-edge";
 
-    private static bool Holds(WingLimit limit, double value) => limit.Relation switch
-    {
-        WingLimitRelation.Below => value < limit.Value,
-        WingLimitRelation.AtMost => value <= limit.Value,
-        WingLimitRelation.Above => value > limit.Value,
-        WingLimitRelation.AtLeast => value >= limit.Value,
-        _ => Math.Abs(value / limit.Value - 1) <= 0.05
-    };
+    private static bool Holds(WingLimit limit, double value) => limit.Relation == WingLimitRelation.About ? Math.Abs(value / limit.Value - 1) <= 0.05 : limit.Allows(value);
 
     /// <summary>What a wing that a model made is held against: the limits of the words, of the answers, and of the flags.</summary>
     public static IReadOnlyList<WingLimit> Of(WingDesignBrief brief) => [.. brief.StatedLimits ?? [], .. brief.FlagLimits ?? []];

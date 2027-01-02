@@ -1,5 +1,6 @@
 using System.Globalization;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Core.Notebook;
 
@@ -320,32 +321,32 @@ public static class GrillTreeEngine
                     : new FoilReqPriority("hard");
                 var replacement = new FoilReqConstraint(
                     "max_span", "<=", new FoilReqQty(mmVal, "mm"), false, prio, new FoilReqTag("@stated", Answer));
-                ReplaceOrAdd(envelope, c => c.Key == "max_span", replacement);
+                StatedSizes.Answer(envelope, replacement);
                 break;
             }
             case Q2PhysicsTensionId:
             {
                 if (selectedOptionId == "opt-high-ar")
                 {
-                    ReplaceOrAdd(envelope, c => c.Key == "target_ar",
+                    StatedSizes.Answer(envelope,
                         new FoilReqConstraint("target_ar", "~", new FoilReqQty(11.8, null), false, new FoilReqPriority("soft", 0.9), new FoilReqTag("@stated", Answer)));
                     ReplaceOrAdd(objectives, o => o.Key == "takeoff_speed",
                         new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(12.0, "kn"), null, false, new FoilReqPriority("soft", 0.8), new FoilReqTag("@stated")));
                 }
                 else if (selectedOptionId == "opt-early-takeoff")
                 {
-                    ReplaceOrAdd(envelope, c => c.Key == "target_ar",
+                    StatedSizes.Answer(envelope,
                         new FoilReqConstraint("target_ar", "~", new FoilReqQty(9.1, null), false, new FoilReqPriority("soft", 0.8), new FoilReqTag("@stated", Answer)));
-                    ReplaceOrAdd(envelope, c => c.Key == "target_area",
+                    StatedSizes.Answer(envelope,
                         new FoilReqConstraint("target_area", "~", new FoilReqQty(930.0, "cm2"), false, new FoilReqPriority("soft", 0.8), new FoilReqTag("@stated", Answer)));
                     ReplaceOrAdd(objectives, o => o.Key == "takeoff_speed",
                         new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(10.0, "kn"), null, false, new FoilReqPriority("high"), new FoilReqTag("@stated")));
                 }
                 else
                 {
-                    ReplaceOrAdd(envelope, c => c.Key == "target_ar",
+                    StatedSizes.Answer(envelope,
                         new FoilReqConstraint("target_ar", "~", new FoilReqQty(10.2, null), false, new FoilReqPriority("soft", 0.85), new FoilReqTag("@stated", Answer)));
-                    ReplaceOrAdd(envelope, c => c.Key == "target_area",
+                    StatedSizes.Answer(envelope,
                         new FoilReqConstraint("target_area", "~", new FoilReqQty(845.0, "cm2"), false, new FoilReqPriority("soft", 0.85), new FoilReqTag("@stated", Answer)));
                     ReplaceOrAdd(objectives, o => o.Key == "takeoff_speed",
                         new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(10.8, "kn"), null, false, new FoilReqPriority("high"), new FoilReqTag("@stated")));

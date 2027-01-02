@@ -1322,7 +1322,7 @@ internal static class WingGoalSeekVerb
             var (name, unit) = way.Kind switch { WingLimitKind.Span => ("span", " mm"), WingLimitKind.Area => ("area", " cm2"), WingLimitKind.RootChord => ("root chord", " mm"), WingLimitKind.TipChord => ("tip chord", " mm"),
                 WingLimitKind.TipChordRatio => ("tip chord over root chord", " %"), _ => ("aspect ratio", "") };
             if (way.StraightEdge) name = "straight part of the tip edge";
-            yield return string.Create(CultureInfo.InvariantCulture, $"{(way.Relation == WingLimitRelation.About || way.Wish ? "Gave way" : "Outside your constraints")}: {name} {way.Actual:0.######}{unit}, you asked for {relation}{way.Stated:0.##}{unit}.");
+            yield return string.Create(CultureInfo.InvariantCulture, $"{(way.Relation == WingLimitRelation.About || way.Wish ? "Gave way" : "Outside your constraints")}: {name} {way.Actual:0.######}{unit}, you asked for {relation}{way.Stated:0.######}{unit}.");
         }
     }
 

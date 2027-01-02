@@ -439,7 +439,10 @@ public static class StudioBriefExtractor
         FoilReqTag Tag(WingLimit limit) => limit.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? stated with { Rationale = StrictLimit } : stated;
         void Constrain(string key, string comparator, FoilReqQty quantity, FoilReqPriority priority, FoilReqTag tag)
         {
-            ReplaceOrAdd(envelope, c => c.Key == key, new FoilReqConstraint(key, comparator, quantity, false, priority, tag));
+            // An answer may stand beside the bounds of older words: the new words replace them all.
+            int at = envelope.FindIndex(c => c.Key == key);
+            envelope.RemoveAll(c => c.Key == key);
+            envelope.Insert(at < 0 ? envelope.Count : at, new FoilReqConstraint(key, comparator, quantity, false, priority, tag));
             matched = true;
         }
         if ((Upper(WingLimitKind.Span) ?? About(WingLimitKind.Span)) is { } span)
@@ -680,7 +683,7 @@ public static class StudioBriefExtractor
             double.IsFinite(arQ.Value) &&
             arQ.Value is >= 3.0 and <= 22.0)
         {
-            double ar = doc.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null).Average(c => c.Quantity!.Value);
+            double ar = doc.FindConstraint("target_ar")!.Comparator == "~" ? arQ.Value : doc.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null).Average(c => c.Quantity!.Value);
             sb.Append(CultureInfo.InvariantCulture, $" --ar {ar:0.##}");
         }
 

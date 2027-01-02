@@ -1105,7 +1105,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (seed.RiderMassKg is { } kg) setup.RiderMassKg = kg;
         setup.SetFlaggedAcknowledged(seed.AcknowledgeFlagged || setup.RequiredFlagged.Count > 0);
         setup.RecomputePreview(notify: false);
-        if (HoldSeed(seed) is { } held) return held;
 
         SetupSeedOutcome? seedOutcome;
         executingStudioMutation = true;
@@ -1132,8 +1131,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             ? string.Create(CultureInfo.InvariantCulture,
                 $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
             : $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal}.";
-        if (seededAlthough == seed.RawCommand && MissesOf(StatedNow(activeUserRawBriefPrompt), controller.ActiveSession.Snapshot().Source) is { } misses)
-            receipt += $" {StudioCopy.ModelWingByChoice} {string.Join(" ", misses.Missed)}";
 
         if (activeFoilReq is not null)
         {
