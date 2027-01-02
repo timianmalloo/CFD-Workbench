@@ -1155,7 +1155,7 @@ public static class NotebookDesktopTests
                     id = "chatcmpl-w13b-test",
                     choices = new[]
                     {
-                        new { message = new { role = "assistant", content } }
+                        new { message = new { role = "assistant", content }, finish_reason = "stop" }
                     },
                     usage = new { prompt_tokens = 120, completion_tokens = 64 }
                 });

@@ -5270,6 +5270,49 @@ checks every retained size against its log and matches each trace mesh to its wa
   self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
   `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
 
+## 2026-12-31 · ONE-DOOR · A rule kept at the place that was named, and not at the door that all pass
+
+- **Class.** A rule holds for every path, and the code keeps it on the paths that someone has listed. The next path is open.
+- **Instances.** CN r7, two reads of GPT-6.3 Astra. (1) A key was scrubbed in three fields of a reply; a fourth field reached the stored report.
+  (2) A clean end of a stream was refused; an end that said "incomplete" passed. (3) A native review of one model was refused; a council from
+  numbers still gave a pick, and a check asked for it. (4) Money was set aside before a request, and set free by the first count of usage, not
+  the last. (5) Each run kept its amount; two runs at once kept two.
+- **Near.** TEST-A: a check can state the wrong rule. Three checks of this round did, and were turned round.
+- **Sweep.** Every way in which a reply ends, for four providers; every text that leaves a run (report, stage file, progress line); every stage
+  at which a model can be lost; every start of a run.
+- **Derive.** Name the one point that all paths pass, and keep the rule there: the end of the transport, the seal of the record, one function
+  for "is this a council", the lock of the store. A list of forbidden cases is replaced by the one allowed case.
+- **Prevent.** The `CouncilSequence_*` checks: each plays a whole course for each provider, not one call. The overlap check is red with the old
+  formula planted. A third read found the money open again (an early output count beside a closing event without one), so a door was not
+  enough: the settlement now takes a type that only the closing event can make, and early counts have a type of their own. `CouncilWire_*`
+  goes through every provider, every set of counts and every end in one table: a new provider is a new row, not a new door.
+- **Again, 2027-01-01.** A fourth read found five more. Two have one shape: the last word won, where the worst word must win. A later lower count
+  freed money, and a record that could not be read counted as an empty one. So the counts only rise (`LlmTally`), and an unread record has
+  its own value (null), which ends a preview and a start. A paid answer was lost by what came after it: the
+  connection, a cancellation, or another run on the same engine. `CouncilSequence_*` in `MultiModelRigorCouncilTests.Faults.cs`
+  plays each for every provider.
+- **A fifth read, the same day.** Six more cases of the same two shapes, because each mend had named the case and not the rule. Now two rules
+  stand, each at one place. A cost is final only after an end in order (`LlmTally.EndInOrder`, a call that one place makes); everything
+  else keeps the whole reservation. A reply that is whole by the provider's own end word stays, and the usage plays no part in that
+  (`whole` in `ByokLlmTransport`). The checks go over the ways in which a connection can end, not over the faults that were found.
+- **A sixth read.** Four paths went round the two rules: the mark of another provider, a text behind the end, a mark that started no clock, and
+  a caller that counted rows before the one place that explains a damaged one. So the last mark is a column of the table (`LlmWire`),
+  each end goes through one function that starts the clock (`Ends`), and who counts first asks `CountOrRefuseAsync`. The check is now
+  a grid: each wire, each place in the stream, each thing that can come there, and a connection that closes or stays open
+  (`CouncilSequence_Grid_*`).
+- **A seventh read turned the rule round.** Three more orders, one more damaged field, one more wait. Each mend had taken one wrong order out of an
+  open set. Now the set is closed: money is released only after the one order that is written down for a wire (`LlmWire`, `LlmTally`), a ledger line
+  has one closed schema, and a run is found by its consent and not in one field. The proof is a property over generated courses
+  (`CouncilOrder_*`): on the code before, 4,024 of 48,090 courses counted less than the true cost. Sign of this class: a second mend of the
+  same rule that adds a case. Then ask for the allowed set.
+- **Again, 2027-01-01, the eighth read.** The written order was right, and five places went round it: the name on the line of an event was not
+  asked, a count was read wherever it was found, a row on the disk freed money without the counts that prove it, the memory freed it
+  although the disk had refused the row, and the sum set aside left out reasoning that is billed on top. The check had missed them because its
+  judge took the prices and the ceiling from the code under test. The judge (`Pages` in `MultiModelRigorCouncilTests.Orders.cs`) is now
+  written by hand from the pages of the providers. Sign of this class: an expected value that calls the product.
+
+
+
 ## 2026-12-31 · INTERPRETER-REGISTERED-BY-NAME
 
 - **Class.** A setup step finds a program by its name on PATH, writes the hit into a config, and reports success. Nobody runs what was written.
@@ -5316,3 +5359,15 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** The Coordinator records rulings with one script that refuses while `.tmp-cfd/JOIN-HOLD` stands, and when main and origin/main
   differ; seen to refuse under this very hold (exit 21). It lies outside the repository, so it binds one seat. Open row: `tools/hooks/pre-push`
   refuses a push of main under a join's hold, except from the join itself.
+
+## 2027-01-01 · Solver evidence used outside its scope
+
+- **Class.** A saved pass outlives the rule that produced it. A consumer that checks only
+  completion or the saved flag can certify an unsupported solver or replace a point on another solver's curve.
+- **Sweep.** Section comparisons, chart inputs, candidate promotion, status JSON, Run and the guided check
+  all read saved evidence. A fixture that supplies a checkpoint by hand can also hide a missing solver setting.
+- **Derive.** Preserve the sealed record. Derive current verdicts from its backend before comparing or grouping.
+  Bind test inputs to the independent proof and read the checkpoint name from the emitted case.
+- **Prevent.** The M3 tests reopen passing SU2 and OpenFOAM records, give both solvers the same speed and angle,
+  and check both the curve and the omitted solver's notice. `Su2WingScheme` compares every setting.
+  `Su2RestartFromConfig` exercises the writer's default when the name is absent.

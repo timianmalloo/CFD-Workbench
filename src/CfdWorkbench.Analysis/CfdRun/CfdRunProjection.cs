@@ -58,11 +58,30 @@ public static class CfdRunProjection
     public static string? ConvergedLabel(CfdRunRecord run, bool intact, CfdShapeDeviation? derivedShape = null)
     {
         ArgumentNullException.ThrowIfNull(run);
+        if (run.IsSu2) return null;
         bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
         var shape = run.ShapeDeviation ?? derivedShape;
         string? label = intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
         return label is not null && run.Section is null && shape is null ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
     }
+
+    /// <summary>Keep the saved event and its wording. Add today's evidence limits at display time.</summary>
+    public static string StateDisplay(CfdRunRecord run, bool compact = false)
+    {
+        if (compact && run.CurrentState == CfdRunState.CompletedResidualNotMet)
+            return run.IsSu2 ? "Convergence not judged" : "Residual not met"; // COPY-2087
+        if (compact) return CfdRunStateMachine.DisplayString(run.CurrentState);
+        string? reason = run.Events[^1].Reason;
+        string state = CfdRunStateMachine.DisplayString(run.CurrentState, reason);
+        if (!run.IsSu2 || run.ResidualSummary is null &&
+            run.CurrentState is not (CfdRunState.Completed or CfdRunState.CompletedResidualNotMet)) return state;
+        if (run.CurrentState == CfdRunState.CompletedResidualNotMet && reason == CfdRunStateMachine.Su2ResultLimits)
+            state = CfdRunStateMachine.DisplayString(CfdRunState.Completed);
+        return state + " · " + CfdRunStateMachine.Su2ResultLimits;
+    }
+
+    public static string MeshGateDisplay(CfdRunRecord run) =>
+        run.IsSu2 ? "Mesh not proven" : MeshGateLabel(run.MeshGate); // COPY-2088
 
     /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with
     /// its count of failed checks.</summary>
@@ -110,11 +129,13 @@ public static class CfdRunProjection
         ArgumentNullException.ThrowIfNull(stored);
         var run = stored.Run;
         bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
-        var lastEvent = run.Events[^1];
-        string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
+        string stateDisplay = StateDisplay(run);
         string? convergedLabel = ConvergedLabel(run, intact, lookup.Shape);
 
-        string meshGateLabel = MeshGateLabel(run.MeshGate);
+        // Project today's verdicts without modifying the sealed run or losing its measured coefficients.
+        var residuals = intact ? run.ResidualSummary : null;
+        if (run.IsSu2 && residuals is not null)
+            residuals = residuals with { Su2Unjudged = true, CriterionMet = false };
 
         string backendLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})"
             + (run.BackendPin.VerifiedInstall ? "" : " · unverified install");
@@ -138,14 +159,14 @@ public static class CfdRunProjection
             Integrity: stored.Integrity,
             IntegrityWarning: intact ? null : Labels.CfdPayloadFailed,
             ConvergedLabel: convergedLabel,
-            MeshGatePassed: run.MeshGate?.Passed,
+            MeshGatePassed: run.IsSu2 ? null : run.MeshGate?.Passed,
             MeshGateIsScreenOnly: run.MeshGate?.IsScreenOnly ?? false,
-            MeshGateLabel: meshGateLabel,
-            ResidualSummary: intact ? run.ResidualSummary : null,
+            MeshGateLabel: MeshGateDisplay(run),
+            ResidualSummary: residuals,
             Resources: run.Resources,
             BackendLabel: backendLabel,
             CanResume: intact && run.CurrentState != CfdRunState.Completed
-                && CfdResumeGate.RecordRefusal(run, run.BackendPin.Backend == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
+                && CfdResumeGate.RecordRefusal(run, run.IsSu2 ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
             AlphaDeg: run.Op.AlphaDeg,
             SpeedMs: run.Op.Speed,
             ShapeLine: shapeLine);

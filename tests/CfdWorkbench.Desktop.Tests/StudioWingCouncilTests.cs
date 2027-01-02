@@ -65,6 +65,8 @@ public static class StudioWingCouncilTests
             CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
         DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
         DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_MoneyStopIsATermOfTheCard", CheckMoneyStopOnTheCard);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_ADamagedRecordSaysWhereAndWhatToDo", CheckDamagedRecord);
         DesktopChecks.Check("StudioDesktop_WingCouncil_NativeConsentNeedsItsOwnApproval", CheckNativeConsentNeedsApproval);
         foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
@@ -74,6 +76,64 @@ public static class StudioWingCouncilTests
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
         "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    /// <summary>Studio counts the requests of today before the preview. A damaged line there must not read as "no model".</summary>
+    private static void CheckDamagedRecord()
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "studio-ledger-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new CfdWorkbench.Persistence.Assistant.AssistantSettingsStore(dir);
+            InGreenfieldStudio((controller, studio) =>
+            {
+                SeedThreeEvaluatedProviders(controller.Assistant);
+                File.WriteAllText(store.AuditPath, "{\"requestId\":\"half\n");
+                var run = Wait(studio.ExecuteCommandAsync("/wing council --discipline surf --mass-kg 80"));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                string shown = string.Join("\n", studio.StreamEntries.Select(e => e.Summary)) + "\n" + run.ReceiptLine;
+                Require(!run.Succeeded && shown.Contains("Line 1 of the record", StringComparison.Ordinal) && shown.Contains("rename the file", StringComparison.Ordinal), shown);
+            }, store);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    /// <summary>The person's own limit in dollars is part of what is approved, also after another choice of models.</summary>
+    private static void CheckMoneyStopOnTheCard() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        AssistantProviderKind[] kinds = [AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini];
+        CouncilSeatSpec[] seats = [.. kinds.Select(k => CouncilSeatSpec.Resolve(controller.Assistant.CurrentSettings, k, 0))];
+        var consent = new CouncilBatchConsent("money", new CouncilContextPacket("{}", new string('a', 64), "brief", 42), seats, kinds[0],
+            new Dictionary<string, string> { ["open"] = "1.0" }, CouncilMode.StructuredOnly);
+        var card = new CouncilConsentCard(consent, [], () => { }, () => { },
+            inSituSeatOptions: [.. seats.Select(s => new CouncilInSituSeatOption(s.ProviderKind, s.ProviderKind.ToString(), s, true))],
+            onRebindSeats: (chosen, lead) => consent with { Seats = chosen, CoordinatorProvider = lead });
+        var window = new Window { Content = card, Width = 720, Height = 680 };
+        window.Show();
+        DrainUi(window);
+        try
+        {
+            string likely = card.LikelyCostText.Text!;
+            Require(likely.StartsWith("Likely cost: $", StringComparison.Ordinal) && card.HighestCostText.Text!.StartsWith("At most $", StringComparison.Ordinal) &&
+                card.StopText.Text!.StartsWith("No money stop is set.", StringComparison.Ordinal) && card.CurrentConsent.StopAtDollars == null && card.ApproveButton.IsEnabled, "The stop is not off by default: " + likely);
+            card.StopBox.Text = "25";
+            DrainUi(window);
+            Require(card.CurrentConsent.StopAtDollars == 25 && card.StopText.Text!.StartsWith("Never more than $25.00", StringComparison.Ordinal), "The typed stop is not in the terms.");
+            card.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "CouncilSeatCheck_OpenAiCompatible").IsChecked = false;
+            DrainUi(window);
+            Require(card.CurrentConsent is { StopAtDollars: 25, Seats.Count: 2 } && card.LikelyCostText.Text != likely, "Another choice of models dropped the stop or kept the old cost.");
+            card.StopBox.Text = "2";
+            DrainUi(window);
+            Require(!card.ApproveButton.IsEnabled && card.StopText.Text!.Contains("cannot carry the first round"), "An amount that one round can pass lets the run go.");
+            card.StopBox.Text = "a lot";
+            DrainUi(window);
+            Require(!card.ApproveButton.IsEnabled && card.StopText.Text!.StartsWith("Type an amount", StringComparison.Ordinal), "A limit that cannot be read lets the run go.");
+            card.StopBox.Text = "";
+            DrainUi(window);
+            Require(card.ApproveButton.IsEnabled && card.CurrentConsent.StopAtDollars == null, "An empty field is no stop.");
+        }
+        finally { window.Close(); }
+    });
 
     private static void CheckNativeConsentNeedsApproval() => InGreenfieldStudio((controller, studio) =>
     {
@@ -259,9 +319,9 @@ public static class StudioWingCouncilTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    internal static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
+    internal static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check, IAssistantSettingsStore? store = null)
     {
-        using var controller = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        using var controller = new WorkbenchController(assistantSettingsStore: store) { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
         var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
         studio.BindController(controller);
         var window = new Window { Content = studio, Width = 1024, Height = 700 };
@@ -976,7 +1036,7 @@ public static class StudioWingCouncilTests
             ("SourcePartial", every[..^1], "Design review incomplete. Missing: Google Gemini (converge). No design was applied.", false),
             ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
                 .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
-                "Design review failed. Fewer than two models remained. No design was applied.", false),
+                "This is not a council: only Anthropic was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied.", false),
             ("SourceComplete", every, "Design review complete. Drafts received: 0. Drafts that passed the geometry check: 0. Inspect the model answers", true)
         })
         {
@@ -1115,12 +1175,12 @@ public static class StudioWingCouncilTests
         public List<string> ReportedStages { get; } = [];
         public TaskCompletionSource<bool> EnteredRun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders() =>
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId) =>
             mode == FakeCouncilMode.WaitUntilSlowSeatSkipped && SkippedProvider is null
                 ? [AssistantProviderKind.XaiGrok]
                 : [];
 
-        public bool TrySkipSeat(AssistantProviderKind provider)
+        public bool TrySkipSeat(string consentId, AssistantProviderKind provider)
         {
             if (mode != FakeCouncilMode.WaitUntilSlowSeatSkipped || SkippedProvider is not null)
                 return false;
@@ -1200,7 +1260,16 @@ public static class StudioWingCouncilTests
                     "Waiting on xAI Grok while 3 peers completed",
                     ["Anthropic done", "OpenAI-compatible done", "Google Gemini done", "xAI Grok thinking"],
                     InFlightProviders: [AssistantProviderKind.XaiGrok],
-                    ConsoleLine: "xAI Grok · thinking (3,400 chars)…"));
+                    ConsoleLine: "xAI Grok · thinking (3,400 chars)…")
+                {
+                    Seats =
+                    [
+                        new(AssistantProviderKind.Anthropic, "claude-fable-5-2", "writing (900 chars)", 48, true),
+                        new(AssistantProviderKind.OpenAiCompatible, "gpt-6.3-astra", "done", null, false),
+                        new(AssistantProviderKind.GoogleGemini, "gemini-4-carbon", "done", null, false),
+                        new(AssistantProviderKind.XaiGrok, "grok-4.7", "thinking (3400 chars)", 161, true)
+                    ]
+                });
                 EnteredRun.TrySetResult(true);
                 using var reg = ct.Register(() => slowSeatSkipped.TrySetCanceled());
                 await slowSeatSkipped.Task.ConfigureAwait(false);
@@ -1502,6 +1571,28 @@ public static class StudioWingCouncilTests
 
             Require(studio.IsCouncilRunning && (busyConsole.Text ?? "").Contains("xAI Grok", StringComparison.Ordinal),
                 $"Expected live CLI console line for xAI Grok while waiting, got '{busyConsole.Text}'");
+            // Each waiting model stands there with its name, what it does and its time so far, and with its own button.
+            string Row(string part, string kind) => studio.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == $"CouncilWait{part}_{kind}" && t.IsEffectivelyVisible).Text ?? "";
+            Require(Row("Name", "XaiGrok").Contains("xAI Grok · grok-4.7") && Row("State", "XaiGrok") == "thinking" && Row("Time", "XaiGrok").StartsWith("2:4", StringComparison.Ordinal) &&
+                Row("Name", "Anthropic").Contains("claude-fable-5-2") && Row("State", "Anthropic") == "writing" && Row("Time", "Anthropic").StartsWith("0:", StringComparison.Ordinal),
+                $"The waiting models are not shown: {Row("Name", "XaiGrok")} {Row("State", "XaiGrok")} {Row("Time", "XaiGrok")}");
+            Require(!studio.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "CouncilWaitName_GoogleGemini"), "A model that has answered still counts as waiting.");
+            string before = Row("Time", "XaiGrok");
+            var second = Stopwatch.StartNew();
+            // RunJobs alone never lets a timer of the window system fire, so the message loop itself runs here.
+            while (Row("Time", "XaiGrok") == before && second.ElapsedMilliseconds < 5_000)
+            {
+                var turn = new DispatcherFrame();
+                DispatcherTimer.RunOnce(() => turn.Continue = false, TimeSpan.FromMilliseconds(100));
+                Dispatcher.UIThread.PushFrame(turn);
+            }
+            Require(Row("Time", "XaiGrok") != before, "The time stands still while the model works.");
+            if (Environment.GetEnvironmentVariable("CFDW_COUNCIL_SHOT") is { Length: > 0 } shot)
+            {
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Bounds.Width * 2, (int)window.Bounds.Height * 2), new Vector(192, 192));
+                bitmap.Render(window);
+                bitmap.Save(shot);
+            }
             var skipGrokBtn = Need<Button>(studio, "CouncilSkipSeatButton_XaiGrok");
             Click(skipGrokBtn);
             var slowOutcome = Wait(slowLoopTask);
@@ -1688,14 +1779,14 @@ public static class StudioWingCouncilTests
             string hash3Seats = secondCard.CurrentConsent.ConsentId;
             Equal(3, secondCard.CurrentConsent.Seats.Count);
 
-            // Uncheck OpenAI in-situ -> rebinds live to 2-seat council (Anthropic + Gemini) with new ConsentId and 7 logical calls!
+            // Uncheck OpenAI in-situ -> rebinds live to 2-seat council (Anthropic + Gemini) with new ConsentId and at most 8 x 2 calls.
             oaiCheck.IsChecked = false;
             DrainUi(window);
             Equal(2, secondCard.CurrentConsent.Seats.Count);
             Require(secondCard.CurrentConsent.ConsentId != hash3Seats && secondCard.ApproveButton.IsEnabled,
                 "Unchecking 1 of 3 seats in-situ must rebind ConsentId live and keep Send enabled at 2-seat quorum.");
-            Require((secondCard.SummaryControl.Text ?? "").Contains("7 model calls", StringComparison.Ordinal),
-                $"Expected 2-seat bound '7 model calls' after unchecking 1 seat, got '{secondCard.SummaryControl.Text}'");
+            Require((secondCard.SummaryControl.Text ?? "").Contains("Up to 16 model calls; up to 32 requests", StringComparison.Ordinal),
+                $"Expected the bound of 2 seats, 16 model calls, after unchecking 1 seat, got '{secondCard.SummaryControl.Text}'");
 
             // Unchecking a 2nd seat drops below 2-model quorum -> disables Send and displays calm quorum notice!
             gemCheck.IsChecked = false;

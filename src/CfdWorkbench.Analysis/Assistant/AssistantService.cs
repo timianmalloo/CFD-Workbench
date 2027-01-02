@@ -1,3 +1,4 @@
+using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.SolverSetup;
@@ -62,6 +63,11 @@ public sealed record PreparedAssistantCall(
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
     internal string? SourceChallenge { get; init; }
+    /// <summary>A larger output allowance for the one repeat of a cut council reply; null keeps the consented one.</summary>
+    internal int? MoreRoom { get; init; }
+    /// <summary>The most that this request can cost; it goes into the audit row that is on disk before the request leaves.</summary>
+    internal decimal? ReservedDollars { get; init; }
+    internal string? CouncilRun { get; init; }
 
     /// <summary>The quotations of the person that the request does not hold. The consent names them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
@@ -87,6 +93,10 @@ public sealed record AssistantExecutionResult(
     string? FallbackText)
 {
     internal CouncilSourceReply? SourceReply { get; init; }
+    /// <summary>What the request cost, as its row on the disk says it; null when nobody knows, or when that row could not be written.</summary>
+    internal CouncilSettlement? Settlement { get; init; }
+    /// <summary>The cost was known, and the disk refused its row: the whole reservation stands, there and here.</summary>
+    internal bool CostNotWritten { get; init; }
 }
 
 public sealed record AssistantStatusSnapshot(
@@ -299,8 +309,9 @@ public sealed class AssistantService
             !FrontierModelId.ValidGeminiSegment(request.ModelIdOverride ?? effectiveModelId))
             return Block("ASSISTANT-MODEL-ID-INVALID");
         DateOnly todayUtc = DateOnly.FromDateTime(clock().UtcDateTime);
-        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false);
-        if (dailyUsed == int.MaxValue) return Block("ASSISTANT-QUOTA-UNAVAILABLE");
+        int dailyUsed;
+        try { dailyUsed = await settingsStore.CountOrRefuseAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false); }
+        catch (ContractError e) { return Block(e.Code) with { Message = e.Reason }; }
         var eligibility = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts, effectiveModelId);
 
         var endpointCheck = ByokLlmTransport.ValidateEndpointUri(settings.EndpointUrl);
@@ -560,7 +571,7 @@ public sealed class AssistantService
         }
 
         bool remoteHttps = !IsLoopbackEndpoint(prepared.SettingsSnapshot.EndpointUrl);
-        int effectiveCallTimeout = remoteHttps
+        int effectiveCallTimeout = remoteHttps || prepared.CouncilSeat != null
             ? AssistantSettings.NoTimeoutSeconds
             : prepared.SettingsSnapshot.TimeoutSeconds;
 
@@ -571,7 +582,7 @@ public sealed class AssistantService
                 ModelId: effectiveModelId,
                 ApiKey: keyResult.Secret,
                 Payload: prepared.Payload,
-                PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
+                PerRequestMaxTokens: prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens,
                 TimeoutSeconds: effectiveCallTimeout,
                 ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
                 OnStreamProgress: onStreamProgress),
@@ -586,6 +597,8 @@ public sealed class AssistantService
             prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
+        // From here on the request is paid for. Its cost and its answer are written down also when the person cancels now.
+        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview), prepared.ReservedDollars);
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
@@ -597,9 +610,9 @@ public sealed class AssistantService
                 usageIn: transportResponse.UsageInputTokens,
                 usageOut: transportResponse.UsageOutputTokens,
                 durationMs: transportResponse.DurationMs,
-                errorCode: transportResponse.ErrorCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
-
-            await settingsStore.AppendAuditEntryAsync(errEntry, ct).ConfigureAwait(false);
+                errorCode: transportResponse.ErrorCode) with
+                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+            (errEntry, settlement, bool notWritten) = await WriteOutcomeAsync(errEntry, settlement).ConfigureAwait(false);
             EmitTelemetry(errEntry);
 
             return new AssistantExecutionResult(
@@ -609,7 +622,7 @@ public sealed class AssistantService
                 AuditEntry: errEntry,
                 ErrorCode: transportResponse.ErrorCode,
                 ErrorMessage: safeErrorMsg,
-                FallbackText: validationInput.FallbackText);
+                FallbackText: validationInput.FallbackText) { Settlement = settlement, CostNotWritten = notWritten };
         }
 
         // T0 deterministic validation authority — raw LLM text is never trusted directly.
@@ -644,9 +657,9 @@ public sealed class AssistantService
             usageIn: transportResponse.UsageInputTokens,
             usageOut: transportResponse.UsageOutputTokens,
             durationMs: transportResponse.DurationMs,
-            errorCode: valErrCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
-
-        await settingsStore.AppendAuditEntryAsync(entry, ct).ConfigureAwait(false);
+            errorCode: valErrCode) with
+            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+        (entry, settlement, bool costNotWritten) = await WriteOutcomeAsync(entry, settlement).ConfigureAwait(false);
         EmitTelemetry(entry);
 
         return new AssistantExecutionResult(
@@ -658,7 +671,16 @@ public sealed class AssistantService
             ErrorMessage: validation.Verdict == AssistantVerdict.Shown
                 ? null
                 : ByokLlmTransport.ScrubSecrets(validation.Message, keyResult.Secret),
-            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply };
+            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply, Settlement = settlement, CostNotWritten = costNotWritten };
+    }
+
+    /// <summary>The one way to a settlement: its row is on the disk with the counts that prove it. Without that row nothing is settled.</summary>
+    private async Task<(AssistantAuditEntry Row, CouncilSettlement? Settlement, bool CostNotWritten)> WriteOutcomeAsync(AssistantAuditEntry row, CouncilSettlement? settlement)
+    {
+        if (settlement != null)
+            row = row with { UsageInputTokens = settlement.Input, SettledDollars = settlement.Dollars, SettledIsAtMost = settlement.IsAtMost };
+        bool written = await settingsStore.AppendAuditEntryAsync(row, CancellationToken.None).ConfigureAwait(false);
+        return written ? (row, settlement, false) : (row with { SettledDollars = null, SettledIsAtMost = false }, null, settlement != null);
     }
 
     // The receipt gate per feature set (Ruling 311 Q8): guided requests need a v3 receipt (GuidedReceiptGate); the v2 proposal
@@ -1249,7 +1271,7 @@ public sealed class AssistantService
                     var fresh = credentials.ReadKey(settings.ProviderKind);
                     if (!fresh.Succeeded || !string.Equals((fresh.Secret ?? "").Trim(), liveApiKey.Trim(), StringComparison.Ordinal))
                     {
-                        resp = new(false, null, null, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
+                        resp = new(false, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
                             "ASSISTANT-NO-KEY", "The evaluation key was removed or replaced.");
                         break;
                     }
@@ -1567,7 +1589,7 @@ public sealed class AssistantService
             UsageInputTokens: usageIn,
             UsageOutputTokens: usageOut,
             DurationMs: durationMs,
-            ErrorCode: errorCode);
+            ErrorCode: errorCode) { ReservedDollars = prepared.ReservedDollars, CouncilRun = prepared.CouncilRun };
 
     private void EmitTelemetry(AssistantAuditEntry entry)
     {

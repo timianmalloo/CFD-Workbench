@@ -46,6 +46,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("GuidedCfdCheck_Qualified_RunAreaFactoryBuilderPipeline_SealedSectionRecord", CheckGuidedQualified);
         DesktopChecks.Check("GuidedCfdCheck_RetentionNote_StatedWhenTheStartTrimmed_NotRepeated", CheckGuidedRetentionNote);
         DesktopChecks.Check("GuidedCfdCheck_Result_LensLabelConvergedState_ReferenceOnlyWhenCompared", CheckGuidedResult);
+        DesktopChecks.Check("GuidedCfdCheck_Su2StateAcrossRunAndGuide", CheckSu2State);
         DesktopChecks.Check("GuidedCfdCheck_Running_CancelFocused_CancelEndsIdle", CheckGuidedCancel);
         DesktopChecks.Check("GuidedCfdCheck_FactoryThrows_ShowsFailed_StepIdle", CheckGuidedFailed);
         DesktopChecks.Check("GuidedCfdCheck_FocusMovedAway_KeptOnFinish", CheckGuidedFocusKept);
@@ -218,6 +219,49 @@ public static class RunFromProductTests
             window.Close();
             controller.Dispose();
         }
+    }
+
+    private static void CheckSu2State()
+    {
+        var (controller, _, window, view, sidebar) = OpenGuided();
+        try
+        {
+            var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+            var model = CfdCaseModels.Wing(controller.ActiveSession, CfdBackendKind.Su2, OperatingPoints.Custom(7, 3, 0.5), water);
+            var reference = CfdSectionReferences.ExampleRootXfoil;
+            var legacy = CfdWorkbench.Tests.Shared.CfdRunFakes.LegacyCompleted(model, reference.Cl, reference.Cd);
+            var section = CfdRunRecords.Seal(legacy with
+            {
+                Section = new CfdSectionSummary("root", 0, 0.12, 0.012, 0, reference.DatBlake3, reference.Recipe)
+            });
+            controller.RecordCfdRun(section);
+            view.RefreshFromController();
+            view.SelectRun(section.RunId);
+            sidebar.ShowCfdCheck(new GuidedCfdCheck(null, section));
+            Settle(window);
+            string readout = Text(view, "ReferenceClText");
+            bool noComparison = readout == CfdRunStateMachine.Su2ResultLimits && Text(sidebar, "CfdCheckClText") == readout &&
+                !Need<TextBlock>(view, "ReferenceCdText").IsVisible;
+            bool unprovenMesh = Text(view, "MeshGateStatusText") == "Mesh not proven" &&
+                Text(sidebar, "CfdCheckMeshGateText").Contains("Mesh not proven", StringComparison.Ordinal);
+            string guided = Text(sidebar, "CfdCheckStatusText");
+
+            var run = CfdWorkbench.Tests.Shared.CfdRunFakes.LegacyCompleted(model);
+            var events = CfdRunStateMachine.AppendEvent(run.Events.SkipLast(1).ToArray(),
+                CfdRunState.CompletedResidualNotMet, DateTimeOffset.UtcNow, reason: CfdRunStateMachine.Su2ResultLimits);
+            var current = CfdRunRecords.Seal(run with { Events = events, ResidualSummary = run.ResidualSummary! with { CriterionMet = false } });
+            controller.RecordCfdRun(current);
+            view.RefreshFromController();
+            view.SelectRun(current.RunId);
+            Settle(window);
+            string badge = Text(view, "TerminalStatusBadgeText");
+            Require(guided.Contains(CfdRunStateMachine.Su2ResultLimits, StringComparison.Ordinal) &&
+                Text(view, "SelectedRunStateText").Contains(CfdRunStateMachine.Su2ResultLimits, StringComparison.Ordinal) &&
+                badge == "Convergence not judged", $"guided '{guided}', badge '{badge}'");
+            Require(noComparison, $"SU2 section '{readout}'");
+            Require(unprovenMesh, "SU2 mesh reported as passed");
+        }
+        finally { window.Close(); controller.Dispose(); }
     }
 
     private static void CheckGuidedResult()

@@ -786,7 +786,7 @@ public partial class GuidedAssistantSidebar : UserControl
             SetCfdCheckLine(CfdCheckStatusText, check.Refusal is { } refusal ? RunCopy.Refusal(refusal) : RunCopy.SolverNotReadyBadge);
             return;
         }
-        SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckFinished(run.RunKey[..12], CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason)));
+        SetCfdCheckLine(CfdCheckStatusText, GuidedCopy.CfdCheckFinished(run.RunKey[..12], CfdRunProjection.StateDisplay(run)));
         ShowCfdCheckLines(run);
     }
 
@@ -798,7 +798,7 @@ public partial class GuidedAssistantSidebar : UserControl
         SetCfdCheckLine(CfdCheckCaseLabelText, readout?.CaseLabel);
         SetCfdCheckLine(CfdCheckConvergedText, run is null ? null : CfdRunProjection.ConvergedLabel(run, intact));
         // The gate's verdict beside the converged label, as the Run area shows it (CFD lens M1: a post-solve gate can fail).
-        SetCfdCheckLine(CfdCheckMeshGateText, run is null ? null : RunCopy.MeshGateHeading + ": " + CfdRunProjection.MeshGateLabel(run.MeshGate));
+        SetCfdCheckLine(CfdCheckMeshGateText, run is null ? null : RunCopy.MeshGateHeading + ": " + CfdRunProjection.MeshGateDisplay(run));
         SetCfdCheckLine(CfdCheckClText, readout?.ClLine);
         SetCfdCheckLine(CfdCheckCdText, readout?.CdLine);
     }

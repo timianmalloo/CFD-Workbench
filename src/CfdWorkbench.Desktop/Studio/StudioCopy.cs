@@ -139,8 +139,8 @@ public static class StudioCopy
     /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>
     public static string SolveEnded(string label, CfdPipelineOutcome outcome)
     {
-        string state = CfdRunStateMachine.DisplayString(outcome.Run.CurrentState, outcome.Run.Events[^1].Reason);
-        return outcome.ConvergedLabel is { } converged && outcome.Run.ResidualSummary is { } sums
+        string state = CfdRunProjection.StateDisplay(outcome.Run);
+        return !outcome.Run.IsSu2 && outcome.ConvergedLabel is { } converged && outcome.Run.ResidualSummary is { } sums
             ? string.Create(CultureInfo.InvariantCulture, $"{label}: lift coefficient {sums.ClWindowMean:0.0000}, drag coefficient {sums.CdWindowMean:0.00000}. {converged}. {RunCopy.WingCaseLabel}")
             : $"{label}: {state}. There is no result to use.";
     }
@@ -700,7 +700,7 @@ public static class StudioCopy
     public const string CouncilDegradedBadge = "2-model council (1 seat unavailable)"; // COPY-1790
 
     public static string CouncilFallbackSingleModel(string provider, string model) =>
-        $"Only one evaluated model was available, so {provider} {model} designed alone. The council did not run."; // COPY-1791
+        $"Only one evaluated model was available, so {provider} {model} designed alone. There is no council result."; // COPY-1791
 
     public const string CouncilFallbackOffline =
         "No evaluated model was available, so the offline design rules made these candidates. Nothing more was sent."; // COPY-1792

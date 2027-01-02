@@ -831,7 +831,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.",
+      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Proposed Amendment 2 adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
       "tags": [
         "adr",
         "backend",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
+      "sourceSha256": "c2f512cbd255d969198f4bf0139d9887613a8cf5253188ca0a240050472cce4f"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4b3408345a419126ba2d96b74fc95a7cd83e88eb9ee30e77cb6b9c08fe05fa8"
+      "sourceSha256": "4867b6cee5f6d785083ba7817ea67c03231f04b35beba6d640b21106409c68aa"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -6106,6 +6106,111 @@ window.DOCS_INDEX = {
       "sourceSha256": "d1340648b7949b80899ebf1114ca177eb4ac50792d11ac20245a0d6cd0c74c37"
     },
     {
+      "id": "design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.md",
+      "title": "One accepted wing mesh for OpenFOAM and SU2",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · round 1d",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "OpenFOAM stays the default. SU2 requires a qualified Linux build, an unprivileged launch and regenerated inputs. Stock SU2 results keep the mesh warning.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b82774115d19d8f4961bf27a8d37439d722f3d3931d071bdf567e8024ac1be40"
+    },
+    {
+      "id": "design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.md",
+      "title": "M3 implementation plan for guarded SU2 wing runs",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · round 1d",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Security cleared Amendment 2 and slices 2–6 for coding with conditions. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "security",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-setup-resilience",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ecf63da4eec9f31b3e594eccaa792499c9b81ce7d5ef40769f175fadbccb1a1b"
+    },
+    {
       "id": "design-next-cad-increment",
       "path": "docs/design/next-cad-increment.md",
       "title": "Proposal: the next CAD increment — planform limits felt during the gesture (drag holds at the minimum tip chord; root-widen refusal says what to do)",
@@ -9487,7 +9592,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9f606fecc8229ace4d0e79e80f27511614b78154a69c3e69846fd04d3267a786"
+      "sourceSha256": "4c9d8606b70015634d7a78f7ef41635e3d6bdfb52fdcb2f94b8567f743f11771"
     },
     {
       "id": "domain-experts",
@@ -15759,7 +15864,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1c34013501ad9b653974af47a121504192f33eddaf9406fb34b9e1592586f1d7"
+      "sourceSha256": "85c7001c224082b3b8902471ae5a931ee8d4eee87f1accca1e2f995a9d57ced9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -24037,6 +24142,62 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1646f7378b02642dd23a6b88a34fc74fce098505edc9be68faf93772d364d6ee"
+    },
+    {
+      "id": "proof-council-live-run-2",
+      "path": "docs/proof/council-live-run-2/README.md",
+      "title": "Second live council run: the pass rule, written before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@cn-r7",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The second live run of the design council passes when the four named models all answer in the three rounds, at least one draft is certified, and one closing answer exists. A small program applies the rule to the stored report; the first run fails it.",
+      "tags": [
+        "council",
+        "wing-design",
+        "live-run",
+        "evaluation"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2b262d8e8979cf6d9f01ae9441cbe10c6944931195b453cf6c7fd3589ab3cf48"
+    },
+    {
+      "id": "proof-council-orders",
+      "path": "docs/proof/council-orders/README.md",
+      "title": "Council money: a cost is known only after the one written order of events",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@a3c-council",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Generated courses of replies, kills at any byte of the record, damaged ledger fields and silent models, on the code before and after the rule was turned round: the whole disk-full council held $49.84 of $30 before, never more than $30 after.",
+      "tags": [
+        "council",
+        "money",
+        "property-test",
+        "ledger"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ffa30a963100daaf6043a669302a01d78c17060cae0fd093b0f4b1656667f0bd"
     },
     {
       "id": "proof-cpv-captures",
@@ -37240,7 +37401,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt was cut short\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "3b3c26d4ea31c6e4e43c4503867cfabef124f6de2e445ffe8a45afe0bd495758"
+      "sourceSha256": "df3b7d47207e6ccb2a593239476ec7a4083096af562564acc837b6c17c81014f"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -37684,6 +37845,22 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-m12c-section-editor"
+    },
+    {
+      "id": "surface-design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.html",
+      "title": "M3 One Mesh",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh"
+    },
+    {
+      "id": "surface-design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.html",
+      "title": "M3 One Mesh Slices",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh-slices"
     },
     {
       "id": "surface-design-process-honesty-ci-cadence",
@@ -38920,12 +39097,28 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-intent-rev4"
     },
     {
+      "id": "surface-proof-council-live-run-2-readme",
+      "path": "docs/proof/council-live-run-2/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-live-run-2"
+    },
+    {
       "id": "surface-proof-council-native-design-readme",
       "path": "docs/proof/council-native-design/README.html",
       "title": "Readme",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-council-native-design"
+    },
+    {
+      "id": "surface-proof-council-orders-readme",
+      "path": "docs/proof/council-orders/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-orders"
     },
     {
       "id": "surface-proof-foildsl-expressiveness-readme",
@@ -39431,5 +39624,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f541843b7b183ede03bc6c6063ca6b620654f007dfacd96c4fe1ff6216b9680b"
+  "graphSha256": "7c101bf829ff553b7e7475d742a267c7407f8c466ae5c0a04cd0359a79330b0a"
 };

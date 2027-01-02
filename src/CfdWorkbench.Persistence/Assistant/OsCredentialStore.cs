@@ -55,7 +55,12 @@ public sealed partial class OsCredentialStore : ICredentialStore
         if (!Enum.IsDefined(providerKind))
             return new(false, null, AssistantSettings.UnknownProviderCode, "Unknown assistant provider.");
         if (OperatingSystem.IsWindows())
-            return WindowsReadKey(TargetName(providerKind));
+        {
+            var read = WindowsReadKey(TargetName(providerKind));
+            // A shorter one can stand there from before the limit. It is not used, because no record could be kept free of it.
+            return read.Succeeded && read.Secret?.Trim().Length < AssistantSettings.MinKeyLength
+                ? new(false, null, "CRED-TOO-SHORT", $"An API key has at least {AssistantSettings.MinKeyLength} characters.") : read;
+        }
         return UnsupportedOs();
     }
 
@@ -69,6 +74,9 @@ public sealed partial class OsCredentialStore : ICredentialStore
         string trimmed = (apiKey ?? "").Trim();
         if (trimmed.Length == 0)
             return new CredentialStoreResult(false, null, "CRED-EMPTY", "Enter an API key before saving.");
+
+        if (trimmed.Length < AssistantSettings.MinKeyLength)
+            return new CredentialStoreResult(false, null, "CRED-TOO-SHORT", $"An API key has at least {AssistantSettings.MinKeyLength} characters.");
 
         foreach (char c in trimmed)
         {

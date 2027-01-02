@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Tests.Shared;
@@ -19,6 +20,21 @@ internal static class CfdHarvesterTests
     internal static void Run()
     {
         Check("Harvester_OpenFoamAndSu2_FailClosedOnUnknownColumns", Harvester_OpenFoamAndSu2_FailClosed);
+        Check("Harvester_Su2WingPitch", Su2WingPitch);
+        Check("Harvester_Su2ByteLimit", Su2ByteLimit);
+        Check("Harvester_Su2GrowingHistory", Su2GrowingHistory);
+        Check("Harvester_Su2Nonfinite", Su2Nonfinite);
+        Check("Harvester_Su2ForceHistoriesNotJudged", Su2ForceHistories);
+        Check("Harvester_Su2Reopen", Su2Reopen);
+        Check("Harvester_Su2SectionNeverInBand", Su2SectionNeverInBand);
+        Check("Harvester_Su2OutsideOpenFoamCurve", Su2OutsideOpenFoamCurve);
+        Check("Harvester_Su2RestartFromConfig", Su2RestartFromConfig);
+        Check("Harvester_Su2RefusesSst", () => WithSu2Case((dir, model) =>
+        {
+            WriteValidSu2Outputs(dir);
+            AssertContractErrorContains("CFD-BACKEND-UNSUPPORTED", "SST",
+                () => Harvest(dir, model with { TurbulenceModel = TurbulenceModelKind.KOmegaSst }));
+        }));
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
         Check("Harvester_NoLogOrNoEndLine_CriterionNotMet", Harvester_NoLogOrNoEndLine);
         Check("Harvester_NewestTimeOlderThanTheLastForceRow_Refused", Harvester_StaleTimeDirectory);
@@ -410,21 +426,231 @@ internal static class CfdHarvesterTests
         }
     }
 
+    private const string HistoryHeader = "Inner_Iter,rms[P],CL,CD,CMy,CMz\n";
+    private const string HistoryRow = "0,-2,0.5,0.01,-0.125,0.25\n";
+
+    private static void WithSu2Case(Action<string, TypedCaseModel> test)
+    {
+        string dir = Directory.CreateTempSubdirectory("cfdw-su2-").FullName;
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            test(dir, CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.Su2));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    private static HarvestResult Harvest(string dir, TypedCaseModel model, string? log = null) =>
+        CfdOutputHarvester.HarvestSu2(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, log);
+
+    private static void Su2WingPitch() => WithSu2Case((dir, model) =>
+    {
+        string path = Path.Combine(dir, "history.csv");
+        File.WriteAllText(path, HistoryHeader + HistoryRow);
+        var result = Harvest(dir, model);
+        Equal(-0.125, result.ResidualSummary.CmWindowMean);
+        Equal("CL,CD,CMy", string.Join(",", result.FieldEvidence.Single().Fields));
+        File.WriteAllText(path, "Inner_Iter,rms[P],CL,CD,CMz\n0,-2,0.5,0.01,0.25\n");
+        AssertContractErrorContains("CFD-HARVEST-COLUMNS", "CMy", () => Harvest(dir, model));
+        File.WriteAllText(path, "Inner_Iter,rms[P],CL,CD,CMy,CMy\n" + HistoryRow);
+        AssertContractErrorContains("CFD-HARVEST-COLUMNS", "history.csv", () => Harvest(dir, model));
+        var section = model with { Mesh = model.EffectiveMesh with { Mesher = MeshGenerator.SectionCGrid } };
+        // Use the wing's hash. Hashing the mesher-only section would reject it before the harvester sees it.
+        AssertContractErrorContains("CFD-BACKEND-UNSUPPORTED", "section", () =>
+            CfdOutputHarvester.HarvestSu2(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), section));
+    });
+
+    private const int HistoryLimit = 16 * 1024 * 1024;
+
+    private static void Su2ByteLimit() => WithSu2Case((dir, model) =>
+    {
+        string path = Path.Combine(dir, "history.csv");
+        // Include the UTF-8 preamble in the count. The final row is one long line.
+        string csv = HistoryHeader + HistoryRow.TrimEnd();
+        File.WriteAllText(path, csv.PadRight(HistoryLimit - Encoding.UTF8.GetPreamble().Length), Encoding.UTF8);
+        Equal((long)HistoryLimit, new FileInfo(path).Length);
+        var result = Harvest(dir, model);
+        Equal(-0.125, result.ResidualSummary.CmWindowMean);
+        Equal(Identity.Blake3(File.ReadAllBytes(path)), result.FieldEvidence.Single().ArtifactHash);
+        File.AppendAllText(path, " ");
+        AssertContractErrorContains("CFD-HARVEST-SIZE", "16 MiB", () => Harvest(dir, model));
+        // Size wins even over a malformed header and no line break.
+        File.WriteAllText(path, new string('x', HistoryLimit + 1));
+        AssertContractErrorContains("CFD-HARVEST-SIZE", "16 MiB", () => Harvest(dir, model, "End\n"));
+    });
+
+    // The length at open is stale. Reads supply the bytes appended by the writer.
+    private sealed class GrowingHistory(int size) : MemoryStream(new byte[size])
+    {
+        public override long Length => 12;
+    }
+
+    private static void Su2GrowingHistory()
+    {
+        using var exact = new GrowingHistory(HistoryLimit);
+        Equal(HistoryLimit, CfdOutputHarvester.ReadSu2History(exact).Length);
+        using var over = new GrowingHistory(HistoryLimit + 100);
+        AssertContractErrorContains("CFD-HARVEST-SIZE", "history.csv", () => CfdOutputHarvester.ReadSu2History(over));
+        Equal(HistoryLimit + 1L, over.Position);
+    }
+
+    private static void Su2Nonfinite() => WithSu2Case((dir, model) =>
+    {
+        string path = Path.Combine(dir, "history.csv");
+        foreach (string row in new[] { "NaN,-2,0.5,0.01,0,0", "0,-2,0.5,0.01,Infinity,0", "0,-2,0.5,0.01,0,-Infinity", "0,-2,1e999,0.01,0,0" })
+        {
+            File.WriteAllText(path, HistoryHeader + row);
+            AssertContractErrorContains("CFD-HARVEST-COLUMNS", "history.csv", () => Harvest(dir, model));
+        }
+        File.WriteAllText(path, HistoryHeader + "0,-2,1e308,0.01,0,0\n1,-3,1e308,0.01,0,0\n");
+        AssertContractErrorContains("CFD-RESIDUAL-INVALID", "finite", () => Harvest(dir, model));
+        File.WriteAllText(path, HistoryHeader + "0,1e308,0.5,0.01,0,0\n1,-1e308,0.5,0.01,0,0\n");
+        AssertContractErrorContains("CFD-RESIDUAL-INVALID", "finite", () => Harvest(dir, model));
+    });
+
+    private const string Su2Warning = "convergence not judged · forces compared with nothing · mesh not proven";
+
+    private static void Su2ForceHistories() => WithSu2Case((dir, model) =>
+    {
+        // stop.py rejects the alternating lift (half-band 0.0001 > 0.000060) and accepts the flat trace.
+        // Both meet the product bands with four complete 200-row windows and a clean OpenFOAM-style log.
+        foreach (double amplitude in new[] { 0.0001, 0.0 })
+        {
+            var cl = Enumerable.Range(0, 800).Select(i => 0.5 + (i % 2 == 0 ? amplitude : -amplitude)).ToArray();
+            var cd = Enumerable.Repeat(0.01, 800).ToArray();
+            var prior = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
+                new Dictionary<string, (double, double)> { ["rms[P]"] = (1, 1e-4) }, cl, cd, cd, 200));
+            Equal(true, prior.CriterionMet);
+            Equal(amplitude == 0, prior.ClHalfBandUi <= 6e-5);
+            string csv = HistoryHeader + string.Concat(cl.Select((v, i) =>
+                string.Create(CultureInfo.InvariantCulture, $"{i},{(i == 0 ? -1 : -5)},{v:R},0.01,-0.125,0\n")));
+            File.WriteAllText(Path.Combine(dir, "history.csv"), csv);
+            var result = Harvest(dir, model, "Time = 800\nExecutionTime = 1 s\nEnd\n");
+            Equal(false, result.ResidualSummary.CriterionMet);
+            Equal(Su2Warning, CfdRunStateMachine.CriterionShortfall(result.ResidualSummary, result.SolverLogReadTo));
+        }
+    });
+
+    private static void Su2SectionNeverInBand()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var reference = CfdSectionReferences.ExampleRootXfoil;
+        var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+        foreach (var backend in new[] { CfdBackendKind.OpenFoamEsi, CfdBackendKind.Su2 })
+        {
+            var model = CfdRunPipelineTests.BuildSampleModel(session, backend) with { Water = water };
+            var run = CfdRunFakes.LegacyCompleted(model, reference.Cl, reference.Cd);
+            session.RecordCfdRun(CfdRunRecords.Seal(run with
+            {
+                Section = new CfdSectionSummary("root", 0, 0.12, 0.012, 0, reference.DatBlake3, reference.Recipe)
+            }));
+        }
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(session.SaveImage());
+        var runs = reopened.ReadCfdLedger().Runs;
+        var foam = runs.Single(r => r.Run.BackendPin.Backend == "openfoam-esi").Run;
+        var su2 = runs.Single(r => r.Run.BackendPin.Backend == "su2").Run;
+        Equal(true, CfdSectionReferences.Compare(foam) is { ClInBand: true, CdInBand: true });
+        Equal(true, su2.ResidualSummary!.CriterionMet && su2.MeshGate!.Passed);
+        Equal(false, CfdSectionReferences.IsComparable(su2), "SU2 section comparable");
+        Equal(true, CfdSectionReferences.Compare(su2) is null);
+    }
+
+    private static void Su2OutsideOpenFoamCurve()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var units = UnitPreferences.RiderDefault(Units.Metric);
+        var foam = CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(session));
+        session.RecordCfdRun(foam);
+        session.RecordCfdRun(CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.Su2), cl: 9));
+        session.RecordCfdRun(CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.Su2, speed: 9)));
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(session.SaveImage());
+        var samples = ResultsService.ProjectWorkspace(reopened).Samples;
+        foreach (var chart in new[]
+        {
+            ResultsPerformanceChartBuilder.BuildForSession(reopened, "cfd", units),
+            ResultsPerformanceChartBuilder.BuildFromUnifiedSamples(samples, "cfd", foam.Reference.SRef, foam.Water, units)
+        })
+        {
+            Equal(1, chart.TableRows.Count, "OpenFOAM curve point count");
+            Equal(foam.RunId, chart.TableRows.Single().RunId, "newer SU2 point replaced OpenFOAM");
+            Equal(true, chart.SourceTierBadge!.Contains("SU2 excluded", StringComparison.Ordinal));
+        }
+        using var only = CfdRunPipelineTests.OpenDefault();
+        only.RecordCfdRun(CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(only, CfdBackendKind.Su2)));
+        var empty = ResultsPerformanceChartBuilder.BuildForSession(only, "cfd", units);
+        Equal(0, empty.TableRows.Count);
+        Equal(true, empty.UnavailableReason?.Contains("SU2 excluded", StringComparison.Ordinal) == true);
+    }
+
+    private static void Su2RestartFromConfig() => WithSu2Case((dir, model) =>
+    {
+        var files = Su2CaseEmitter.EmitConfigFiles(model);
+        foreach (var file in files) File.WriteAllText(Path.Combine(dir, file.Key), file.Value);
+        string hash = CfdOutputHarvester.ComputeFileBlake3(Path.Combine(dir, "cfdw-manifest.json"));
+        string name = files["case.cfg"].Split('\n').FirstOrDefault(line => line.StartsWith("RESTART_FILENAME=", StringComparison.Ordinal))
+            ?.Split('=')[1].Trim() ?? "restart.dat";
+        File.WriteAllText(Path.Combine(dir, name), "checkpoint");
+        var result = CfdOutputHarvester.ValidateCheckpoint(dir, hash, CfdBackendKind.Su2);
+        Equal(true, result.Valid, $"SU2 wrote {name}. {result.FailureReason}");
+    });
+
+    private static void Su2Reopen()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        // Legacy records have no drift estimates. Keep their seals and the earlier OpenFOAM wording.
+        CfdRunRecord Save(CfdBackendKind backend)
+        {
+            var run = CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(session, backend));
+            session.RecordCfdRun(run);
+            return run;
+        }
+        var foam = Save(CfdBackendKind.OpenFoamEsi);
+        var su2 = Save(CfdBackendKind.Su2);
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(session.SaveImage());
+        var ledger = reopened.ReadCfdLedger();
+        foreach (var original in new[] { foam, su2 })
+        {
+            var saved = ledger.Runs.Single(item => item.Run.RunId == original.RunId);
+            Equal(CfdRecordIntegrity.Intact, saved.Integrity);
+            Equal(original.ContentHash, saved.Run.ContentHash);
+            Equal(true, saved.Run.ResidualSummary!.CriterionMet && saved.Run.MeshGate!.Passed);
+        }
+        var views = CfdRunProjection.ProjectLedger(ledger);
+        var old = views.Single(v => v.RunId == foam.RunId);
+        Equal(true, old.ConvergedLabel?.Contains("remaining drift not checked", StringComparison.Ordinal) == true);
+        Equal("Completed", old.StateDisplay);
+        var wing = views.Single(v => v.RunId == su2.RunId);
+        Equal<bool?>(null, wing.MeshGatePassed);
+        Equal(false, wing.ResidualSummary!.CriterionMet);
+        Equal(true, wing.ResidualSummary.Su2Unjudged);
+        Equal(0.5, wing.ResidualSummary.ClWindowMean);
+        Equal<string?>(null, wing.ConvergedLabel);
+        Equal(true, wing.StateDisplay.Contains(Su2Warning, StringComparison.Ordinal));
+        var sample = ResultsService.ProjectWorkspace(reopened).Samples.Single(s => s.RunId == su2.RunId);
+        Equal(wing.StateDisplay, sample.StatusLabel);
+        Equal(wing.StateDisplay, sample.EvidenceLabel);
+        Equal(wing.StateDisplay, sample.Provenance.EvidenceLabel);
+        Equal(3, sample.TableTwin.Rows.Count);
+        foreach (var row in sample.TableTwin.Rows) Equal(Su2Warning, row.StatusFlag);
+    }
+
     internal static void WriteValidSu2Outputs(string caseDir)
     {
         Directory.CreateDirectory(caseDir);
         var sb = new StringBuilder();
-        sb.AppendLine("\"Inner_Iter\",\"rms[P]\",\"rms[U]\",\"CL\",\"CD\",\"CMz\"");
+        sb.AppendLine("\"Inner_Iter\",\"rms[P]\",\"rms[U]\",\"CL\",\"CD\",\"CMy\",\"CMz\"");
         for (int i = 0; i < 840; i++)
         {
             double rmsP = i == 0 ? 0.0 : -4.0;
             double rmsU = i == 0 ? 0.0 : -4.2;
             double cl = 0.415 + (i % 2 == 0 ? 1e-4 : -1e-4);
             double cd = 0.0182 + (i % 2 == 0 ? 2e-5 : -2e-5);
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i},{rmsP:G17},{rmsU:G17},{cl:G17},{cd:G17},-0.039"));
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i},{rmsP:G17},{rmsU:G17},{cl:G17},{cd:G17},-0.039,0.12"));
         }
         File.WriteAllText(Path.Combine(caseDir, "history.csv"), sb.ToString(), Encoding.UTF8);
-        File.WriteAllText(Path.Combine(caseDir, "restart_flow.dat"), "SU2_RESTART_BINARY_PLACEHOLDER\n", Encoding.UTF8);
     }
 
     private static void AssertContractErrorContains(string expectedCode, string expectedSubstring, Action action)

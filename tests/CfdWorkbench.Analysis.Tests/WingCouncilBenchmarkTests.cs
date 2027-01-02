@@ -690,12 +690,12 @@ internal static class WingCouncilBenchmarkTests
             string text = reply(provider, prompt);
             object wire = provider switch
             {
-                A => new { id = "m", type = "message", content = new[] { new { type = "text", text } },
+                A => new { id = "m", type = "message", content = new[] { new { type = "text", text } }, stop_reason = "end_turn",
                     usage = new { input_tokens = 100, output_tokens = 50 } },
                 O => new { choices = new[] { new { message = new { content = text }, finish_reason = "stop" } },
                     usage = new { prompt_tokens = 100, completion_tokens = 50 } },
                 _ => new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text } } } } },
-                    usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50 } }
+                    usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50, thoughtsTokenCount = 10 } }
             };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

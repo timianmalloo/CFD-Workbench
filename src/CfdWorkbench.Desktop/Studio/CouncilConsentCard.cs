@@ -37,12 +37,19 @@ internal sealed class CouncilConsentCard : Border
 
     private CouncilBatchConsent currentConsent;
     private bool updatingSelection;
+    private bool selectionStands = true;
+    private const string StopLabel = "Stop at this many US dollars (empty: no stop)"; // COPY-2736
+    private const string StopInvalid = "Type an amount above 0, such as 25, or leave the field empty."; // COPY-2737
 
     internal CouncilBatchConsent CurrentConsent => currentConsent;
     internal TextBlock HeadingControl { get; }
     internal TextBlock SummaryControl { get; }
     internal TextBlock QuorumNoticeControl { get; }
     internal ComboBox? CoordinatorCombo { get; }
+    internal TextBlock LikelyCostText { get; }
+    internal TextBlock HighestCostText { get; }
+    internal TextBlock StopText { get; }
+    internal TextBox StopBox { get; }
     internal Button ShowPacketButton { get; }
     internal Button ApproveButton { get; }
     internal Button CancelButton { get; }
@@ -91,6 +98,22 @@ internal sealed class CouncilConsentCard : Border
             Classes = { "toolbar-wrap" },
             Children = { HeadingControl, StudioWorkspaceView.ExplainAt(this, "workflow.multi-model-council") }
         });
+
+        // The likely figure first: it is what a person decides on. The bound stands below it, small.
+        LikelyCostText = new TextBlock { Name = "CouncilLikelyCostText", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+        root.Children.Add(LikelyCostText);
+        HighestCostText = new TextBlock { Name = "CouncilHighestCostText", TextWrapping = TextWrapping.Wrap };
+        HighestCostText.Classes.Add("pnl-note");
+        root.Children.Add(HighestCostText);
+        var stopLabel = new TextBlock { Text = StopLabel, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        stopLabel.Classes.Add("pnl-note");
+        StopBox = new TextBox { Name = "CouncilStopAtDollarsBox", MinWidth = 80 };
+        AutomationProperties.SetName(StopBox, StopLabel);
+        ToolTip.SetTip(StopBox, "Your own limit for this run. It is never passed.");
+        root.Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { stopLabel, StopBox } });
+        StopText = new TextBlock { Name = "CouncilStopText", TextWrapping = TextWrapping.Wrap };
+        StopText.Classes.Add("pnl-note");
+        root.Children.Add(StopText);
 
         int maxOutputTokens = consent.Seats.Count > 0 ? consent.Seats.Max(s => s.PerRequestMaxTokens) : 8_192;
         SummaryControl = new TextBlock
@@ -335,6 +358,9 @@ internal sealed class CouncilConsentCard : Border
         AutomationProperties.SetName(ApproveButton, StudioCopy.CouncilConsentSendButton);
         ApproveButton.Click += (_, _) => onApprove();
 
+        StopBox.TextChanged += (_, _) => RefreshCost();
+        RefreshCost();
+
         CancelButton = new Button
         {
             Name = "CouncilCancelButton",
@@ -394,7 +420,7 @@ internal sealed class CouncilConsentCard : Border
 
                     if (checkedSpecs.Length < 2)
                     {
-                        ApproveButton.IsEnabled = false;
+                        ApproveButton.IsEnabled = selectionStands = false;
                         QuorumNoticeControl.Text = "Select at least 2 evaluated models to run the design council.";
                         QuorumNoticeControl.IsVisible = true;
                         for (int idx = 0; idx < seatChecks.Count; idx++)
@@ -410,7 +436,7 @@ internal sealed class CouncilConsentCard : Border
                     var rebound = onRebindSeats(checkedSpecs, currentCoordKind);
                     if (rebound is null)
                     {
-                        ApproveButton.IsEnabled = false;
+                        ApproveButton.IsEnabled = selectionStands = false;
                         QuorumNoticeControl.Text = "Selected models do not have enough daily quota headroom for a council run.";
                         QuorumNoticeControl.IsVisible = true;
                         return;
@@ -418,7 +444,8 @@ internal sealed class CouncilConsentCard : Border
 
                     currentConsent = rebound;
                     QuorumNoticeControl.IsVisible = false;
-                    ApproveButton.IsEnabled = true;
+                    selectionStands = true;
+                    RefreshCost();
 
                     if (CoordinatorCombo.ItemsSource is IEnumerable<CoordinatorComboItem> items)
                     {
@@ -474,6 +501,28 @@ internal sealed class CouncilConsentCard : Border
                 onCancel();
             }
         };
+    }
+
+    /// <summary>Puts the person's stop into the terms and shows what the terms now cost. A stop that cannot be read blocks the send:
+    /// a person who typed a limit must not start a run without one.</summary>
+    private void RefreshCost()
+    {
+        string typed = (StopBox.Text ?? "").Trim().TrimStart('$').Trim();
+        bool valid = typed.Length == 0;
+        decimal? stop = null;
+        if (!valid && decimal.TryParse(typed, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount) && amount > 0)
+        {
+            valid = true;
+            stop = amount;
+        }
+        currentConsent = currentConsent with { StopAtDollars = stop };
+        var lines = CouncilDesignReview.CostLines(currentConsent);
+        LikelyCostText.Text = lines[0];
+        HighestCostText.Text = lines[1];
+        // Earlier runs, and a council that was cut off, stand below the stop.
+        StopText.Text = valid ? string.Join("\n", lines.Skip(2)) : StopInvalid;
+        ApproveButton.IsEnabled = selectionStands && valid &&
+            CouncilModelTable.StopProblem(currentConsent, Encoding.UTF8.GetByteCount(currentConsent.Packet.CanonicalText)) == null;
     }
 
     private static string FormatOptionLine(CouncilInSituSeatOption opt, int index, bool isCoordinator)
