@@ -18,6 +18,7 @@ internal static class CfdRunCliTests
     {
         int failures = 0;
         failures += await RunCheckAsync("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_LegacySu2Status", LegacySu2StatusAsync);
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
@@ -28,6 +29,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_ProjectWater_MatchesSingleRule_BriefGoalBrackishAndFlags", ProjectWaterMatchesSingleRuleAsync);
         return failures;
     }
 
@@ -44,6 +46,42 @@ internal static class CfdRunCliTests
             Console.WriteLine($"FAIL {name} {ex.GetType().Name}: {ex.Message}");
             return 1;
         }
+    }
+
+    private static async Task LegacySu2StatusAsync()
+    {
+        string dir = TestTemp.NewDirectory("cfdrun-old-su2-");
+        try
+        {
+            string project = Path.Combine(dir, "legacy.cfdw.json");
+            using var session = new AuthoringSession();
+            session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+            var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+            foreach (var backend in new[] { CfdBackendKind.OpenFoamEsi, CfdBackendKind.Su2 })
+            {
+                var model = CfdCaseModels.Wing(session, backend, OperatingPoints.Custom(7, 3, 0.5), water);
+                session.RecordCfdRun(CfdWorkbench.Tests.Shared.CfdRunFakes.LegacyCompleted(model));
+            }
+            await File.WriteAllBytesAsync(project, session.SaveImage());
+            var output = new StringWriter();
+            if (await Cli.RunAsync(["cfd-run", "status", project, "--json"], output) != 0)
+                throw new Exception(output.ToString());
+            using var doc = JsonDocument.Parse(output.ToString());
+            var runs = doc.RootElement.GetProperty("runs").EnumerateArray().ToArray();
+            JsonElement Row(string backend) => runs.Single(r => r.GetProperty("backend").GetString()!.StartsWith(backend, StringComparison.Ordinal));
+            var foam = Row("openfoam-esi");
+            if (!foam.GetProperty("meshGatePassed").GetBoolean() || !foam.GetProperty("residualSummary").GetProperty("criterionMet").GetBoolean())
+                throw new Exception("lost the OpenFOAM verdicts");
+            var su2 = Row("su2");
+            var summary = su2.GetProperty("residualSummary");
+            var gate = su2.GetProperty("meshGatePassed");
+            var met = summary.GetProperty("criterionMet");
+            if (gate.ValueKind != JsonValueKind.Null || met.ValueKind != JsonValueKind.False ||
+                summary.GetProperty("clWindowMean").GetDouble() != 0.5 ||
+                !su2.GetProperty("stateDisplay").GetString()!.Contains("convergence not judged", StringComparison.Ordinal))
+                throw new Exception($"SU2 criterionMet={met.GetRawText()} meshGatePassed={gate.GetRawText()}");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     private static async Task EmitStatusHarvest_ParityWithCoreAsync()
@@ -253,6 +291,13 @@ internal static class CfdRunCliTests
             string wing = Path.Combine(root, "wing");
             exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--out", wing, "--json"], new StringWriter());
             if (exit != 0 || !File.Exists(Path.Combine(wing, "case.cfg"))) throw new Exception($"an SU2 wing returned {exit}");
+            string name = File.ReadLines(Path.Combine(wing, "case.cfg"))
+                .FirstOrDefault(line => line.StartsWith("RESTART_FILENAME=", StringComparison.Ordinal))?.Split('=')[1].Trim() ?? "restart.dat";
+            await File.WriteAllTextAsync(Path.Combine(wing, name), "checkpoint");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--out", wing, "--json"], output);
+            if (exit != 2 || !output.ToString().Contains("CFD-EMIT-RESULTS", StringComparison.Ordinal))
+                throw new Exception($"emit overwrote a case with {name}");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -485,6 +530,10 @@ internal static class CfdRunCliTests
                 var (exit, text) = await Run("harvest", "example", dir, options);
                 if (exit != 0) { wrong.Add($"{what}: harvest returned {exit}: {text}"); return; }
                 using var doc = JsonDocument.Parse(text);
+                if (options.Contains("su2") && (doc.RootElement.GetProperty("criterionShortfall").GetString()
+                    != "convergence not judged · forces compared with nothing · mesh not proven"
+                    || doc.RootElement.GetProperty("residualSummary").GetProperty("criterionMet").GetBoolean()))
+                    wrong.Add($"{what}: missing SU2 limits or claimed convergence");
                 foreach (string hash in new[] { "runKey", "caseModelHash", "meshHash" })
                     if (doc.RootElement.GetProperty(hash).GetString() != emitted?.GetProperty(hash).GetString()) wrong.Add($"{what}: {hash} is {doc.RootElement.GetProperty(hash)}");
                 if (!doc.RootElement.TryGetProperty("identity", out var identity) || identity.GetString() != (emitted is null ? "not recorded" : "recorded"))
@@ -555,6 +604,15 @@ internal static class CfdRunCliTests
             await Printed("SU2", su2, su2Receipt, "--backend", "su2");
             await Refused("SU2 at another angle", "the angle", su2, "example", "--backend", "su2", "--alpha", "5");
             await Refused("an OpenFOAM folder as SU2", "the backend (OpenFoamEsi in the folder, Su2 here)", bare, "example", "--backend", "su2");
+            using (var history = File.OpenWrite(Path.Combine(su2, "history.csv")))
+                history.SetLength(16 * 1024 * 1024 + 1);
+            foreach (bool recorded in new[] { true, false })
+            {
+                if (!recorded) File.Delete(Path.Combine(su2, "cfdw-case.json"));
+                var (sizeExit, sizeText) = await Run("harvest", "example", su2, "--backend", "su2");
+                if (sizeExit != 2 || !sizeText.Contains("CFD-HARVEST-SIZE", StringComparison.Ordinal))
+                    wrong.Add($"oversized SU2 history (recorded={recorded}): {sizeExit} {sizeText}");
+            }
 
             // The record of a mesh revision that is gone, and one cut short.
             string record = Path.Combine(bare, "cfdw-case.json");
@@ -594,7 +652,7 @@ internal static class CfdRunCliTests
 
     private static void WriteValidSu2Outputs(string caseDir)
     {
-        var history = new StringBuilder("\"Inner_Iter\",\"rms[P]\",\"CL\",\"CD\",\"CMz\"\n");
+        var history = new StringBuilder("\"Inner_Iter\",\"rms[P]\",\"CL\",\"CD\",\"CMy\"\n");
         for (int i = 1; i <= 250; i++) history.Append(CultureInfo.InvariantCulture, $"{i},{-3 - i * 0.02:R},0.19,0.0134,-0.05\n");
         File.WriteAllText(Path.Combine(caseDir, "history.csv"), history.ToString());
     }
@@ -752,6 +810,90 @@ internal static class CfdRunCliTests
                 throw new Exception("t245_a10 did not automatically select SpaldingAllYPlus");
             if (!t245MeshDict.Contains("1.15E-06", StringComparison.OrdinalIgnoreCase))
                 throw new Exception("t245_a10 did not cap firstLayerHeight at 1.15 um: " + t245MeshDict);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>FR-365: cfd-run emit uses OperatingPoints.ResolveProjectWater (brief before goals, then defaults, preserving brackish salinity and flag overrides).</summary>
+    private static async Task ProjectWaterMatchesSingleRuleAsync()
+    {
+        string tempRoot = TestTemp.NewDirectory("cfdrun-water-rule-");
+        try
+        {
+            static string SourceName(WaterFieldSource s) => s switch
+            {
+                WaterFieldSource.Typed => "flag",
+                WaterFieldSource.Project => "project",
+                _ => "default"
+            };
+
+            async Task CheckCaseAsync(string name, string projectPath, double? flagTempC, bool? flagFresh)
+            {
+                using var session = await Cli.OpenAsync(projectPath, CancellationToken.None);
+                var expected = OperatingPoints.ResolveProjectWater(
+                    session,
+                    temperatureOverrideC: flagTempC,
+                    salinityOverrideGPerKg: flagFresh is { } fresh ? (fresh ? 0.0 : OperatingPoints.SaltSalinityGPerKg) : null);
+
+                var args = new List<string> { "cfd-run", "emit", projectPath, "--backend", "openfoam", "--out", Path.Combine(tempRoot, name), "--speed", "7", "--json" };
+                if (flagFresh is { } f) { args.Add("--water"); args.Add(f ? "fresh" : "salt"); }
+                if (flagTempC is { } t) { args.Add("--water-temp"); args.Add(t.ToString(CultureInfo.InvariantCulture)); }
+
+                var output = new StringWriter();
+                int exit = await Cli.RunAsync([.. args], output);
+                if (exit != 0) throw new Exception($"{name}: emit exited {exit}: {output}");
+                using var doc = JsonDocument.Parse(output.ToString());
+                var root = doc.RootElement;
+                var emitted = root.GetProperty("water").Deserialize<WaterRecord>(JsonSerializerOptions.Web)
+                    ?? throw new Exception($"{name}: emit had no water");
+                string? salSrc = root.GetProperty("salinitySource").GetString();
+                string? tempSrc = root.GetProperty("temperatureSource").GetString();
+                if (emitted != expected.Water || salSrc != SourceName(expected.SalinitySource) || tempSrc != SourceName(expected.TemperatureSource))
+                    throw new Exception($"{name}: emit=({emitted}, {salSrc}, {tempSrc}) != rule=({expected.Water}, {expected.SalinitySource}, {expected.TemperatureSource})");
+            }
+
+            string defaultPath = Path.Combine(tempRoot, "default.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                await File.WriteAllBytesAsync(defaultPath, s.SaveImage());
+            }
+
+            string brackishPath = Path.Combine(tempRoot, "brackish.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                s.Seed(new SetupSeedRequest(
+                    Purpose: DisciplinePresets.All[0].Id,
+                    Water: WaterTable.At(22, 18.0),
+                    AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+                await File.WriteAllBytesAsync(brackishPath, s.SaveImage());
+            }
+
+            string briefOverGoalPath = Path.Combine(tempRoot, "brief-over-goal.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                s.Seed(new SetupSeedRequest(
+                    Purpose: DisciplinePresets.All[0].Id,
+                    Water: WaterTable.At(22, 18.0),
+                    AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+                var brief = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText("90 kg rider in fresh water at 20 °C").Document;
+                s.RecordStudioSession(CfdWorkbench.Core.Studio.StudioRecords.FinalizeSession(new CfdWorkbench.Core.Studio.StudioSessionRecord(
+                    Guid.NewGuid().ToString("D"), "FR-365", DateTimeOffset.UtcNow,
+                    [CfdWorkbench.Core.Studio.StudioRecords.CreateFoilReqVersion(brief, "v1")], [], [], [], "")));
+                await File.WriteAllBytesAsync(briefOverGoalPath, s.SaveImage());
+            }
+
+            await CheckCaseAsync("default", defaultPath, null, null);
+            await CheckCaseAsync("brackish-goal", brackishPath, null, null);
+            await CheckCaseAsync("brackish-flag-temp", brackishPath, 19.0, null);
+            await CheckCaseAsync("brackish-flag-kind", brackishPath, null, true);
+            await CheckCaseAsync("brief-over-goal", briefOverGoalPath, null, null);
+            await CheckCaseAsync("brief-flag-both", briefOverGoalPath, 24.0, false);
         }
         finally
         {

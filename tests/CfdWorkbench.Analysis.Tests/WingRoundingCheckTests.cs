@@ -132,6 +132,33 @@ internal static class WingRoundingCheckTests
 
     internal static byte[] Foil(string corners) => Encoding.UTF8.GetBytes(Text(corners));
 
+    // Its own text: the example that the models see may gain sections or words without moving a measured value here.
+    private const string TwoSections = """
+        foildsl "4.3"
+        foil "Arc" {
+          units mm
+          half_span 470 mm
+          evaluator "cfdw-cv" "2"
+          symmetry mirror_y
+          planform {
+            leading cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.31,0),(0.69,-7),(1,0)] ids ["a", "b", "c", "d"] }
+            trailing cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,125),(0.28,125),(0.74,78),(1,25)] ids ["a", "b", "c", "d"] }
+            corners { leading 4 trailing 2 }
+          }
+          dihedral cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.3,0),(0.7,-7),(1,9)] ids ["a", "b", "c", "d"] }
+          twist cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.3,0),(0.7,-1),(1,-5)] ids ["a", "b", "c", "d"] }
+          thickness cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0.11),(0.3,0.11),(0.7,0.1),(1,0.08)] ids ["a", "b", "c", "d"] }
+          profiles {
+            profile "Arc" {
+              upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.03),(0.21,0.074),(0.59,0.058),(0.88,0.02),(1,0)] ids ["a","b","c","d","e","f"] }
+              lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.02),(0.21,-0.055),(0.59,-0.038),(0.88,-0.01),(1,0)] ids ["a","b","c","d","e","f"] }
+            }
+          }
+          sections { at root profile "Arc" at tip profile "Arc" }
+          tip open
+        }
+        """;
+
     /// <summary>The cambered, twisted test foil with independent rails, in millimetres.</summary>
-    internal static string Text(string corners) => Assistant.CouncilSourceReply.Example.ReplaceLineEndings("\n").Replace("corners { leading 4 trailing 2 }", corners);
+    internal static string Text(string corners) => TwoSections.ReplaceLineEndings("\n").Replace("corners { leading 4 trailing 2 }", corners);
 }

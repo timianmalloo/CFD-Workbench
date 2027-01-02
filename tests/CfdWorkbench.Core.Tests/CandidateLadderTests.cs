@@ -27,14 +27,15 @@ internal static class CandidateLadderTests
         Check("CandidateLadder_ParetoAndZeroFeasibleTerminalReason", CandidateLadder_ParetoAndZeroFeasibleTerminalReason);
     }
 
-    private static StoredCfdRun MakeCompletedCfdRun(string acceptedId, string surfaceHash)
+    private static StoredCfdRun MakeCompletedCfdRun(string acceptedId, string surfaceHash, bool su2 = false)
     {
         string runId = Guid.NewGuid().ToString("D");
         var inputs = new RunInputs(acceptedId, surfaceHash, [new string('3', 64)], "cfdw-cv/2", Placement.PlacementRuleVersion);
         var water = new WaterRecord(15.0, 35.16504, 1026.021, 1.18831e-6, 1705.1, "ITTC", TableHash);
         var op = new OperatingPoint(7.0, 101325.0, 0.5, "root LE", 4.0, null);
         var reference = new RunReference(0.108, 0.9, 0.12, "frame origin", "body; wind for lift/drag");
-        var pin = new CfdBackendPin("openfoam-esi", "v2512", "wsl2", "build-1", PinDigest, true);
+        var pin = su2 ? new CfdBackendPin("su2", "v8.5.0", "win-native", "su2-8.5.0", PinDigest, true)
+            : new CfdBackendPin("openfoam-esi", "v2512", "wsl2", "build-1", PinDigest, true);
         string runKey = CfdRunRecords.ComputeRunKey(inputs, water, op, pin, CaseModelHash);
         var now = DateTimeOffset.UtcNow;
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, now)];
@@ -161,6 +162,14 @@ internal static class CandidateLadderTests
             ObjectiveGainSurvived: true));
         Equal(true, promoted.Admitted);
         Equal("cfd-checked", promoted.NextStatus);
+
+        var legacy = MakeCompletedCfdRun(baseRevId, SurfaceHash1, su2: true);
+        var unverified = CandidateLadder.EvaluatePromotion(new PromotionEvidenceInput(
+            cand, "cfd-checked", ["takeoff", "cruise"],
+            new Dictionary<string, StoredCfdRun> { ["takeoff"] = runOp1, ["cruise"] = legacy },
+            new Dictionary<string, string> { ["takeoff"] = DiscrepancyKey1, ["cruise"] = DiscrepancyKey2 }, true));
+        Equal(false, unverified.Admitted, "SU2 promotion admitted");
+        Equal("cruise", unverified.MissingOperatingPoints.Single());
 
         // 5. BuildGeometryDraft when base AcceptedId matches -> emits typed draft without mutating geometry.
         var draft = CandidateLadder.BuildGeometryDraft(cand, baseRevId, SurfaceHash1);

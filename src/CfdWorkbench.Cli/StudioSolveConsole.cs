@@ -352,9 +352,15 @@ internal sealed class StudioSolveConsole
             if (result.Outcome is { } outcome)
             {
                 var last = outcome.Run.Events[^1];
-                Write(outcome.ConvergedLabel is { } label
-                    ? $"  {label}"
-                    : $"  Did not pass the convergence check: {CfdRunStateMachine.DisplayString(outcome.Run.CurrentState)} ({last.Code}) {last.Reason}"); // COPY-1660
+                string state = CfdRunProjection.StateDisplay(outcome.Run);
+                if (outcome.Run.IsSu2) Write("  " + state);
+                else if (outcome.ConvergedLabel is { } label) Write($"  {label}");
+                else
+                {
+                    string reason = !string.IsNullOrWhiteSpace(last.Reason) && !state.Contains(last.Reason, StringComparison.Ordinal)
+                        ? " " + last.Reason : "";
+                    Write($"  Did not pass the convergence check: {state} ({last.Code}){reason}"); // COPY-1660
+                }
             }
             else if (result.Stopped) Write("  Stopped before this point became a run.");
             else Write("  Not run: " + result.Error);

@@ -277,7 +277,13 @@ public static class SweepSchedule
         return FinalizePreview(session, definition, cases, rows, runSettings, reference.CRef, effectiveDepth, 0, medianWallMs, measuredRunSamples);
     }
 
-    public static bool IsPreviewStale(SweepPreview preview, AuthoringSession session, IWingMethod method, string tier, out string? whatChanged)
+    public static bool IsPreviewStale(
+        SweepPreview preview,
+        AuthoringSession session,
+        IWingMethod method,
+        string tier,
+        out string? whatChanged,
+        WaterRecord? expectedWater = null)
     {
         ArgumentNullException.ThrowIfNull(preview);
         ArgumentNullException.ThrowIfNull(session);
@@ -289,6 +295,24 @@ public static class SweepSchedule
             var newRev = session.RevisionOf(view.AcceptedId);
             whatChanged = $"geometry changed (r{oldRev.Ordinal} → r{newRev.Ordinal})";
             return true;
+        }
+        if (preview.Definition.SourceKind == SweepRecords.SourceGoalState)
+        {
+            var goal = session.CurrentGoalSweepSnapshot();
+            if (goal is null || goal.ContentHash != preview.Definition.GoalStateRef?.ContentHash || goal.Water != preview.Definition.Water)
+            {
+                whatChanged = "goal state or water changed";
+                return true;
+            }
+        }
+        else
+        {
+            var currentWater = expectedWater ?? OperatingPoints.ResolveProjectWater(session).Water;
+            if (currentWater != preview.Definition.Water)
+            {
+                whatChanged = "water changed";
+                return true;
+            }
         }
         (_, RunSettings runSettings) = MethodForTier(method, tier);
         string currentSettingsHash = RunRecord.SettingsHash(runSettings);

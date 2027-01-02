@@ -152,6 +152,23 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
 /// <summary>What a solve that passes the mesh gate and converges leaves in its case folder.</summary>
 internal static class CfdRunFakes
 {
+    // A sealed pre-M3 run. Both passes are historical facts, even on a backend with no approved rule.
+    internal static CfdRunRecord LegacyCompleted(TypedCaseModel model, double cl = 0.5, double cd = 0.01)
+    {
+        var now = DateTimeOffset.UtcNow;
+        string id = Guid.NewGuid().ToString("D");
+        IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(id, now)];
+        foreach (var state in new[] { CfdRunState.Readiness, CfdRunState.Meshing, CfdRunState.MeshGate,
+            CfdRunState.Solving, CfdRunState.Harvesting, CfdRunState.Completed })
+            events = CfdRunStateMachine.AppendEvent(events, state, now);
+        var gate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1, 1, [], 0.92, 0.92, false, []);
+        return CfdRunRecords.Seal(new CfdRunRecord(id, null, null, 0, model.ComputeCaseKey(), "",
+            model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.BackendPin, model.Inputs, model.Water,
+            model.Op, model.Reference, gate, new ResidualSummary(1e-4, cl, cd, -0.125, 0, 0, 1e-3, 2e-4, 200, 0,
+                RanToIterationLimit: false, CriterionMet: true),
+            new CfdRunResources(1000, 1, 500, null, null), null, events));
+    }
+
     internal static MeshMetrics GoodMeshMetrics() => new(
         MinCellVolume: 1.2e-11, InvalidFaces: 0, ZeroAreaFaces: 0, OpenCells: 0, FailedCheckMeshCount: 0,
         MaxNonOrthogonalityDeg: 42.3, MaxInternalSkewness: 1.8, MaxBoundarySkewness: 3.4,

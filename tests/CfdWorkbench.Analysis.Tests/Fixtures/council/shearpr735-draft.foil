@@ -1,0 +1,31 @@
+foildsl "4.3"
+foil "ShearPR735" {
+  units mm
+  half_span 425 mm
+  evaluator "cfdw-cv" "2"
+  symmetry mirror_y
+  planform {
+    leading cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.333333,1),(0.666667,0),(1,62)] ids ["le0","le1","le2","le3"] }
+    trailing cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,115),(0.333333,114),(0.666667,96),(1,84)] ids ["te0","te1","te2","te3"] }
+    corners { leading 7 trailing 3 }
+  }
+  dihedral cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.333333,0),(0.666667,-4),(1,-22)] ids ["d0","d1","d2","d3"] }
+  twist cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0),(0.333333,0),(0.666667,-0.35),(1,-1.75)] ids ["w0","w1","w2","w3"] }
+  thickness cv { degree 3 knots [0,0,0,0,1,1,1,1] points [(0,0.132),(0.333333,0.126),(0.666667,0.112),(1,0.150)] ids ["t0","t1","t2","t3"] }
+  profiles {
+    profile "LiftRoot" {
+      upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.042),(0.18,0.090),(0.38,0.078),(0.66,0.024),(1,0)] ids ["ru0","ru1","ru2","ru3","ru4","ru5"] }
+      lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.036),(0.20,-0.048),(0.42,-0.036),(0.70,-0.010),(1,0)] ids ["rl0","rl1","rl2","rl3","rl4","rl5"] }
+    }
+    profile "DriveMid" {
+      upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.032),(0.22,0.070),(0.44,0.058),(0.70,0.016),(1,0)] ids ["mu0","mu1","mu2","mu3","mu4","mu5"] }
+      lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.030),(0.24,-0.042),(0.46,-0.034),(0.72,-0.010),(1,0)] ids ["ml0","ml1","ml2","ml3","ml4","ml5"] }
+    }
+    profile "ControlTip" {
+      upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.026),(0.28,0.062),(0.50,0.048),(0.76,0.008),(1,0)] ids ["tu0","tu1","tu2","tu3","tu4","tu5"] }
+      lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.024),(0.30,-0.058),(0.52,-0.042),(0.78,-0.018),(1,0)] ids ["tl0","tl1","tl2","tl3","tl4","tl5"] }
+    }
+  }
+  sections { at root profile "LiftRoot" at 0.42 profile "DriveMid" at tip profile "ControlTip" }
+  tip open
+}

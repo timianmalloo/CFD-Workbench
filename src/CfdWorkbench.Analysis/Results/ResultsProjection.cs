@@ -57,6 +57,9 @@ public sealed record UnifiedResultSample(
 
     /// <summary>The depth of the run's reference point; null when the run states none.</summary>
     public double? HRefMeters { get; init; }
+
+    /// <summary>Keep solver identity separate from the translated method label when building curves.</summary>
+    public bool IsSu2 { get; init; }
 }
 
 /// <summary>One sweep small-multiple summary tile for Area 6 ResultsWorkspaceView.</summary>

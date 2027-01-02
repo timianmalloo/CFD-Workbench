@@ -43,6 +43,8 @@ public partial class RunWorkspaceView : UserControl
     private bool syncingSelection;
     /// <summary>The runs-folder refusal the banner shows, if that is what it shows: a new folder answers it.</summary>
     private string? folderRefused;
+    /// <summary>The unreadable Analysis water temperature refusal the banner shows, if that is what it shows: a valid temperature answers it.</summary>
+    private string? waterRefused;
 
     public event Action? SolverSetupRequested;
     public event Action? ConfigureKeyRequested;
@@ -73,7 +75,7 @@ public partial class RunWorkspaceView : UserControl
         InitializeComponent();
         ExecutionRouteText.Text = RunCopy.ExecutionRoute;
         SolverTimeAdviceText.Text = RunCopy.SolverTimeAdvice;
-        UpdatePipelineStepper(active: null, events: null);
+        UpdatePipelineStepper(null);
 
         RunQueueList.SelectionChanged += (_, _) =>
         {
@@ -354,6 +356,23 @@ public partial class RunWorkspaceView : UserControl
     {
         if (controller is null) return;
 
+        controller.SyncProjectWaterIfNotUserEdited();
+        var waterSelection = controller.AnalysisWaterSelection;
+        if (controller.AnalysisUnreadableWaterTempText is { } badTemp)
+        {
+            RunWaterText.Text = $"Water: {CfdWorkbench.Analysis.Labels.WaterKindLabel(waterSelection.Water.SalinityGPerKg)} ({CfdWorkbench.Analysis.Labels.WaterFieldSourceLabel(waterSelection.SalinitySource)}). {RunCopy.UnreadableWaterTemperature(badTemp)}";
+        }
+        else
+        {
+            RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(waterSelection);
+            if (waterRefused is not null && RunRefusalText.Text == waterRefused)
+            {
+                RunRefusalBanner.IsVisible = false;
+                RunRefusalText.Text = "";
+            }
+            waterRefused = null;
+        }
+
         var prefs = controller.UnitPreferences;
         RunUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);
 
@@ -436,7 +455,7 @@ public partial class RunWorkspaceView : UserControl
             RetrySampleButton.IsEnabled = false;
             ExplainFailureButton.IsEnabled = false;
             PreviewCaseDiffButton.IsEnabled = false;
-            UpdatePipelineStepper(active: null, events: null);
+            UpdatePipelineStepper(null);
             ShapeLineText.IsVisible = false;
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
@@ -453,7 +472,7 @@ public partial class RunWorkspaceView : UserControl
             $"Run {summary.RunKey12} — {summary.StateDisplay}");
         BackendPinText.Text = summary.BackendLabel;
 
-        UpdatePipelineStepper(summary.State, run.Events);
+        UpdatePipelineStepper(run);
 
         IntegrityWarningBanner.IsVisible = summary.IntegrityWarning is not null;
         IntegrityWarningText.Text = summary.IntegrityWarning ?? "";
@@ -487,8 +506,10 @@ public partial class RunWorkspaceView : UserControl
 
     private readonly Dictionary<CfdRunState, Border> statePills = new();
 
-    private void UpdatePipelineStepper(CfdRunState? active, IReadOnlyList<CfdRunStateEvent>? events)
+    private void UpdatePipelineStepper(CfdRunRecord? run)
     {
+        var active = run?.CurrentState;
+        var events = run?.Events;
         if (statePills.Count == 0)
         {
             foreach (var state in HappyPathStates)
@@ -518,39 +539,12 @@ public partial class RunWorkspaceView : UserControl
             pill.Classes.Set("reached", isReached);
         }
 
-        switch (active)
-        {
-            case CfdRunState.Failed:
-                TerminalStatusBadgeText.Text = "Failed";
-                TerminalStatusBadge.Classes.Set("danger", true);
-                TerminalStatusBadge.Classes.Set("warning", false);
-                TerminalStatusBadge.IsVisible = true;
-                break;
-            case CfdRunState.CompletedResidualNotMet:
-                TerminalStatusBadgeText.Text = "Residual not met";
-                TerminalStatusBadge.Classes.Set("danger", false);
-                TerminalStatusBadge.Classes.Set("warning", true);
-                TerminalStatusBadge.IsVisible = true;
-                break;
-            case CfdRunState.Cancelled:
-                TerminalStatusBadgeText.Text = "Cancelled";
-                TerminalStatusBadge.Classes.Set("danger", false);
-                TerminalStatusBadge.Classes.Set("warning", true);
-                TerminalStatusBadge.IsVisible = true;
-                break;
-            case CfdRunState.Unsupported:
-                TerminalStatusBadgeText.Text = "Unsupported";
-                TerminalStatusBadge.Classes.Set("danger", false);
-                TerminalStatusBadge.Classes.Set("warning", true);
-                TerminalStatusBadge.IsVisible = true;
-                break;
-            default:
-                TerminalStatusBadgeText.Text = "";
-                TerminalStatusBadge.Classes.Set("danger", false);
-                TerminalStatusBadge.Classes.Set("warning", false);
-                TerminalStatusBadge.IsVisible = false;
-                break;
-        }
+        bool failed = active == CfdRunState.Failed;
+        bool warning = active is CfdRunState.CompletedResidualNotMet or CfdRunState.Cancelled or CfdRunState.Unsupported;
+        TerminalStatusBadgeText.Text = run is not null && (failed || warning) ? CfdRunProjection.StateDisplay(run, compact: true) : "";
+        TerminalStatusBadge.Classes.Set("danger", failed);
+        TerminalStatusBadge.Classes.Set("warning", warning);
+        TerminalStatusBadge.IsVisible = failed || warning;
     }
 
     /// <summary>How a run's y+ p95 was measured (FR-072, plan item 24), in the words shown beside the value; a record older than the field says so.</summary>
@@ -731,6 +725,23 @@ public partial class RunWorkspaceView : UserControl
             return;
         }
         var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
+        if (priorRun is null) controller.SyncProjectWaterIfNotUserEdited();
+        if (priorRun is null && controller.AnalysisUnreadableWaterTempText is { } badTemp)
+        {
+            string badTempRefusal = RunCopy.UnreadableWaterTemperature(badTemp);
+            waterRefused = badTempRefusal;
+            RunRefusalBanner.IsVisible = true;
+            RunRefusalText.Text = badTempRefusal;
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.start",
+                outcome: "refused",
+                summary: badTempRefusal,
+                errorCode: "ANA-INPUT-WATER",
+                persistInProjectSession: false);
+            StatusReported?.Invoke(new StatusReport(badTempRefusal, ReportKind.Warning));
+            return;
+        }
         // Ruling 342: the 3D wing at a speed too fast for its mesh in this water is refused before anything is staged, a Retry of one too.
         bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
         var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);
@@ -807,7 +818,7 @@ public partial class RunWorkspaceView : UserControl
 
             selectedRunId = outcome.Run.RunId;
             var lastEvent = outcome.Run.Events[^1];
-            string display = CfdRunStateMachine.DisplayString(outcome.Run.CurrentState, lastEvent.Reason);
+            string display = CfdRunProjection.StateDisplay(outcome.Run);
             ReportKind kind = outcome.Run.CurrentState switch
             {
                 CfdRunState.Completed => ReportKind.Info,

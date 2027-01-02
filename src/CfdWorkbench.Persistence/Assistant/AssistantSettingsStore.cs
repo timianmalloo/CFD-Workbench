@@ -316,6 +316,95 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     public Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default) =>
         WriteAuditAsync(attempt with { ConsentAction = "consented", Verdict = "reserved" }, cap, ct);
 
+    /// <summary>
+    /// One file for each running council, open as long as the run lives. Windows deletes it when the run ends or its process dies, so
+    /// a file that can be opened alone belongs to nobody. All of it happens under the lock of the store: two runs that start at
+    /// once cannot both count on the same money.
+    /// </summary>
+    public async Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(run);
+        string folder = Path.Combine(AssistantDirectory, "council-live");
+        if (IsLinked(Root) || IsLinked(AssistantDirectory) || IsLinked(folder) || !EnsurePrivateDirectory(AssistantDirectory) || !EnsurePrivateDirectory(folder))
+            throw NotReserved();
+        try { return await TakeUnderLockAsync(folder, run, stop, total, ct).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw NotReserved(); }
+    }
+
+    private static ContractError NotReserved() => new("ASSISTANT-IO", "The amount of this council could not be reserved. Nothing was sent.");
+
+    private async Task<CouncilAllowance> TakeUnderLockAsync(string folder, string run, decimal? stop, decimal? total, CancellationToken ct)
+    {
+        using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
+        // Read here, under the lock, and not taken from the preview: it may have changed, or be readable no longer.
+        try { MendTornLine(); }
+        // The reading that follows says so, and only a start under a total needs it.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var record = await ReadRowsAsync(ct).ConfigureAwait(false);
+        decimal held = 0;
+        bool unlimited = false;
+        decimal? shared = total;
+        foreach (string file in Directory.EnumerateFiles(folder, "*.run"))
+        {
+            if (IsLinked(file) || IsAbandoned(file)) continue;
+            // The total that a running council was promised holds for this one as well.
+            var (amount, itsTotal) = await ReadAllowanceAsync(file, ct).ConfigureAwait(false);
+            shared = CouncilLedger.Lesser(shared, itsTotal);
+            if (amount is not { } other)
+            {
+                unlimited = true;
+                continue;
+            }
+            // What that run has used stands in the rows already. The rest of its amount is still its own.
+            string id = Path.GetFileNameWithoutExtension(file);
+            held += Math.Max(0, other - CouncilLedger.Of(record.Rows.Where(r => r.CouncilRun == id)).Total);
+        }
+        if (shared is { } set)
+        {
+            if (unlimited)
+                throw new ContractError("WING-COUNCIL-RUNNING", "Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it.");
+            if (stop == null && total == null)
+                throw new ContractError("WING-COUNCIL-AMOUNT-NEEDED", $"A total of {CouncilModelTable.Dollars(set)} is set for all councils while another one runs, so this one needs an amount.");
+            record.OrRefuse();
+        }
+        decimal? mine = CouncilLedger.Lesser(stop, shared - CouncilLedger.Of(record.Rows).Total - held);
+        if (mine <= 0) return new(mine);
+        var live = new FileStream(Path.Combine(folder, run + ".run"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.DeleteOnClose | FileOptions.WriteThrough);
+        live.Write(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{mine};{shared}")));
+        live.Flush(flushToDisk: true);
+        return new(mine, live);
+    }
+
+    private static bool IsAbandoned(string file)
+    {
+        try
+        {
+            using var alone = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (FileNotFoundException) { return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    // A null amount: that run has no limit. A file that stays unreadable ends this start, because its total may hold for this run too.
+    private static async Task<(decimal? Amount, decimal? Total)> ReadAllowanceAsync(string file, CancellationToken ct)
+    {
+        for (int i = 0; ; i++)
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            string[] parts = reader.ReadToEnd().Split(';');
+            // Only an empty place says "no limit". An amount that cannot be read is not known, and this start ends.
+            decimal? Dollars(int i) => i >= parts.Length ? throw new IOException("An amount is missing.") : parts[i].Length == 0 ? null :
+                decimal.TryParse(parts[i], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal dollars) ? dollars : throw new IOException("An amount is not a number.");
+            return (Dollars(0), Dollars(1));
+        }
+        catch (FileNotFoundException) { return (0, null); }
+        // Windows refuses a file for a moment while the run that owns it ends.
+        catch (Exception e) when (i < 20 && e is IOException or UnauthorizedAccessException) { await Task.Delay(10, ct).ConfigureAwait(false); }
+    }
+
     private async Task<bool> WriteAuditAsync(AssistantAuditEntry entry, int? cap, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -334,6 +423,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
             using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
             if (IsLinked(AuditPath) || Directory.Exists(AuditPath)) return false;
+            // A new row behind half a line would be lost with it.
+            MendTornLine();
             if (cap is int limit)
             {
                 if (IsLinked(SettingsPath) || Directory.Exists(SettingsPath)) return false;
@@ -353,6 +444,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             ct.ThrowIfCancellationRequested();
 
             byte[] lineBytes = SerializeAuditLine(entry);
+            // A row that the reader would call damaged would stop every later paid run.
+            if (!TryParseAuditLine(Encoding.UTF8.GetString(lineBytes), out _)) return false;
             await using var fs = new FileStream(
                 AuditPath,
                 FileMode.Append,
@@ -380,75 +473,157 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         if (maxEntries <= 0)
             return [];
 
-        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath) || !File.Exists(AuditPath))
-            return [];
+        var all = (await ReadRowsAsync(ct).ConfigureAwait(false)).Rows;
+        return all.Count <= maxEntries ? all : [.. all.Skip(all.Count - maxEntries)];
+    }
 
-        var all = new List<AssistantAuditEntry>();
+    public async Task<AssistantLedgerRows> ReadLedgerRowsAsync(CancellationToken ct = default)
+    {
+        await MendUnderLockAsync(ct).ConfigureAwait(false);
+        var read = await ReadRowsAsync(ct).ConfigureAwait(false);
+        return read.Problem != null ? read : read with { SetAside = TakeTornNotice() };
+    }
+
+    private string TornPath => Path.Combine(AssistantDirectory, "assistant-audit-torn.txt");
+
+    /// <summary>A half-written line is mended by who holds the lock of the store: without it, the line may be one that is being written now.</summary>
+    private async Task MendUnderLockAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath) || !EndsInHalfALine()) return;
+            using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
+            MendTornLine();
+        }
+        // The reading that follows finds the line still there and refuses.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool EndsInHalfALine()
+    {
+        if (!File.Exists(AuditPath)) return false;
+        using var file = OpenAuditRead(AuditPath);
+        if (file.Length == 0) return false;
+        file.Seek(-1, SeekOrigin.End);
+        return file.ReadByte() != '\n';
+    }
+
+    /// <summary>
+    /// Every row ends with a line end, so a last line without one was cut by a crash while it was written. It goes into a file of its
+    /// own. A request whose first row stands above it keeps its reservation in full, because its outcome is not known. A first row
+    /// that was cut behind its amount and its run still counts, because all that follows there is always the same. If it was cut before
+    /// that, its request never left: it goes out only after that row is on the disk. Call it under the lock of the store.
+    /// </summary>
+    private void MendTornLine()
+    {
+        if (IsLinked(AuditPath) || IsLinked(TornPath) || !EndsInHalfALine()) return;
+        using var file = new FileStream(AuditPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.WriteThrough);
+        byte[] bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        int start = bytes.AsSpan().LastIndexOf((byte)'\n') + 1;
+        byte[] half = bytes[start..];
+        string line = Encoding.UTF8.GetString(half);
+        byte[] row = [];
+        // Only the line end is missing.
+        if (TryParseAuditLine(line, out _)) row = [.. half, (byte)'\n'];
+        else
+        {
+            using (var torn = new FileStream(TornPath, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough))
+            {
+                torn.Write([.. half, (byte)'\n']);
+                torn.Flush(flushToDisk: true);
+            }
+            for (int i = 0; i < RestOfAFirstRow.Length && row.Length == 0; i++)
+                if (TryParseAuditLine(line + RestOfAFirstRow[i..], out var found) && found!.Verdict == "reserved") row = SerializeAuditLine(found);
+        }
+        file.SetLength(start);
+        file.Seek(start, SeekOrigin.Begin);
+        file.Write(row);
+        file.Flush(flushToDisk: true);
+    }
+
+    /// <summary>The file of a half-written line, once: then it gets the name under which it stays.</summary>
+    private string? TakeTornNotice()
+    {
+        try
+        {
+            if (IsLinked(TornPath) || !File.Exists(TornPath)) return null;
+            string kept = Path.Combine(AssistantDirectory, string.Create(CultureInfo.InvariantCulture, $"assistant-audit-torn-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.txt"));
+            File.Move(TornPath, kept);
+            return kept;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The one reading of the record, for the money and for the daily count: its sound lines, the number of the first damaged one, and
+    /// whether the file could be read at all.
+    /// </summary>
+    private async Task<(List<AssistantAuditEntry> Rows, int? Damaged, bool Unread)> ReadLinesAsync(CancellationToken ct)
+    {
+        var rows = new List<AssistantAuditEntry>();
+        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath)) return (rows, null, true);
+        int number = 0;
+        int? damaged = null;
         try
         {
             await using var stream = OpenAuditRead(AuditPath);
             using var reader = new StreamReader(stream, Utf8NoBom, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
-            while (true)
+            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
-                ct.ThrowIfCancellationRequested();
-                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                if (line is null)
-                    break;
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
-                if (TryParseAuditLine(line, out var entry))
-                    all.Add(entry!);
+                number++;
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                // The store writes such a character as an escape, so in a line it stands for bytes that are no text.
+                if (!line.Contains('\uFFFD') && TryParseAuditLine(line, out var entry)) rows.Add(entry!);
+                else damaged ??= number;
             }
+            return (rows, damaged, false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return ([], null, false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], null, true); }
+    }
+
+    /// <summary>The rows that could be read, and what is wrong with the rest: a file that refuses and a damaged line are not "no rows".</summary>
+    private async Task<AssistantLedgerRows> ReadRowsAsync(CancellationToken ct)
+    {
+        var (all, damaged, unread) = await ReadLinesAsync(ct).ConfigureAwait(false);
+        if (unread) return new([], CouncilLedger.Unread(AuditPath));
 
         // Reservation and outcome share one request id. A crash leaves the reservation visible.
         var completed = all.Where(e => e.Verdict != "reserved" && e.ConsentAction == "consented")
             .Select(e => (e.ProviderKind, e.RequestId)).ToHashSet();
+        var reserved = all.Where(e => e is { Verdict: "reserved", ReservedDollars: not null })
+            .GroupBy(e => (e.ProviderKind, e.RequestId)).ToDictionary(g => g.Key, g => g.Max(e => e.ReservedDollars));
         all.RemoveAll(e => e.Verdict == "reserved" && completed.Contains((e.ProviderKind, e.RequestId)));
-        if (all.Count <= maxEntries)
-            return all;
-
-        return all.GetRange(all.Count - maxEntries, maxEntries);
+        // An outcome whose own amounts say less than its first row does not free what that row set aside.
+        for (int i = 0; i < all.Count; i++)
+            if (reserved.GetValueOrDefault((all[i].ProviderKind, all[i].RequestId)) is { } first && !(all[i].ReservedDollars >= first))
+                all[i] = all[i] with { ReservedDollars = first };
+        return new(all, damaged is { } at ? CouncilLedger.Damaged(AuditPath, at) : null);
     }
 
-    public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) =>
-        CountCreditsAsync(null, utcDate, null, ct);
+    public async Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default)
+    {
+        await MendUnderLockAsync(ct).ConfigureAwait(false);
+        return await CountCreditsAsync(null, utcDate, null, ct).ConfigureAwait(false);
+    }
 
-    public Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
+    public async Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(provider)) throw new ContractError(AssistantSettings.UnknownProviderCode);
-        return CountCreditsAsync(provider, utcDate, null, ct);
+        await MendUnderLockAsync(ct).ConfigureAwait(false);
+        return await CountCreditsAsync(provider, utcDate, null, ct).ConfigureAwait(false);
     }
 
     private async Task<int> CountCreditsAsync(AssistantProviderKind? provider, DateOnly day, string? newId, CancellationToken ct)
     {
         // Unknown quota is never available credit. Reservations own the debit day even across midnight.
-        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath)) return int.MaxValue;
-        var seen = new HashSet<(AssistantProviderKind, string)>();
-        int count = 0;
-        try
-        {
-            await using var stream = OpenAuditRead(AuditPath);
-            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), false);
-            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
-            {
-                if (!TryParseAuditLine(line, out var entry)) return int.MaxValue;
-                if (entry!.ConsentAction != "consented" || provider != null && entry.ProviderKind != provider) continue;
-                if (entry.RequestId == newId) return int.MaxValue;
-                if (seen.Add((entry.ProviderKind, entry.RequestId)) &&
-                    DateOnly.FromDateTime(entry.TimestampUtc.UtcDateTime) == day) count++;
-            }
-            return count;
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return 0; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
-        {
-            return int.MaxValue;
-        }
+        var (rows, damaged, unread) = await ReadLinesAsync(ct).ConfigureAwait(false);
+        if (unread || damaged != null) return int.MaxValue;
+        var requests = rows.Where(r => r.ConsentAction == "consented" && (provider == null || r.ProviderKind == provider)).ToList();
+        if (requests.Exists(r => r.RequestId == newId)) return int.MaxValue;
+        // The first row of a request is its reservation.
+        return requests.DistinctBy(r => (r.ProviderKind, r.RequestId)).Count(r => DateOnly.FromDateTime(r.TimestampUtc.UtcDateTime) == day);
     }
 
     private async Task<AssistantSettingsLoadResult> LoadSettingsCoreAsync(CancellationToken ct)
@@ -945,15 +1120,21 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             writer.WriteNumber("promptUtf8Bytes", entry.PromptUtf8Bytes);
             writer.WriteString("consentAction", entry.ConsentAction);
             writer.WriteString("verdict", entry.Verdict);
-            if (entry.UsageInputTokens is { } inTok) writer.WriteNumber("usageInputTokens", inTok);
-            else writer.WriteNull("usageInputTokens");
-            if (entry.UsageOutputTokens is { } outTok) writer.WriteNumber("usageOutputTokens", outTok);
-            else writer.WriteNull("usageOutputTokens");
-            if (entry.UsageThoughtsTokens is int thoughts) writer.WriteNumber("usageThoughtsTokens", thoughts);
-            if (entry.DurationMs is { } durMs) writer.WriteNumber("durationMs", durMs);
-            else writer.WriteNull("durationMs");
-            if (entry.ErrorCode is not null) writer.WriteString("errorCode", entry.ErrorCode);
-            else writer.WriteNull("errorCode");
+            void Number(string name, decimal? value)
+            {
+                if (value is { } number) writer.WriteNumber(name, number);
+                else writer.WriteNull(name);
+            }
+            // The amount and its run come first: behind them a first row always ends in the same words (RestOfAFirstRow).
+            Number("reservedDollars", entry.ReservedDollars);
+            writer.WriteString("councilRun", entry.CouncilRun);
+            Number("usageInputTokens", entry.UsageInputTokens);
+            Number("usageOutputTokens", entry.UsageOutputTokens);
+            Number("usageThoughtsTokens", entry.UsageThoughtsTokens);
+            Number("settledDollars", entry.SettledDollars);
+            writer.WriteBoolean("settledIsAtMost", entry.SettledIsAtMost);
+            Number("durationMs", entry.DurationMs);
+            writer.WriteString("errorCode", entry.ErrorCode);
             writer.WriteEndObject();
         }
         var span = buffer.GetSpan(1);
@@ -962,63 +1143,93 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         return buffer.WrittenSpan.ToArray();
     }
 
+    private const string RestOfAFirstRow = ",\"usageInputTokens\":null,\"usageOutputTokens\":null,\"usageThoughtsTokens\":null,\"settledDollars\":null,\"settledIsAtMost\":false,\"durationMs\":null,\"errorCode\":null}";
+
+    /// <summary>The fields that every version of the record has, and those that came with the reservations.</summary>
+    private static readonly string[] RowFields = ["requestId", "timestampUtc", "area", "proposalKind", "providerKind", "endpointOrigin", "modelId", "payloadSha256",
+            "promptUtf8Bytes", "consentAction", "verdict", "usageInputTokens", "usageOutputTokens", "durationMs", "errorCode"],
+        ReservationFields = ["reservedDollars", "councilRun", "settledDollars", "settledIsAtMost"];
+
+    /// <summary>
+    /// The closed schema of a row. Every field is there, has its type and is in its range, and no other field is; else the line is
+    /// damaged. Null stands only where the store writes it: for what nobody knows, and for an amount outside a council.
+    /// A row of a version before the reservations has none of their fields.
+    /// </summary>
     private static bool TryParseAuditLine(string line, out AssistantAuditEntry? entry)
     {
+        const decimal mostDollars = 100_000;
         entry = null;
         try
         {
             using var doc = JsonDocument.Parse(line, StrictJsonOptions);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return false;
-            if (ContainsForbiddenSecretProperty(root) || ContainsDuplicateProperty(root))
-                return false;
+            if (root.ValueKind != JsonValueKind.Object || ContainsForbiddenSecretProperty(root) || ContainsDuplicateProperty(root)) return false;
+            var names = root.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+            bool early = !names.Overlaps(ReservationFields);
+            string[] needed = early ? RowFields : [.. RowFields, .. ReservationFields, "usageThoughtsTokens"];
+            if (!names.IsSupersetOf(needed) || names.Except(needed).Any(n => !early || n != "usageThoughtsTokens")) return false;
 
-            if (!TryGetString(root, "requestId", out string requestId)) return false;
-            if (!TryGetString(root, "timestampUtc", out string tsStr) ||
-                !DateTimeOffset.TryParse(tsStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var ts))
-                return false;
-            if (!TryGetString(root, "area", out string areaStr) || !Enum.TryParse<AssistantArea>(areaStr, ignoreCase: false, out var area))
-                return false;
-            if (!TryGetString(root, "proposalKind", out string kindStr) || !Enum.TryParse<AssistantProposalKind>(kindStr, ignoreCase: false, out var kind))
-                return false;
-            if (!TryGetString(root, "providerKind", out string provStr) || !TryParseProviderKind(provStr, out var provider))
-                return false;
-            if (!TryGetString(root, "endpointOrigin", out string origin)) return false;
-            if (!TryGetString(root, "modelId", out string modelId)) return false;
-            if (!TryGetString(root, "payloadSha256", out string sha)) return false;
-            if (!TryGetInt(root, "promptUtf8Bytes", out int promptBytes)) return false;
-            if (!TryGetString(root, "consentAction", out string consentAction) ||
-                (consentAction is not ("consented" or "declined") && !consentAction.StartsWith("blocked-", StringComparison.Ordinal))) return false;
-            if (!TryGetString(root, "verdict", out string verdict)) return false;
+            bool sound = true;
+            JsonElement? Field(string name, bool mayBeNull, JsonValueKind kind)
+            {
+                if (!root.TryGetProperty(name, out var field) || field.ValueKind == JsonValueKind.Null) sound &= mayBeNull;
+                else if (field.ValueKind == kind) return field;
+                else sound = false;
+                return null;
+            }
+            string Word(string name, bool mayBeNull = false)
+            {
+                string? word = Field(name, mayBeNull, JsonValueKind.String)?.GetString();
+                sound &= word != "";
+                return word ?? "";
+            }
+            T Named<T>(string name) where T : struct, Enum
+            {
+                string word = Word(name);
+                sound &= Enum.TryParse(word, out T value) && value.ToString() == word;
+                return value;
+            }
+            long? Whole(string name, long most, bool mayBeNull = true)
+            {
+                if (Field(name, mayBeNull, JsonValueKind.Number) is not { } field) return null;
+                if (field.TryGetInt64(out long value) && value >= 0 && value <= most) return value;
+                sound = false;
+                return null;
+            }
+            decimal? Dollars(string name, bool mayBeNull)
+            {
+                if (Field(name, mayBeNull, JsonValueKind.Number) is not { } field) return null;
+                sound &= field.TryGetDecimal(out decimal value) && value is >= 0 and <= mostDollars;
+                return value;
+            }
 
-            int? usageIn = TryGetNullableInt(root, "usageInputTokens");
-            int? usageOut = TryGetNullableInt(root, "usageOutputTokens");
-            long? durationMs = TryGetNullableLong(root, "durationMs");
-            string? errorCode = root.TryGetProperty("errorCode", out var errEl) && errEl.ValueKind == JsonValueKind.String
-                ? errEl.GetString()
-                : null;
+            sound &= DateTimeOffset.TryParseExact(Word("timestampUtc"), "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) && at.Year is >= 2020 and <= 2100;
+            string consent = Word("consentAction"), verdict = Word("verdict");
+            sound &= consent is "consented" or "declined" || consent.StartsWith("blocked-", StringComparison.Ordinal);
+            sound &= verdict is "reserved" or "shown" or "withheld" or "refused" or "error" or "declined" or "blocked";
+            string run = Word("councilRun", mayBeNull: true), code = Word("errorCode", mayBeNull: true);
+            // A council sets an amount aside for each of its requests, and nobody else does.
+            bool inCouncil = run.Length > 0;
+            decimal? reserved = Dollars("reservedDollars", mayBeNull: !inCouncil), settled = Dollars("settledDollars", mayBeNull: true);
+            sound &= (inCouncil || reserved == null) && !(settled > reserved) && (verdict != "reserved" || consent == "consented" && settled == null);
+            sound &= early || root.GetProperty("settledIsAtMost").ValueKind is JsonValueKind.True or JsonValueKind.False;
 
-            entry = new AssistantAuditEntry(
-                RequestId: requestId,
-                TimestampUtc: ts.ToUniversalTime(),
-                Area: area,
-                ProposalKind: kind,
-                ProviderKind: provider,
-                EndpointOrigin: origin,
-                ModelId: modelId,
-                PayloadSha256: sha,
-                PromptUtf8Bytes: promptBytes,
-                ConsentAction: consentAction,
-                Verdict: verdict,
-                UsageInputTokens: usageIn,
-                UsageOutputTokens: usageOut,
-                DurationMs: durationMs,
-                ErrorCode: errorCode,
-                UsageThoughtsTokens: TryGetNullableInt(root, "usageThoughtsTokens"));
-            return true;
+            entry = new AssistantAuditEntry(Word("requestId"), at.ToUniversalTime(), Named<AssistantArea>("area"), Named<AssistantProposalKind>("proposalKind"),
+                Named<AssistantProviderKind>("providerKind"), Word("endpointOrigin"), Word("modelId"), Word("payloadSha256"),
+                (int)(Whole("promptUtf8Bytes", int.MaxValue, mayBeNull: false) ?? 0), consent, verdict,
+                (int?)Whole("usageInputTokens", int.MaxValue), (int?)Whole("usageOutputTokens", int.MaxValue), Whole("durationMs", long.MaxValue),
+                code.Length > 0 ? code : null, (int?)Whole("usageThoughtsTokens", int.MaxValue))
+            {
+                ReservedDollars = reserved,
+                SettledDollars = settled,
+                SettledIsAtMost = sound && !early && root.GetProperty("settledIsAtMost").GetBoolean(),
+                CouncilRun = inCouncil ? run : null
+            };
+            // An amount that frees a part of a reservation stands only with the counts that give it.
+            return sound && CouncilSettlement.IsProven(entry);
         }
-        catch (JsonException)
+        // A text with half a character in it throws the second one.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return false;
         }
@@ -1214,20 +1425,6 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     {
         value = 0;
         return obj.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out value);
-    }
-
-    private static int? TryGetNullableInt(JsonElement obj, string name)
-    {
-        if (!obj.TryGetProperty(name, out var el) || el.ValueKind == JsonValueKind.Null)
-            return null;
-        return el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v) ? v : null;
-    }
-
-    private static long? TryGetNullableLong(JsonElement obj, string name)
-    {
-        if (!obj.TryGetProperty(name, out var el) || el.ValueKind == JsonValueKind.Null)
-            return null;
-        return el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out long v) ? v : null;
     }
 
     private static bool TryGetFiniteDouble(JsonElement obj, string name, out double value)

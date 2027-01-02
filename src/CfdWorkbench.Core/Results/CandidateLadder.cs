@@ -253,6 +253,7 @@ public static class CandidateLadder
                 input.CompletedTargetRunsByPointId.TryGetValue(pointId, out var storedRun) &&
                 storedRun is not null &&
                 storedRun.Integrity == CfdRecordIntegrity.Intact &&
+                !storedRun.Run.IsSu2 &&
                 storedRun.Run.CurrentState == CfdRunState.Completed &&
                 string.Equals(storedRun.Run.Inputs.AcceptedId, expectedAcceptedId, StringComparison.Ordinal);
 
