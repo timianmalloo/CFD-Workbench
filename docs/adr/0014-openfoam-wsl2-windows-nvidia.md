@@ -16,8 +16,8 @@ review-by: "2027-03-08"
 summary: >-
   OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing).
   Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings.
-  Amendment 2, accepted by Ruling 461, adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6.
-  Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts.
+  Amendment 2, accepted by Ruling 461, adds guarded SU2 wing runs. The app ships no SU2. Ruling 468 records the decision to publish our own builds with LGPL 2.1 or later text and source. Proposed Amendment 3 replaces eight MPI ranks with one process and eight OpenMP threads.
+  Only setup may fetch a pinned build, after acceptance and with the person's consent. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies and live smoke and undo receipts.
   Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.
 ---
 
@@ -238,3 +238,87 @@ can still reach mounted Windows files.
 | The human authorised starts and chose the default. The Owner set the guards and vetoes. | Ruling 456 D1 and D2 | Verified |
 | Both the pipeline and the local substrate currently refuse SU2. | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:323` (`capability.Backend != CfdBackendKind.OpenFoamEsi`), `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:195` (`request.Backend != CfdBackendKind.OpenFoamEsi`) | Verified |
 | Acceptance requires final text on main and the status change together with the ruling. | Ruling 387 D1 | Verified |
+
+## Amendment 3 — publishing SU2 and running it with OpenMP (proposed, 2027-01-02)
+
+**Status** — proposed. Ruling 468 records the human's decision on 2 January to publish our own builds.
+Security's verdict must accompany this proposal to main. Acceptance follows under Ruling 387.
+Setup code may be written now. The app must wait for acceptance before downloading a release.
+
+### Changes to Amendment 2
+
+Ruling 461 accepted Amendment 2 under the conditions of Ruling 458 D2. Keep its text and all other rules.
+In SU2 8.5.0 every MPI build links ParMETIS. We lack permission to redistribute it
+([licence review](../../tools/su2-release/LICENCE-REVIEW.md)). Use OpenMP in one process.
+
+| Sentence in Amendment 2 | Proposed replacement |
+|---|---|
+| “No SU2 solve on a conversion until the orthogonality, volume and rank checks all pass.” | Require both orthogonality and volume checks to pass offline for the single-process build before any product solve on a conversion. |
+| “Qualify separate Linux MPI builds of SU2 8.5.0 on x64 and ARM64.” | Qualify our separate Linux OpenMP builds of SU2 8.5.0 for x64 and ARM64. |
+| “Require a live registration match and one eight-rank smoke solve.” | Match the live distro registration and require one smoke solve with eight observed threads. |
+| “Forbid --allow-run-as-root.” | Remove the MPI option with the launcher. Never run SU2 or its controls as root. |
+
+OpenFOAM stays the default. Its MPI launch is unchanged. Both SU2 refusals remain through slice 4.
+Only the fixed setup smoke may start SU2 then. Amendment 2's Security verdict covers its original design only.
+
+### Publication and setup
+
+The app ships no SU2 source or binaries. Ruling 468 D1–D2 covers only the builds from
+[run 53298703084](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53298703084).
+Tell the person who authorised publication before each later release.
+
+- Publish one Linux archive per processor matching the proof SHA-256. In the same release include
+  the LGPL 2.1 or later text, exact corresponding source with submodules, the build script, notices
+  for every linked component and a statement of our changes, even if none.
+- The [draft release](../../tools/su2-release/RELEASE-omp.md) lists omissions in `SOURCE-LEFT-OUT.txt`.
+  Security must check that the source is complete for these builds without METIS, ParMETIS, TecIO
+  and CoolProp's multicomplex. Do not distribute ParMETIS.
+- Scan every release file for private names. Keep the release in draft until the scan passes and
+  Security clears supply and licence under its veto. Publish, then send the link to the person in the same hour.
+- Only setup may download the matching archive, only with the installing person's explicit consent.
+  Check its full SHA-256 against the reviewed catalogue before extraction. Reject links and escaping paths.
+  Check the separate executable pin before promotion. Only root may write `/opt/cfdw/su2-8.5.0` or its ancestors.
+  Undo revokes qualification and removes only owned additions after exit. Keep OpenFOAM and the distro.
+
+### One process per attempt
+
+For smoke, solve, retry and resume, use separate arguments as `cfdw-su2` in the qualified distro.
+Run `/opt/cfdw/su2-8.5.0/bin/SU2_CFD -t 8 <absolute-config>` directly. No shell, `mpirun` or child processes.
+Start with an empty environment. The app sets a fresh private HOME outside the case and the fixed PATH,
+user, locale and library settings in [slice 5](../design/m3-one-mesh-slices.md#L84). It sets only these OpenMP variables.
+`OMP_NUM_THREADS=8`, `OMP_THREAD_LIMIT=8`, `OMP_DYNAMIC=FALSE` and `OMP_MAX_ACTIVE_LEVELS=1`.
+Refuse fewer than eight available CPUs. Never accept thread settings from the case or caller.
+
+At every start match the live distro registration, architecture and both catalogue pins to the trusted
+installation record. Rehash the executable and check its pin. Check root ownership and write permissions
+throughout the install path, the solver's nonzero UID and the fixed thread settings.
+Require a current smoke receipt for that identity before a wing start. Drop MPI from the identity.
+Recheck Amendment 2's input and resource guards. Stop and reap the one process and check for orphans.
+
+For the fixed [NACA0012 smoke](../proof/su2-build-omp/smoke.py), observe a peak of exactly eight threads
+in `/proc/<solver-pid>/status` for that one process. Reject missing evidence, extra processes or a wrong count.
+`Cores` reports MPI size and reads 1. Require exit zero, one success, one finite history covering rows 0–20
+and lift at iteration 20 within 0.01 of both 0.307738 (SU2) and 0.299701 (our MPI build).
+
+### Evidence and consequences
+
+**Verified in both job logs.** Both processors passed. No MPI, METIS, ParMETIS or TecIO appeared in the five
+programs. Two builds per processor produced byte-identical archives. SHA-256 prefixes were `211c6f07`
+(x86_64) and `22137d1e` (aarch64). These prefixes cannot serve as pins.
+At 1, 2, 4 and 8 threads both machines gave lift 0.3065, 0.3068, 0.3074 and 0.3072 respectively.
+Lift varies slightly with thread count in this short run. Even 50 iterations in the
+[earlier MPI wing trial](../proof/su2-wing-run/README.md) left the forces unsettled.
+Neither trial establishes convergence. Without TecIO the build loses binary Tecplot output.
+
+**Changes to [M3](../design/m3-one-mesh.md) and M5**
+
+- **Slice 2** drops rank comparisons and the question of double-counting halo cells between partitions.
+  Explain the nonfinite angle and reconcile single-process volume with the independent mesh sums.
+- **Slice 4** qualifies the published archives with the threaded smoke and live undo on each architecture.
+- **Slice 5** protects inputs, tests environment injection and stop, and records requested and observed threads.
+  Security reviews code and live receipts. Owner acceptance is still required before lifting either refusal.
+- **Slice 6** offers the fixed run only where slice 5 passed and qualification still matches.
+- **M5** measures wall time and peak memory on both processors at eight threads before comparing forces.
+  Real-wing speed and peak memory for one process on 6.7 million cells are unknown.
+  Set a time budget before the trial. Reopen MPI if the wing exceeds it or cannot fit in memory.
+  Any return to MPI requires permission to redistribute the build and a fresh launch review.

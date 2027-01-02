@@ -831,7 +831,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Amendment 2, accepted by Ruling 461, adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
+      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Amendment 2, accepted by Ruling 461, adds guarded SU2 wing runs. The app ships no SU2. Ruling 468 records the decision to publish our own builds with LGPL 2.1 or later text and source. Proposed Amendment 3 replaces eight MPI ranks with one process and eight OpenMP threads. Only setup may fetch a pinned build, after acceptance and with the person's consent. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
       "tags": [
         "adr",
         "backend",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8600294508e9c07d2f61f35aef079ebd5d06afd9708e29127e74ffc79b7f821f"
+      "sourceSha256": "0e9bd76307db96da61ae6ba99e46744482ba529bbd8d66ed8adced12225a8bf4"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6157,7 +6157,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dae8f6c0b2779966808b9a62509288871c65cf4827aa6bf7af08dbae4fe2a81e"
+      "sourceSha256": "5f043f0de78c20f865c9b7beef24eaf65276b19b484976b866d9ff9e42099fd3"
     },
     {
       "id": "design-m3-one-mesh-slices",
@@ -6169,7 +6169,7 @@ window.DOCS_INDEX = {
       "phase": "Wave 9 · round 1d",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "Security cleared Amendment 2 and slices 2–6 for coding with conditions. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed.",
+      "summary": "Ruling 461 accepted Amendment 2. Proposed Amendment 3 uses our published OpenMP builds. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6208,7 +6208,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "564f2d48ae7efcf35ad3f9d2fa48b89d610e9a09ea296f8b7a4a9ca554ce4b71"
+      "sourceSha256": "f5d8daed641ff448778b13a4280126a47d1515f9f8270532770925715b7adf88"
     },
     {
       "id": "design-next-cad-increment",
@@ -39987,5 +39987,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "1a6d5d9fdd0041b6f43f712076ece9398c0b9cec5f1126c880113196b1c9c040"
+  "graphSha256": "6bfd33b8f32871ad20777b90c23b5457f17906465ac4f0379de459f42f9c4c4c"
 };
