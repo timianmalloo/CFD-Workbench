@@ -378,7 +378,7 @@ public static class NativeMenuBuilder
             }, () =>
             {
                 if (row.Id is "edit.undo" or "edit.redo") return canExecute?.Invoke(row.Id) ?? true;
-                if (row.Id is "file.save" or "file.save-as" or "file.close") return FindHost(window)?.Controller.Inspection is not null;
+                if (row.Id is "file.save" or "file.save-as" or "file.close") return FindHost(window)?.Controller.HasOpenProject == true;
                 if (IsPaneCommand(row.Id) && FindHost(window) is { } host) return host.CanRun(row.Id);
                 return true;
             });

@@ -72,6 +72,7 @@ public static class StudioWingCouncilTests
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
         DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_brief_and_strategize", CheckBriefByFlagsKeepsWords);
         DesktopChecks.Check("StudioDesktop_WingCouncil_StoredWordsAreTheLiveWords_AfterEachAct", CheckStoredWordsAfterEachAct);
+        Fr359CouncilPersistenceAndCloseTests.Run();
     }
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +

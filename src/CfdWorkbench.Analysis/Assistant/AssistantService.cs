@@ -151,6 +151,15 @@ public sealed record AssistantEvalProgress(
     long ElapsedMs,
     string? ConsoleLine = null);
 
+public sealed record InFlightPaidCallSnapshot(
+    int ActiveCalls,
+    bool IsLiveEvaluation,
+    IReadOnlyList<(AssistantProviderKind ProviderKind, string ModelId)> ActiveModels,
+    decimal InFlightReservedDollars,
+    int UnpricedInFlightCalls,
+    decimal BurstSettledDollars,
+    bool BurstSettledIsAtMost);
+
 /// <summary>
 /// Cross-area BYOK assistant orchestrator (docs/design/byok-assistants.md §3.4, C3).
 /// Enforces Area 7 Export refusal, live OS key presence (<c>AI-01</c>), <c>AI-06</c> model evaluation gate,
@@ -190,6 +199,81 @@ public sealed class AssistantService
     private readonly KnowledgeRetriever knowledge;
     private readonly Func<DateTimeOffset> clock;
     private readonly SemaphoreSlim evalSaveLock = new(1, 1);
+    private readonly object inFlightGate = new();
+    private readonly Dictionary<long, ActivePaidCall> inFlightCalls = [];
+    private long nextPaidCallId;
+    private decimal burstSettledDollars;
+    private bool burstSettledIsAtMost;
+
+    private sealed record ActivePaidCall(
+        AssistantProviderKind ProviderKind,
+        string ModelId,
+        bool IsLiveEval,
+        decimal? ReservedDollars,
+        CancellationTokenSource Cts,
+        Task Completion);
+
+    public bool HasActivePaidCalls
+    {
+        get { lock (inFlightGate) return inFlightCalls.Count > 0; }
+    }
+
+    public InFlightPaidCallSnapshot GetInFlightPaidSnapshot()
+    {
+        lock (inFlightGate)
+        {
+            if (inFlightCalls.Count == 0)
+                return new InFlightPaidCallSnapshot(0, false, [], 0m, 0, 0m, false);
+            decimal reserved = 0m;
+            int unpriced = 0;
+            bool liveEval = false;
+            var models = new List<(AssistantProviderKind, string)>(inFlightCalls.Count);
+            foreach (var c in inFlightCalls.Values)
+            {
+                liveEval |= c.IsLiveEval;
+                models.Add((c.ProviderKind, c.ModelId));
+                if (c.ReservedDollars is { } r) reserved += r;
+                else unpriced++;
+            }
+            return new InFlightPaidCallSnapshot(
+                inFlightCalls.Count,
+                liveEval,
+                models,
+                reserved,
+                unpriced,
+                burstSettledDollars,
+                burstSettledIsAtMost);
+        }
+    }
+
+    public async Task StopActivePaidCallsAsync()
+    {
+        ActivePaidCall[] active;
+        lock (inFlightGate)
+            active = [.. inFlightCalls.Values];
+        foreach (var call in active)
+        {
+            try { call.Cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        if (active.Length > 0)
+        {
+            try { await Task.WhenAll(active.Select(c => c.Completion)).ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+    }
+
+    public void CancelActivePaidCalls()
+    {
+        ActivePaidCall[] active;
+        lock (inFlightGate)
+            active = [.. inFlightCalls.Values];
+        foreach (var call in active)
+        {
+            try { call.Cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
 
     public AssistantService(
         ICredentialStore credentials,
@@ -575,18 +659,58 @@ public sealed class AssistantService
             ? AssistantSettings.NoTimeoutSeconds
             : prepared.SettingsSnapshot.TimeoutSeconds;
 
-        var transportResponse = await transport.SendAsync(
-            new LlmTransportRequest(
-                ProviderKind: prepared.SettingsSnapshot.ProviderKind,
-                EndpointUrl: prepared.SettingsSnapshot.EndpointUrl,
-                ModelId: effectiveModelId,
-                ApiKey: keyResult.Secret,
-                Payload: prepared.Payload,
-                PerRequestMaxTokens: prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens,
-                TimeoutSeconds: effectiveCallTimeout,
-                ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
-                OnStreamProgress: onStreamProgress),
-            Reserve, ct).ConfigureAwait(false);
+        int allowanceTokens = prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens;
+        int wireBytes = Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview);
+        decimal? callReserved = prepared.ReservedDollars ?? CouncilModelTable.HighestRequest(effectiveModelId, wireBytes, allowanceTokens);
+        using var callCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var callDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        long callId;
+        lock (inFlightGate)
+        {
+            if (inFlightCalls.Count == 0)
+            {
+                burstSettledDollars = 0m;
+                burstSettledIsAtMost = false;
+            }
+            callId = ++nextPaidCallId;
+            inFlightCalls[callId] = new ActivePaidCall(
+                prepared.SettingsSnapshot.ProviderKind,
+                effectiveModelId,
+                IsLiveEval: false,
+                ReservedDollars: callReserved,
+                Cts: callCts,
+                Completion: callDone.Task);
+        }
+
+        LlmTransportResponse transportResponse;
+        try
+        {
+            transportResponse = await transport.SendAsync(
+                new LlmTransportRequest(
+                    ProviderKind: prepared.SettingsSnapshot.ProviderKind,
+                    EndpointUrl: prepared.SettingsSnapshot.EndpointUrl,
+                    ModelId: effectiveModelId,
+                    ApiKey: keyResult.Secret,
+                    Payload: prepared.Payload,
+                    PerRequestMaxTokens: allowanceTokens,
+                    TimeoutSeconds: effectiveCallTimeout,
+                    ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
+                    OnStreamProgress: onStreamProgress),
+                Reserve, callCts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (inFlightGate)
+            {
+                inFlightCalls.Remove(callId);
+                if (inFlightCalls.Count == 0)
+                {
+                    burstSettledDollars = 0m;
+                    burstSettledIsAtMost = false;
+                }
+            }
+            callDone.TrySetResult();
+        }
         if (transportResponse.PayloadSha256 == null)
             return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
                 transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
@@ -598,7 +722,18 @@ public sealed class AssistantService
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
         // From here on the request is paid for. Its cost and its answer are written down also when the person cancels now.
-        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview), prepared.ReservedDollars);
+        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, wireBytes, prepared.ReservedDollars);
+        if (settlement is not null)
+        {
+            lock (inFlightGate)
+            {
+                if (inFlightCalls.Count > 0)
+                {
+                    burstSettledDollars += settlement.Dollars;
+                    burstSettledIsAtMost |= settlement.IsAtMost;
+                }
+            }
+        }
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
@@ -748,8 +883,53 @@ public sealed class AssistantService
             : DefaultEvalConcurrency(liveWire, evalSettings.EndpointUrl);
 
         string? liveApiKey = liveWire ? ReadLiveKey(evalSettings) : null;
-        var (itemResults, caseResults) = await ScoreSuiteAsync(
-            evalSettings, effectiveModelId, liveApiKey, concurrency, progress, ct).ConfigureAwait(false);
+        using var evalCallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var evalCallDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        long? evalCallId = null;
+        if (liveWire)
+        {
+            lock (inFlightGate)
+            {
+                if (inFlightCalls.Count == 0)
+                {
+                    burstSettledDollars = 0m;
+                    burstSettledIsAtMost = false;
+                }
+                long id = ++nextPaidCallId;
+                evalCallId = id;
+                inFlightCalls[id] = new ActivePaidCall(
+                    evalSettings.ProviderKind,
+                    effectiveModelId,
+                    IsLiveEval: true,
+                    ReservedDollars: CouncilModelTable.HighestRequest(effectiveModelId, 4_000, evalSettings.PerRequestMaxTokens),
+                    Cts: evalCallCts,
+                    Completion: evalCallDone.Task);
+            }
+        }
+
+        (IReadOnlyList<AssistantEvalItemResult> itemResults, IReadOnlyList<AssistantEvalCaseResult> caseResults) scored;
+        try
+        {
+            scored = await ScoreSuiteAsync(
+                evalSettings, effectiveModelId, liveApiKey, concurrency, progress, liveWire ? evalCallCts.Token : ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (evalCallId is { } eid)
+            {
+                lock (inFlightGate)
+                {
+                    inFlightCalls.Remove(eid);
+                    if (inFlightCalls.Count == 0)
+                    {
+                        burstSettledDollars = 0m;
+                        burstSettledIsAtMost = false;
+                    }
+                }
+                evalCallDone.TrySetResult();
+            }
+        }
+        var (itemResults, caseResults) = scored;
 
         var receipt = AssistantEvalSuite.BuildReceipt(
             providerKind: evalSettings.ProviderKind,

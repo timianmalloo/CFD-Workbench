@@ -9638,7 +9638,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3445ca715da40eb1b1c1eb3d7ffd17331af2b4803fb91d85b877e5030ee72f8e"
+      "sourceSha256": "8a32349ab177937ca4c1597d4e09bdc11ca394791fb965e14d5e666a076f178c"
     },
     {
       "id": "domain-experts",
@@ -40039,5 +40039,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e58959401029223f1a4fc8de493ad0e7bed4ef4ad5e39d5b879154c0ea9c45a1"
+  "graphSha256": "b4dc04682cdc68a2a30039afccde1033644f34c941d3a683ca61b288d6b8f8e4"
 };

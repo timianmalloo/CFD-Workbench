@@ -1918,6 +1918,14 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
 | COPY-2933 | Notes — proposed — m1, 2027-01-02 (FR-374, FR-375: the qualification column of Plotted values; `StudioCopy.cs`) |
 | COPY-2934 | The mesh is not proven. — proposed — j26-merge, 2027-01-02 (the card of an SU2 run whose meshed wing is not the drawing; `MeshCard.cs`) |
+| COPY-2935 | Paid model requests are running — proposed — fr359, 2027-01-02 (close/replace modal title when paid council, BYOK, or live-evaluation requests are in flight; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2936 | `{whatRuns} {costSoFar}` If you stop now, no new requests are sent, requests already sent may still be billed by the provider, and completed results stay in this project so you can save them. Choose Keep it running to leave this project open. — proposed — fr359, 2027-01-02 (close/replace modal body naming what runs, cost until now, and what happens on stop vs keep; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2937 | Stop requests — proposed — fr359, 2027-01-02 (explicit stop action on paid-requests close modal; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2938 | Keep it running — proposed — fr359, 2027-01-02 (focused default/cancel safe action on paid-requests close modal; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2939 | Stopping model requests and keeping completed results… — proposed — fr359, 2027-01-02 (status strip line while active paid requests stop; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2940 | Untitled project — proposed — fr359, 2027-01-02 (window title stem for an unsaved wingless Studio project; `StudioCopy.cs`, `ShellHost.cs`) |
+| COPY-2941 | Unsaved project changes — proposed — fr359, 2027-01-02 (unsaved modal title for a wingless Studio project; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2942 | Save this project before closing or opening another file? — proposed — fr359, 2027-01-02 (unsaved modal body for a wingless Studio project; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

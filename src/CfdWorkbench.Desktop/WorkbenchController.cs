@@ -373,8 +373,26 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>How often every run was told to stop: a caller with more points to solve starts none after it.</summary>
     public int CfdRunStops { get; private set; }
 
-    /// <summary>The open foil has something a close would lose: unsaved changes, or a CFD run still going.</summary>
-    public bool HasWorkToLose => IsDirty || CfdRunInProgress;
+    /// <summary>True when a Studio session record is attached to the current session (with or without a wing).</summary>
+    public bool HasStudioSession => !disposed && session.HasStudioSession;
+
+    /// <summary>True when a wing or a Studio project is open in this workbench.</summary>
+    public bool HasOpenProject => !disposed && (Inspection is not null || NativePath is not null || session.HasStudioSession);
+
+    /// <summary>True when paid model requests (design council, single consented BYOK call, or live evaluation) are running.</summary>
+    public bool PaidRequestInProgress => !disposed && Assistant.PaidRequestInProgress;
+
+    public Task<Assistant.PaidRequestSummary?> DescribePaidRequestsAsync() => Assistant.DescribePaidRequestsAsync();
+
+    public Task StopPaidRequestsAsync() => Assistant.StopPaidRequestsAsync();
+
+    public void NotifyProjectStateChanged()
+    {
+        if (!disposed) Notify();
+    }
+
+    /// <summary>The open project has something a close would lose: unsaved changes, a CFD run, or paid model requests still going.</summary>
+    public bool HasWorkToLose => IsDirty || CfdRunInProgress || PaidRequestInProgress;
 
     /// <summary>CFD runs recorded in the open foil, and how many of them the last save holds.</summary>
     private int cfdRecords, savedCfdRecords, uncertainCfdRecords;
@@ -4787,7 +4805,7 @@ public sealed class WorkbenchController : IDisposable
     {
         get
         {
-            if (Inspection is null) return false;
+            if (Inspection is null) return uncertainImage is not null || session.IsWinglessDirty();
             // A drag frame stores the session's draft (each gesture update returns it), so a draft other than the saved one is
             // dirty without a session read: the frame's one accepted-state read stays its broadcast's (track Q).
             if (Gesture == GestureState.Dragging && draft is { } moving && (savedDraftId != moving.Id || savedDraftGeneration != moving.Generation))
@@ -4964,14 +4982,16 @@ public sealed class WorkbenchController : IDisposable
         OpenedPath = path;
         UpdateEstimates();
 
-        _ = RefreshAcceptedAsync(CancellationToken.None);
+        if (preparedSession.CurrentAcceptedId is not null)
+            _ = RefreshAcceptedAsync(CancellationToken.None);
 
         Status = HasRecovery
             ? "Accepted project reopened. A separate recovery draft is available."
             : "Accepted project reopened.";
         RecordAudit("project", "open", "opened", $"Opened project '{Path.GetFileName(path)}'.", persistInProjectSession: false);
         Notify();
-        _ = ReportAbsentRunsAsync();
+        if (preparedSession.CurrentAcceptedId is not null)
+            _ = ReportAbsentRunsAsync();
 
         return new OpenOutcome.Opened(path);
     }
@@ -5071,7 +5091,14 @@ public sealed class WorkbenchController : IDisposable
             throw new ContractError(failed.Failure.Code);
     }
 
-    public async Task OpenFoilAsync(byte[] bytes, string label, CancellationToken cancellation = default)
+    public Task OpenFoilAsync(byte[] bytes, string label, CancellationToken cancellation = default) =>
+        OpenFoilCoreAsync(bytes, label, preserveCurrentProject: false, cancellation);
+
+    /// <summary>Seeds the first wing into the currently open project while retaining its Studio session, project ID, and file binding.</summary>
+    public Task OpenFoilInCurrentProjectAsync(byte[] bytes, string label, CancellationToken cancellation = default) =>
+        OpenFoilCoreAsync(bytes, label, preserveCurrentProject: true, cancellation);
+
+    private async Task OpenFoilCoreAsync(byte[] bytes, string label, bool preserveCurrentProject, CancellationToken cancellation)
     {
         var parsed = FoilSource.Parse(bytes);
         if (!parsed.IsParsed)
@@ -5109,11 +5136,32 @@ public sealed class WorkbenchController : IDisposable
             Notify();
             return;
         }
+        string? priorNativePath = preserveCurrentProject ? NativePath : null;
+        var priorOrigin = preserveCurrentProject ? Origin : DocumentOrigin.Local;
+        string? priorDiskSha = preserveCurrentProject ? expectedDiskSha : null;
+        string? priorProjectId = preserveCurrentProject ? session.TryReadProjectId() : null;
+        var priorStudio = preserveCurrentProject ? session.ReadStudioSession() : null;
         var next = new AuthoringSession();
-        try { next.Open(bytes, Guid.NewGuid().ToString("D"), false); }
+        try
+        {
+            if (preserveCurrentProject && priorProjectId is not null)
+                next.OpenIntoExistingProject(bytes, Guid.NewGuid().ToString("D"), false, priorProjectId, priorStudio);
+            else
+                next.Open(bytes, Guid.NewGuid().ToString("D"), false);
+        }
         catch { next.Dispose(); throw; }
         if (!Adopt(next)) return;
-        OpenedPath = label;
+        if (preserveCurrentProject && priorNativePath is not null)
+        {
+            NativePath = priorNativePath;
+            Origin = priorOrigin;
+            expectedDiskSha = priorDiskSha;
+            OpenedPath = priorNativePath;
+        }
+        else
+        {
+            OpenedPath = label;
+        }
         UpdateEstimates();
         await RefreshAcceptedAsync(cancellation);
     }
@@ -5330,8 +5378,16 @@ public sealed class WorkbenchController : IDisposable
             }
             var capturedSession = session;
             var capturedStore = store;
-            if (capturedSession.Snapshot().Draft is not null) capturedSession.CaptureRecovery();
-            var capturedView = capturedSession.Snapshot();
+            SessionView? capturedView = null;
+            if (capturedSession.CurrentAcceptedId is not null)
+            {
+                if (capturedSession.Snapshot().Draft is not null) capturedSession.CaptureRecovery();
+                capturedView = capturedSession.Snapshot();
+            }
+            else if (!capturedSession.HasStudioSession)
+            {
+                throw new ContractError("DOC-EMPTY");
+            }
             byte[] image = capturedSession.SaveImage();
             int capturedCfdRecords = cfdRecords;
             var result = await capturedStore.SaveAsync(path, new SaveRequest(image, path == NativePath ? expectedDiskSha : null,
@@ -5344,7 +5400,8 @@ public sealed class WorkbenchController : IDisposable
                 NativePath = path;
                 Origin = DocumentOrigin.Local; // a successful Save As to a local folder makes the document an ordinary local one
                 expectedDiskSha = hash;
-                MarkSavedDraft(capturedView);
+                if (capturedView is { } view) MarkSavedDraft(view);
+                else { savedDraftId = null; savedDraftGeneration = 0; savedAcceptedId = null; }
                 savedCfdRecords = capturedCfdRecords;
                 Status = "Saved and durability confirmed.";
                 RecordAudit("project", "save", "saved", $"Saved project '{Path.GetFileName(path)}'.", persistInProjectSession: false);
@@ -5355,9 +5412,9 @@ public sealed class WorkbenchController : IDisposable
                 {
                     uncertainImage = image;
                     uncertainPath = path;
-                    uncertainDraftId = capturedView.Draft?.Id;
-                    uncertainDraftGeneration = capturedView.Draft?.Generation ?? 0;
-                    uncertainAcceptedId = capturedView.AcceptedId;
+                    uncertainDraftId = capturedView?.Draft?.Id;
+                    uncertainDraftGeneration = capturedView?.Draft?.Generation ?? 0;
+                    uncertainAcceptedId = capturedView?.AcceptedId;
                     uncertainCfdRecords = capturedCfdRecords;
                 }
                 SetStatus(uncertainImage is null ? Labels.SaveRefusal(result.Code, path, result.UnsupportedReason)
@@ -5465,11 +5522,12 @@ public sealed class WorkbenchController : IDisposable
         Notify();
     }
 
-    /// <summary>Closes the open foil and returns the controller to the empty Start state (F-19, seam #82).</summary>
+    /// <summary>Closes the open foil or wingless Studio project and returns the controller to the empty Start state (F-19, seam #82).</summary>
     public void CloseFoil()
     {
-        if (disposed || Inspection is null) return;
+        if (disposed || !HasOpenProject) return;
         CancelCfdRuns();
+        Assistant.CancelAllPaidRequests();
         savedCfdRecords = cfdRecords;
         bool hadSection = Section is not null;
         CancelSectionAssessment();
@@ -5691,7 +5749,16 @@ public sealed class WorkbenchController : IDisposable
         isNotebook = false;
         ActiveCandidateDraft = null;
         LatestLiveGpuFrame = null;
-        Setup.BindSession(session);
+        bool hasWing = session.CurrentAcceptedId is not null;
+        if (hasWing)
+        {
+            Setup.BindSession(session);
+        }
+        else
+        {
+            try { Setup.BindSession(session); }
+            catch (ContractError err) when (err.Code == "DOC-EMPTY") { }
+        }
         Sweeps.BindSession(session);
         Sweeps.SetDisplayUnits(analysisUnits);
         analysisProjectionKey = null;
@@ -5700,7 +5767,7 @@ public sealed class WorkbenchController : IDisposable
         areaMode = ShellMode.Workspace;
         returnToCadMode = ShellMode.Workspace;
         store = storeFactory(session);
-        Inspection = session.InspectAccepted();
+        Inspection = hasWing ? session.InspectAccepted() : null;
         ClearPendingImport();
         NativePath = null;
         Origin = DocumentOrigin.Local;
@@ -5731,7 +5798,7 @@ public sealed class WorkbenchController : IDisposable
         replaceNames.Clear();
         UpdateEstimates();
         var prevSelection = Selection;
-        Selection = new Selection.Foil();
+        Selection = hasWing ? new Selection.Foil() : new Selection.None();
         flyout = null;   // a flyout belongs to the revision it measured
         Provenance = "empty";
         Status = "Opening…";

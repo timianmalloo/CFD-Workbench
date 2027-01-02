@@ -811,20 +811,20 @@ public sealed class ShellHost : Grid
         finally { opening = null; }
     }
 
-    /// <summary>Closes the open foil and returns to Start, prompting if dirty (F-19).</summary>
+    /// <summary>Closes the open foil or wingless Studio project and returns to Start, prompting if dirty or busy (F-19).</summary>
     public async Task CloseFoilAsync()
     {
-        if (Controller.Inspection is null) return;
+        if (!Controller.HasOpenProject) return;
         if (Controller.HasWorkToLose && ConfirmReplaceAsync is not null && !await ConfirmReplaceAsync()) return;
         Controller.CloseFoil();
         RefreshPanes();
         FocusStartWhenReady();
     }
 
-    /// <summary>Display filename for the open foil, or null on Start (F-22).</summary>
+    /// <summary>Display filename for the open foil or Studio project, or null on Start (F-22).</summary>
     public static string? DocumentDisplayName(WorkbenchController controller)
     {
-        if (controller.Inspection is null) return null;
+        if (controller.Inspection is null && !controller.HasOpenProject) return null;
         if (!string.IsNullOrWhiteSpace(controller.NativePath))
             return Path.GetFileName(controller.NativePath);
         if (!string.IsNullOrWhiteSpace(controller.OpenedPath))
@@ -833,7 +833,7 @@ public sealed class ShellHost : Grid
                 return "example.foil";
             return Path.GetFileName(controller.OpenedPath);
         }
-        return "Untitled foil";
+        return controller.Inspection is null ? Studio.StudioCopy.UntitledProjectTitle : "Untitled foil";
     }
 
     public async Task OpenNewFoilAsync()
@@ -900,9 +900,14 @@ public sealed class ShellHost : Grid
         {
             case OpenOutcome.Opened:
                 ModelView.StartCardView.HideOpening();
-                ModelView.ShowFoilOpen(true);
+                bool hasFoil = Controller.Inspection is not null;
+                ModelView.ShowFoilOpen(hasFoil);
+                if (!hasFoil && Controller.HasStudioSession && !IsStudioActive)
+                    SetStudioMode(true, announce: false);
                 RefreshPanes();
-                FocusModelWhenReady();
+                if (hasFoil) FocusModelWhenReady();
+                else if (IsStudioActive) Avalonia.Threading.Dispatcher.UIThread.Post(() => StudioView.CommandInput.Focus(), Avalonia.Threading.DispatcherPriority.Input);
+                else FocusStartWhenReady();
                 if (recordRecent) _ = RecordRecentAsync(path);
                 break;
 
@@ -2795,7 +2800,7 @@ public sealed class ShellHost : Grid
         var seeded = CfdWorkbench.Core.WingDesign.WingfoilOutlineCatalog.SeedFromPreset(preset, existing);
         if (Controller.Inspection is null)
         {
-            await Controller.OpenFoilAsync(seeded.FoilDslBytes, preset.Id);
+            await Controller.OpenFoilInCurrentProjectAsync(seeded.FoilDslBytes, preset.Id);
             Report(new StatusReport($"Loaded planform outline {preset.DisplayName}."));
             return;
         }

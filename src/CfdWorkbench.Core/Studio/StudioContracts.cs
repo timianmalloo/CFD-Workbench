@@ -496,8 +496,21 @@ public sealed record StudioCouncilPriorContext(
     IReadOnlyList<string> PriorStandingVetoes,
     IReadOnlyList<string> PriorAppliedRepairs);
 
+/// <summary>
+/// Durable snapshot of one Studio <c>/wing council</c> run (drafts, answers, assessments, decisions, compute receipts, and costs)
+/// stored inside <see cref="StudioSessionRecord.CouncilRuns"/> so council runs survive save and reopen with or without a wing.
+/// </summary>
+public sealed record StudioCouncilRunRecord(
+    string RunId,
+    DateTimeOffset RecordedUtc,
+    IReadOnlyList<string> CommandLines,
+    IReadOnlyList<string> ReportJsonLines,
+    string ReportBlake3,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TurnId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OfflineBaselineSummary = null);
+
 /// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw</c> project; ADR-0015).</summary>
-// simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries; upgrade trigger: multi-branch Studio sessions inside one project.
+// simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries, <= 25 council runs; upgrade trigger: multi-branch Studio sessions inside one project.
 public sealed record StudioSessionRecord(
     string SessionId,
     string Title,
@@ -508,7 +521,8 @@ public sealed record StudioSessionRecord(
     IReadOnlyList<StudioProofGateFact> ProofFacts,
     string ContentHash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudioDecisionSnapshot>? Decisions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WorkbenchAuditEntry>? AuditEntries = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WorkbenchAuditEntry>? AuditEntries = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudioCouncilRunRecord>? CouncilRuns = null);
 
 /// <summary>One goal-by-goal evaluation row separating local and 3D OpenFOAM numbers with explicit discrepancy (never averaged).</summary>
 public sealed record StudioGoalEvaluationRow(

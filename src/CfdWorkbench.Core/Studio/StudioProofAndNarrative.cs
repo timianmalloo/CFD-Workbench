@@ -502,6 +502,7 @@ public static class StudioRecords
     public const int MaxProofFacts = 500;
     public const int MaxDecisions = 100;
     public const int MaxAuditEntries = 250;
+    public const int MaxCouncilRuns = 25;
 
     private static readonly JsonSerializerOptions HashJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Regex Hex64 = new(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
@@ -740,6 +741,61 @@ public static class StudioRecords
         return list.Count > 0 ? list : null;
     }
 
+    public static StudioCouncilRunRecord CreateCouncilRun(
+        CfdWorkbench.Core.WingDesign.WingCouncilReport report,
+        string rawCommand,
+        string? turnId = null,
+        string? offlineBaselineSummary = null,
+        DateTimeOffset? recordedUtc = null)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        report.VerifyArtifacts();
+        byte[] jsonBytes = report.ToJsonBytes();
+        string blake3 = Identity.Blake3(jsonBytes);
+        string jsonText = Encoding.UTF8.GetString(jsonBytes);
+        return new StudioCouncilRunRecord(
+            RunId: report.RunId.Trim(),
+            RecordedUtc: (recordedUtc ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            CommandLines: ChunkText(string.IsNullOrWhiteSpace(rawCommand) ? "/wing council" : rawCommand.Trim()),
+            ReportJsonLines: ChunkText(jsonText),
+            ReportBlake3: blake3,
+            TurnId: string.IsNullOrWhiteSpace(turnId) ? null : turnId.Trim(),
+            OfflineBaselineSummary: string.IsNullOrWhiteSpace(offlineBaselineSummary) ? null : offlineBaselineSummary.Trim());
+    }
+
+    public static IReadOnlyList<StudioCouncilRunRecord> AddCouncilRun(
+        IReadOnlyList<StudioCouncilRunRecord>? prior,
+        StudioCouncilRunRecord added)
+    {
+        ArgumentNullException.ThrowIfNull(added);
+        var list = new List<StudioCouncilRunRecord>((prior?.Count ?? 0) + 1);
+        if (prior is { Count: > 0 })
+        {
+            foreach (var item in prior)
+            {
+                if (!string.Equals(item.RunId, added.RunId, StringComparison.Ordinal))
+                    list.Add(item);
+            }
+        }
+        list.Add(added);
+        return list.Count <= MaxCouncilRuns ? [.. list] : [.. list.Skip(list.Count - MaxCouncilRuns)];
+    }
+
+    public static CfdWorkbench.Core.WingDesign.WingCouncilReport ReadCouncilReport(StudioCouncilRunRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        byte[] jsonBytes = Encoding.UTF8.GetBytes(JoinChunks(record.ReportJsonLines));
+        Guard.Require(Identity.Blake3(jsonBytes) == record.ReportBlake3, "DOC-INTEGRITY");
+        try
+        {
+            return CfdWorkbench.Core.WingDesign.WingCouncilReport.Read(jsonBytes);
+        }
+        catch (ContractError err) when (err.Code.StartsWith("WING-ARTIFACT-", StringComparison.Ordinal))
+        {
+            throw err.Reason is { } reason ? new ContractError("DOC-INTEGRITY", reason) : new ContractError("DOC-INTEGRITY");
+        }
+    }
+
     public static StudioSessionRecord FinalizeSession(StudioSessionRecord draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -770,10 +826,12 @@ public static class StudioRecords
         Guard.Require(!string.IsNullOrWhiteSpace(session.Title) && Encoding.UTF8.GetByteCount(session.Title) <= 512, "DOC-SCHEMA");
         int decisionCount = session.Decisions?.Count ?? 0;
         int auditCount = session.AuditEntries?.Count ?? 0;
-        Guard.Require(session.FoilReqs.Count + session.SimReqs.Count + session.Turns.Count + session.ProofFacts.Count + decisionCount + auditCount > 0, "DOC-SCHEMA");
+        int councilRunCount = session.CouncilRuns?.Count ?? 0;
+        Guard.Require(session.FoilReqs.Count + session.SimReqs.Count + session.Turns.Count + session.ProofFacts.Count + decisionCount + auditCount + councilRunCount > 0, "DOC-SCHEMA");
         Guard.Require(session.FoilReqs.Count <= MaxSpecs && session.SimReqs.Count <= MaxSpecs &&
                       session.Turns.Count <= MaxTurns && session.ProofFacts.Count <= MaxProofFacts &&
-                      decisionCount <= MaxDecisions && auditCount <= MaxAuditEntries, "DOC-SCHEMA");
+                      decisionCount <= MaxDecisions && auditCount <= MaxAuditEntries &&
+                      councilRunCount <= MaxCouncilRuns, "DOC-SCHEMA");
         RequireHash(session.ContentHash);
         Guard.Require(VerifySessionHash(session), "DOC-INTEGRITY");
 
@@ -915,6 +973,25 @@ public static class StudioRecords
                 {
                     RequireHash(aud.SurfaceHash);
                 }
+            }
+        }
+
+        if (session.CouncilRuns is not null)
+        {
+            var runIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var run in session.CouncilRuns)
+            {
+                Guard.Require(run is not null, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrWhiteSpace(run!.RunId) && Encoding.UTF8.GetByteCount(run.RunId) <= 128, "DOC-SCHEMA");
+                Guard.Require(runIds.Add(run.RunId), "DOC-REFERENCE");
+                CheckChunks(run.CommandLines);
+                CheckChunks(run.ReportJsonLines);
+                RequireHash(run.ReportBlake3);
+                if (run.TurnId is not null)
+                    NativeProject.Uuid(run.TurnId);
+                if (run.OfflineBaselineSummary is not null)
+                    Guard.Require(Encoding.UTF8.GetByteCount(run.OfflineBaselineSummary) <= MaxRawChunkUtf8Bytes, "DOC-SIZE");
+                _ = ReadCouncilReport(run);
             }
         }
     }

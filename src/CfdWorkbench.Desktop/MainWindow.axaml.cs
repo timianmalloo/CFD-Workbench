@@ -66,7 +66,7 @@ public sealed partial class MainWindow : Window
     {
         bool readOnly = workbench.Origin == DocumentOrigin.OneDriveReadOnly;
         string title;
-        if (workbench.Inspection is null)
+        if (!workbench.HasOpenProject)
         {
             title = baseTitle;
         }
@@ -344,7 +344,7 @@ public sealed partial class MainWindow : Window
 
     private async Task SaveWithPickerCoreAsync(bool forcePicker)
     {
-        if (workbench.Inspection is null) return;
+        if (!workbench.HasOpenProject) return;
         string? destination = forcePicker ? null : workbench.NativePath;
         if (destination is not null && OperatingSystem.IsWindows())
         {
@@ -377,6 +377,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Test seam replacing the unsaved-changes confirmation dialog ("Save", "Discard", or "Cancel").</summary>
     internal Func<Task<string>>? ConfirmUnsavedOverride { get; set; }
     internal Func<Task<bool>>? ConfirmStopRunOverride { get; set; }
+    internal Func<Task<bool>>? ConfirmStopPaidRequestsOverride { get; set; }
 
     private async Task<string?> PickSavePathAsync()
     {
@@ -458,14 +459,20 @@ public sealed partial class MainWindow : Window
 
     private bool askingToReplace;
 
-    /// <summary>May the open foil go? Asks about a CFD run, then about unsaved changes. False while an earlier ask is still open or its run
-    /// is still stopping, and when a run was started meanwhile.</summary>
+    /// <summary>May the open project go? Asks about paid model requests, then a CFD run, then unsaved changes. False while an earlier ask is
+    /// still open or its work is still stopping, and when new work was started meanwhile.</summary>
     private async Task<bool> MayReplaceAsync()
     {
         if (askingToReplace) return false;
         askingToReplace = true;
         try
         {
+            if (workbench.PaidRequestInProgress)
+            {
+                if (!await StopPaidRequestsDialogAsync()) return false;
+                shellHost.Report(new StatusReport(StudioCopy.StoppingPaidRequestsStatus));
+                await workbench.StopPaidRequestsAsync();
+            }
             if (workbench.CfdRunInProgress)
             {
                 if (!await StopRunDialogAsync()) return false;
@@ -478,11 +485,11 @@ public sealed partial class MainWindow : Window
                 if (answer == "Cancel") return false;
                 if (answer == "Save")
                 {
-                    await SaveWithPickerAsync();
+                    await Guarded(SaveWithPickerAsync);
                     if (workbench.IsDirty) return false;
                 }
             }
-            return !workbench.CfdRunInProgress;
+            return !workbench.CfdRunInProgress && !workbench.PaidRequestInProgress;
         }
         finally { askingToReplace = false; }
     }
@@ -490,8 +497,22 @@ public sealed partial class MainWindow : Window
     private async Task<string> UnsavedDialogAsync()
     {
         if (ConfirmUnsavedOverride is not null) return await ConfirmUnsavedOverride();
-        return await AskAsync("Unsaved foil changes", "Save this foil before closing or opening another file?",
+        string title = workbench.Inspection is null ? StudioCopy.UnsavedProjectTitle : "Unsaved foil changes";
+        string body = workbench.Inspection is null ? StudioCopy.UnsavedProjectBody : "Save this foil before closing or opening another file?";
+        return await AskAsync(title, body,
             [("Save", "Save unsaved changes"), ("Discard", "Discard unsaved changes"), ("Cancel", "Cancel unsaved changes")]);
+    }
+
+    private async Task<bool> StopPaidRequestsDialogAsync()
+    {
+        if (ConfirmStopPaidRequestsOverride is not null) return await ConfirmStopPaidRequestsOverride();
+        var summary = await workbench.DescribePaidRequestsAsync();
+        if (summary is null) return true;
+        string body = StudioCopy.StopPaidRequestsBody(summary.WhatRunsLine, summary.CostSoFarLine);
+        return await AskAsync(StudioCopy.StopPaidRequestsTitle, body,
+            [(StudioCopy.StopPaidRequestsButton, StudioCopy.StopPaidRequestsButton),
+             (StudioCopy.KeepPaidRequestsRunningButton, StudioCopy.KeepPaidRequestsRunningButton)])
+            == StudioCopy.StopPaidRequestsButton;
     }
 
     /// <summary>A CFD run records into the open foil, so leaving the foil stops it; true when the user chose that.</summary>

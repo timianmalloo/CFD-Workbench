@@ -749,9 +749,66 @@ public sealed class AuthoringSession : IDisposable
     public string ProjectId { get { lock (sync) { Guard.Require(!closed, "DOC-CLOSED"); return projectId; } } }
     public string? TryReadProjectId() { lock (sync) return closed ? null : projectId; }
     string? savedImageHash;
+    string? winglessImageHash;
     // Cached encoded byte length of EnvelopeCore() under sync; null whenever any envelope field mutates.
     int? encodedEnvelopeBytes;
-    private void InvalidateEnvelopeSize() => encodedEnvelopeBytes = null;
+    private void InvalidateEnvelopeSize()
+    {
+        encodedEnvelopeBytes = null;
+        winglessImageHash = null;
+    }
+
+    /// <summary>True when a Studio session record is attached to this session (with or without an accepted wing).</summary>
+    public bool HasStudioSession
+    {
+        get
+        {
+            lock (sync)
+            {
+                Guard.Require(!closed, "DOC-CLOSED");
+                return studioSession is not null;
+            }
+        }
+    }
+
+    /// <summary>True when this session has no accepted wing yet, holds a Studio session, and differs from the last saved image.</summary>
+    public bool IsWinglessDirty()
+    {
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            if (current is not null || studioSession is null) return false;
+            winglessImageHash ??= Identity.Sha256(NativeProject.Encode(EnvelopeCore()));
+            return savedImageHash != winglessImageHash;
+        }
+    }
+
+    /// <summary>Seeds the initial wing into a project while retaining its existing <c>ProjectId</c> and <c>StudioSessionRecord</c>.</summary>
+    public byte[] OpenIntoExistingProject(byte[] source, string operationId, bool acceptIdInsertion, string existingProjectId, StudioSessionRecord? existingStudio) =>
+        Run("open", () =>
+        {
+            lock (sync)
+            {
+                Guard.Require(!closed && current is null, "DOC-SESSION-NOT-EMPTY");
+                NativeProject.Uuid(existingProjectId);
+                projectId = existingProjectId;
+                byte[] res = OpenCore(source, operationId, acceptIdInsertion);
+                if (current is not null && existingStudio is not null)
+                {
+                    StudioRecords.CheckStore(existingStudio, AcceptedExists, AcceptedSurfaceHash);
+                    int bytes = PreflightWithPinReport("record-studio-session",
+                        EnvelopeCore() with
+                        {
+                            Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true),
+                            Studio = existingStudio
+                        });
+                    studioSession = existingStudio;
+                    encodedEnvelopeBytes = bytes;
+                    winglessImageHash = null;
+                }
+                return res;
+            }
+        }, source?.Length ?? 0);
     public static string[] Chunks(byte[] bytes) => Enumerable.Range(0, (bytes.Length + 2303) / 2304).Select(i => Convert.ToBase64String(bytes.Skip(i * 2304).Take(2304).ToArray())).ToArray();
     static byte[] Decode(string[] chunks) => chunks.SelectMany(Convert.FromBase64String).ToArray();
     AcceptedRow Current => accepted.Single(a => a.Id == current);
@@ -3133,12 +3190,22 @@ public sealed class AuthoringSession : IDisposable
             string hash = Identity.Sha256(image.ToArray());
             Guard.Require(capturedSaveHashes.Remove(hash), "DOC-SAVE-CAPTURE");
             savedImageHash = hash;
+            if (current is null) winglessImageHash = hash;
         }
     }
     private void ReopenCore(byte[] image)
     {
         lock (sync) { Guard.Require(!closed, "DOC-CLOSED");
             Guard.Require(current is null, "DOC-SESSION-NOT-EMPTY"); var env = NativeProject.Read(image);
+            if (env.Accepted.Length == 0)
+            {
+                projectId = env.ProjectId;
+                LoadStudio(env.Studio);
+                byte[] winglessEncoded = NativeProject.Encode(EnvelopeCore());
+                savedImageHash = winglessImageHash = Identity.Sha256(winglessEncoded);
+                encodedEnvelopeBytes = winglessEncoded.Length;
+                return;
+            }
             var replay = NativeProject.Replay(env); var active = env.Accepted.Single(a => a.Id == replay.Current);
             var p = ParseOwned(Decode(env.Sources.Single(s => s.Id == active.SourceId).Utf8Base64Chunks));
             var key = new SessionBinding(p.SourceHash, "", "", 0, Evaluator.IdFor(p), p.SurfaceHash!, "", "");
@@ -4214,18 +4281,39 @@ public sealed class AuthoringSession : IDisposable
         {
             Guard.Require(!closed, "DOC-CLOSED");
             StudioRecords.CheckStore(sessionRecord, AcceptedExists, AcceptedSurfaceHash);
-            if (current is not null)
-            {
-                int bytes = PreflightWithPinReport("record-studio-session",
-                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = sessionRecord });
-                studioSession = sessionRecord;
-                encodedEnvelopeBytes = bytes;
-            }
-            else
-            {
-                studioSession = sessionRecord;
-                InvalidateEnvelopeSize();
-            }
+            int bytes = PreflightWithPinReport("record-studio-session",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = sessionRecord });
+            studioSession = sessionRecord;
+            encodedEnvelopeBytes = bytes;
+            winglessImageHash = null;
+            return studioSession;
+        }
+    });
+
+    /// <summary>Appends or replaces a <see cref="StudioCouncilRunRecord"/> in <c>Envelope.Studio.CouncilRuns</c> (capped at <see cref="StudioRecords.MaxCouncilRuns"/>) and recomputes <c>ContentHash</c>.</summary>
+    public StudioSessionRecord AppendStudioCouncilRun(StudioCouncilRunRecord councilRun, string? defaultTitle = null) => Run("append-studio-council-run", () =>
+    {
+        ArgumentNullException.ThrowIfNull(councilRun);
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            var baseRec = studioSession ?? new StudioSessionRecord(
+                SessionId: Guid.NewGuid().ToString("D"),
+                Title: string.IsNullOrWhiteSpace(defaultTitle) ? "CFD Studio Session" : defaultTitle.Trim(),
+                CreatedUtc: DateTimeOffset.UtcNow,
+                FoilReqs: [],
+                SimReqs: [],
+                Turns: [],
+                ProofFacts: [],
+                ContentHash: new string('0', 64));
+            var runsList = StudioRecords.AddCouncilRun(baseRec.CouncilRuns, councilRun);
+            var finalized = StudioRecords.FinalizeSession(baseRec with { CouncilRuns = runsList });
+            StudioRecords.CheckStore(finalized, AcceptedExists, AcceptedSurfaceHash);
+            int bytes = PreflightWithPinReport("append-studio-council-run",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
+            studioSession = finalized;
+            encodedEnvelopeBytes = bytes;
+            winglessImageHash = null;
             return studioSession;
         }
     });
@@ -4254,18 +4342,11 @@ public sealed class AuthoringSession : IDisposable
                 list.RemoveRange(0, list.Count - StudioRecords.MaxDecisions);
             var finalized = StudioRecords.FinalizeSession(baseRec with { Decisions = list.ToArray() });
             StudioRecords.CheckStore(finalized, AcceptedExists, AcceptedSurfaceHash);
-            if (current is not null)
-            {
-                int bytes = PreflightWithPinReport("append-studio-decision",
-                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
-                studioSession = finalized;
-                encodedEnvelopeBytes = bytes;
-            }
-            else
-            {
-                studioSession = finalized;
-                InvalidateEnvelopeSize();
-            }
+            int bytes = PreflightWithPinReport("append-studio-decision",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
+            studioSession = finalized;
+            encodedEnvelopeBytes = bytes;
+            winglessImageHash = null;
             return studioSession;
         }
     });
@@ -4294,18 +4375,11 @@ public sealed class AuthoringSession : IDisposable
                 list.RemoveRange(0, list.Count - StudioRecords.MaxAuditEntries);
             var finalized = StudioRecords.FinalizeSession(baseRec with { AuditEntries = list.ToArray() });
             StudioRecords.CheckStore(finalized, AcceptedExists, AcceptedSurfaceHash);
-            if (current is not null)
-            {
-                int bytes = PreflightWithPinReport("append-studio-audit-entry",
-                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
-                studioSession = finalized;
-                encodedEnvelopeBytes = bytes;
-            }
-            else
-            {
-                studioSession = finalized;
-                InvalidateEnvelopeSize();
-            }
+            int bytes = PreflightWithPinReport("append-studio-audit-entry",
+                EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
+            studioSession = finalized;
+            encodedEnvelopeBytes = bytes;
+            winglessImageHash = null;
             return studioSession;
         }
     });
@@ -5054,7 +5128,7 @@ public static class NativeProject
             bool hasStudio = root.TryGetProperty("studio", out var studioElement);
             if (hasStudio)
             {
-                Exact(studioElement, ["sessionId", "title", "createdUtc", "foilReqs", "simReqs", "turns", "proofFacts", "contentHash"], ["decisions", "auditEntries"]);
+                Exact(studioElement, ["sessionId", "title", "createdUtc", "foilReqs", "simReqs", "turns", "proofFacts", "contentHash"], ["decisions", "auditEntries", "councilRuns"]);
                 Guard.Require(studioElement.GetProperty("foilReqs").ValueKind == JsonValueKind.Array &&
                               studioElement.GetProperty("simReqs").ValueKind == JsonValueKind.Array &&
                               studioElement.GetProperty("turns").ValueKind == JsonValueKind.Array &&
@@ -5071,12 +5145,19 @@ public static class NativeProject
                     Guard.Require(audElement.ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
                     auditLen = audElement.GetArrayLength();
                 }
+                int councilRunLen = 0;
+                if (studioElement.TryGetProperty("councilRuns", out var crElement) && crElement.ValueKind != JsonValueKind.Null)
+                {
+                    Guard.Require(crElement.ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
+                    councilRunLen = crElement.GetArrayLength();
+                }
                 int studioCount = studioElement.GetProperty("foilReqs").GetArrayLength()
                     + studioElement.GetProperty("simReqs").GetArrayLength()
                     + studioElement.GetProperty("turns").GetArrayLength()
                     + studioElement.GetProperty("proofFacts").GetArrayLength()
                     + decisionLen
-                    + auditLen;
+                    + auditLen
+                    + councilRunLen;
                 Guard.Require(studioCount > 0, "DOC-SCHEMA");
             }
             Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook, hasOptimizations, hasStudio), "DOC-SCHEMA");
@@ -5179,6 +5260,13 @@ public static class NativeProject
     static void Check(Envelope e)
     {
         Uuid(e.ProjectId);
+        if (e.Sources.Length == 0 && e.Designs.Length == 0 && e.Accepted.Length == 0 && e.Cursors.Length == 0)
+        {
+            Guard.Require(e.Studio is not null && e.Recovery is null && e.Analysis is null && e.Experiments is null &&
+                e.Setup is null && e.Cfd is null && e.Notebook is null && e.Optimizations is null, "DOC-REFERENCE");
+            StudioRecords.CheckStore(e.Studio!, _ => false, _ => null);
+            return;
+        }
         Guard.Require(e.Sources.Length > 0 && e.Designs.Length > 0 && e.Accepted.Length > 0 && e.Cursors.Length > 0, "DOC-REFERENCE");
         Guard.Require(e.Sources.Select(x => x.Id).Distinct().Count() == e.Sources.Length && e.Designs.Select(x => x.Id).Distinct().Count() == e.Designs.Length && e.Accepted.Select(x => x.Id).Distinct().Count() == e.Accepted.Length, "DOC-REFERENCE");
         // Native compatibility is checked before parsing any retained source or

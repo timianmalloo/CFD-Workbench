@@ -646,6 +646,10 @@ public sealed class InMemoryAssistantSettingsStore : IAssistantSettingsStore
     }
 }
 
+public sealed record PaidRequestSummary(
+    string WhatRunsLine,
+    string CostSoFarLine);
+
 /// <summary>
 /// Desktop runtime coordinator over <see cref="ICredentialStore"/>, <see cref="IAssistantSettingsStore"/>,
 /// <see cref="ByokLlmTransport"/>, and <see cref="AssistantService"/>. Never caches API keys across key removal
@@ -657,10 +661,18 @@ public sealed class AssistantRuntimeHub : IDisposable
     private readonly object evalStateGate = new();
     private readonly Dictionary<AssistantProviderKind, int> dailyUsedByProvider = new();
     private HashSet<AssistantProviderKind> activeCouncilProviders = [];
+    private ActiveCouncilOperation? activeCouncilOp;
     private CancellationTokenSource? activeEvalCts;
     private Task<AssistantEvalRunResult?>? activeEvalTask;
+    private bool activeEvalIsLiveWire;
     private volatile bool initialLoadCompleted;
     private bool disposed;
+
+    private sealed record ActiveCouncilOperation(
+        int SeatCount,
+        CancellationTokenSource Cts,
+        Func<Task?> GetTask,
+        HashSet<(AssistantProviderKind ProviderKind, string RequestId)> BaselineRequests);
 
     public AssistantRuntimeHub(
         ICredentialStore? credentials = null,
@@ -690,6 +702,192 @@ public sealed class AssistantRuntimeHub : IDisposable
     public bool IsCouncilRunning
     {
         get { lock (evalStateGate) return activeCouncilProviders.Count > 0; }
+    }
+
+    public bool PaidRequestInProgress
+    {
+        get
+        {
+            if (Service.HasActivePaidCalls) return true;
+            lock (evalStateGate)
+                return activeCouncilOp is not null || activeCouncilProviders.Count > 0 || (activeEvalCts is not null && activeEvalIsLiveWire);
+        }
+    }
+
+    public async Task<IDisposable> BeginCouncilOperationAsync(
+        CfdWorkbench.Core.WingDesign.CouncilBatchConsent consent,
+        CancellationTokenSource cts,
+        Func<Task?> getTask)
+    {
+        ArgumentNullException.ThrowIfNull(consent);
+        ArgumentNullException.ThrowIfNull(cts);
+        ArgumentNullException.ThrowIfNull(getTask);
+
+        var baseline = new HashSet<(AssistantProviderKind, string)>();
+        try
+        {
+            var prior = await SettingsStore.ReadAuditEntriesAsync(int.MaxValue, CancellationToken.None).ConfigureAwait(false);
+            foreach (var row in prior)
+                baseline.Add((row.ProviderKind, row.RequestId));
+        }
+        catch (Exception)
+        {
+        }
+
+        var op = new ActiveCouncilOperation(consent.Seats.Count, cts, getTask, baseline);
+        lock (evalStateGate)
+            activeCouncilOp = op;
+        return new CouncilOperationScope(this, op);
+    }
+
+    private sealed class CouncilOperationScope(AssistantRuntimeHub hub, ActiveCouncilOperation op) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (hub.evalStateGate)
+            {
+                if (ReferenceEquals(hub.activeCouncilOp, op))
+                    hub.activeCouncilOp = null;
+            }
+        }
+    }
+
+    public async Task<PaidRequestSummary?> DescribePaidRequestsAsync()
+    {
+        ActiveCouncilOperation? councilOp;
+        bool liveEval;
+        string? evalModel;
+        AssistantProviderKind evalProvider;
+        lock (evalStateGate)
+        {
+            councilOp = activeCouncilOp;
+            liveEval = activeEvalCts is not null && activeEvalIsLiveWire;
+            evalModel = ActiveEvaluationModelId;
+            evalProvider = CurrentSettings.ProviderKind;
+        }
+        var inFlight = Service.GetInFlightPaidSnapshot();
+        int councilSeats = councilOp?.SeatCount ?? 0;
+        if (councilSeats == 0)
+        {
+            lock (evalStateGate) councilSeats = activeCouncilProviders.Count;
+        }
+
+        if (councilSeats == 0 && !liveEval && inFlight.ActiveCalls == 0)
+            return null;
+
+        decimal settled = inFlight.BurstSettledDollars;
+        bool settledIsAtMost = inFlight.BurstSettledIsAtMost;
+        decimal inFlightReserved = inFlight.InFlightReservedDollars;
+        int unpriced = inFlight.UnpricedInFlightCalls;
+
+        if (councilOp is not null)
+        {
+            try
+            {
+                var allRows = await SettingsStore.ReadAuditEntriesAsync(int.MaxValue, CancellationToken.None).ConfigureAwait(false);
+                var runRows = allRows.Where(r => r.ConsentAction == "consented" && !councilOp.BaselineRequests.Contains((r.ProviderKind, r.RequestId))).ToList();
+                var completedKeys = runRows.Where(r => r.Verdict != "reserved").Select(r => (r.ProviderKind, r.RequestId)).ToHashSet();
+                decimal ledgerSettled = 0m;
+                bool ledgerAtMost = false;
+                decimal ledgerOpenReserved = 0m;
+                foreach (var row in runRows)
+                {
+                    if (row.Verdict == "reserved")
+                    {
+                        if (!completedKeys.Contains((row.ProviderKind, row.RequestId)) && row.ReservedDollars is { } res)
+                            ledgerOpenReserved += res;
+                    }
+                    else if (row.SettledDollars is { } s)
+                    {
+                        ledgerSettled += s;
+                        ledgerAtMost |= row.SettledIsAtMost;
+                    }
+                    else if (CouncilLedger.Of([row]).Measured is > 0m and var computed)
+                    {
+                        ledgerSettled += computed;
+                    }
+                }
+                if (ledgerSettled > settled)
+                {
+                    settled = ledgerSettled;
+                    settledIsAtMost |= ledgerAtMost;
+                }
+                if (ledgerOpenReserved > inFlightReserved)
+                    inFlightReserved = ledgerOpenReserved;
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        string whatRuns;
+        if (councilSeats > 0)
+        {
+            whatRuns = CfdWorkbench.Desktop.Studio.StudioCopy.PaidCouncilRunningLine(councilSeats);
+        }
+        else if (liveEval || inFlight.IsLiveEvaluation)
+        {
+            var (prov, mod) = inFlight.ActiveModels.FirstOrDefault((evalProvider, evalModel ?? CurrentSettings.ModelId));
+            whatRuns = CfdWorkbench.Desktop.Studio.StudioCopy.PaidEvaluationRunningLine(AssistantCopy.ProviderDisplayName(prov), mod);
+        }
+        else
+        {
+            var (prov, mod) = inFlight.ActiveModels.FirstOrDefault((CurrentSettings.ProviderKind, CurrentSettings.ModelId));
+            whatRuns = CfdWorkbench.Desktop.Studio.StudioCopy.PaidSingleRequestRunningLine(AssistantCopy.ProviderDisplayName(prov), mod);
+        }
+
+        string costLine = CfdWorkbench.Desktop.Studio.StudioCopy.PaidRequestsCostSoFarLine(
+            settled, settledIsAtMost, inFlightReserved, unpriced > 0);
+        return new PaidRequestSummary(whatRuns, costLine);
+    }
+
+    public async Task StopPaidRequestsAsync()
+    {
+        ActiveCouncilOperation? councilOp;
+        CancellationTokenSource? evalCts;
+        Task? evalTask;
+        lock (evalStateGate)
+        {
+            councilOp = activeCouncilOp;
+            evalCts = activeEvalIsLiveWire ? activeEvalCts : null;
+            evalTask = activeEvalIsLiveWire ? activeEvalTask : null;
+        }
+
+        if (councilOp is not null)
+        {
+            try { councilOp.Cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        if (evalCts is not null)
+        {
+            try { evalCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        await Service.StopActivePaidCallsAsync().ConfigureAwait(false);
+        if (councilOp?.GetTask() is { } councilTask)
+        {
+            try { await councilTask.ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+        if (evalTask is not null)
+        {
+            try { await evalTask.ConfigureAwait(false); }
+            catch (Exception) { }
+        }
+    }
+
+    public void CancelAllPaidRequests()
+    {
+        ActiveCouncilOperation? councilOp;
+        lock (evalStateGate)
+            councilOp = activeCouncilOp;
+        if (councilOp is not null)
+        {
+            try { councilOp.Cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        CancelActiveEvaluation();
+        Service.CancelActivePaidCalls();
     }
 
     public bool IsProviderBusyInCouncil(AssistantProviderKind provider)
@@ -902,6 +1100,7 @@ public sealed class AssistantRuntimeHub : IDisposable
         lock (evalStateGate)
         {
             activeEvalCts = linkedCts;
+            activeEvalIsLiveWire = liveWire;
             ActiveEvaluationModelId = effectiveModel;
             LatestEvalProgress = null;
             LastEvalSaveError = null;
@@ -961,6 +1160,7 @@ public sealed class AssistantRuntimeHub : IDisposable
                 if (ReferenceEquals(activeEvalCts, linkedCts))
                 {
                     activeEvalCts = null;
+                    activeEvalIsLiveWire = false;
                     ActiveEvaluationModelId = null;
                     LatestEvalProgress = null;
                 }
@@ -1066,7 +1266,7 @@ public sealed class AssistantRuntimeHub : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        CancelActiveEvaluation();
+        CancelAllPaidRequests();
         Service.TelemetryEmitted -= OnTelemetryEmitted;
         transport.Dispose();
     }

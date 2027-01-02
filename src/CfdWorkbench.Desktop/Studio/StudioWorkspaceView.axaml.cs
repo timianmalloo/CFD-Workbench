@@ -345,12 +345,12 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             if (IsLiveGpuActive)
                 StopLiveGpuFlow(restoreStaticPreview: false);
-            ProjectTitleText.Text = "CFD Studio";
+            ProjectTitleText.Text = ShellHost.DocumentDisplayName(controller) ?? "CFD Studio";
             RevisionChipText.Text = "No wing";
             ForgetVerdict();
             lastObservedSurfaceHash = null;
             FlowViewport.CandidateSurface = reviewSurface;
-            latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
+            latestProofState = StudioProofLedger.EvaluateGates(persisted, null, false);
             if (UxState is not (StudioUxState.Grilling or StudioUxState.Error or StudioUxState.Offline))
                 SetUxState(StudioUxState.Empty);
             RefreshAllSurfaces();
@@ -3247,10 +3247,10 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     // ---------------------------------------------------------------- Envelope.Studio persistence
 
-    private void PersistTurnToEnvelope(string kind, string body, string receipt, double wallTimeMs, bool mutatedGeometry,
+    private string? PersistTurnToEnvelope(string kind, string body, string receipt, double wallTimeMs, bool mutatedGeometry,
         StudioSolvePlan? solved = null, string? runId = null, IReadOnlyList<StudioProofGateFact>? gates = null, string? simReqId = null)
     {
-        if (controller == null) return;
+        if (controller == null) return null;
         try
         {
             var session = controller.ActiveSession;
@@ -3306,29 +3306,38 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: existing?.SimReqs ?? [],
                 Turns: turns,
                 ProofFacts: facts,
-                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
+                ContentHash: "",
+                Decisions: existing?.Decisions,
+                AuditEntries: existing?.AuditEntries,
+                CouncilRuns: existing?.CouncilRuns));
 
             session.RecordStudioSession(next);
             UpdateSessionBadge(next);
-            if (snap == null || controller.Inspection == null) return;
+            if (snap == null || controller.Inspection == null)
+            {
+                controller.NotifyProjectStateChanged();
+                return turn.TurnId;
+            }
             session.RecordStudio(new StudioTelemetry(
                 "studio.command", "OK", wallTimeMs, kind,
                 SurfaceHash12: snap.SurfaceHash.Length >= 12 ? snap.SurfaceHash[..12] : snap.SurfaceHash));
             latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
+            return turn.TurnId;
         }
         catch (ContractError)
         {
             // Never crash UI on bounded envelope ceiling; keep in-memory state intact.
+            return null;
         }
     }
 
     private void PersistFoilReqVersion(FoilReq2Document doc)
     {
-        if (controller?.Inspection is null) return;
+        if (controller is null) return;
         try
         {
             var session = controller.ActiveSession;
-            var snap = session.Snapshot();
+            var snap = controller.Inspection is null ? null : session.Snapshot();
             var existing = session.ReadStudioSession();
             var reqs = (existing?.FoilReqs ?? []).ToList();
             if (reqs.Count >= StudioRecords.MaxSpecs) return;
@@ -3357,9 +3366,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: existing?.SimReqs ?? [],
                 Turns: existing?.Turns ?? [],
                 ProofFacts: facts,
-                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
+                ContentHash: "",
+                Decisions: existing?.Decisions,
+                AuditEntries: existing?.AuditEntries,
+                CouncilRuns: existing?.CouncilRuns));
             session.RecordStudioSession(next);
-            latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
+            UpdateSessionBadge(next);
+            latestProofState = StudioProofLedger.EvaluateGates(next, snap?.SurfaceHash, controller.Inspection?.Geometry.Status == GeometryStatus.Certified);
+            if (controller.Inspection is null)
+                controller.NotifyProjectStateChanged();
         }
         catch (ContractError)
         {
@@ -3404,8 +3419,12 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: sims,
                 Turns: existing?.Turns ?? [],
                 ProofFacts: facts,
-                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
+                ContentHash: "",
+                Decisions: existing?.Decisions,
+                AuditEntries: existing?.AuditEntries,
+                CouncilRuns: existing?.CouncilRuns));
             session.RecordStudioSession(next);
+            UpdateSessionBadge(next);
             latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
             return ver.SimReqId;
         }

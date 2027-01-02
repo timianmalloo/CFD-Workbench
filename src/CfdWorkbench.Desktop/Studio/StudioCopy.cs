@@ -860,4 +860,47 @@ public static class StudioCopy
     public const string YPlusPending = "y+ max pending"; // COPY-1913
 
     public const string LocalSweepLabel = "Run local polar sweep \u2192"; // COPY-1919
+
+    // ---------------------------------------------------------------- Paid-request close guard & wingless Studio project persistence (COPY-2935..2942)
+
+    public const string StopPaidRequestsTitle = "Paid model requests are running"; // COPY-2935
+
+    public static string PaidCouncilRunningLine(int seatCount) =>
+        string.Create(CultureInfo.InvariantCulture, $"The design council is running ({seatCount} {(seatCount == 1 ? "model" : "models")}).");
+
+    public static string PaidSingleRequestRunningLine(string providerName, string modelId) =>
+        $"A paid model request to {providerName} ({modelId}) is running.";
+
+    public static string PaidEvaluationRunningLine(string providerName, string modelId) =>
+        $"A live model evaluation on {providerName} ({modelId}) is running.";
+
+    public static string PaidRequestsCostSoFarLine(decimal settledDollars, bool settledIsAtMost, decimal inFlightReservedDollars, bool hasUnpricedInFlight)
+    {
+        string measured = CfdWorkbench.Core.Assistant.CouncilModelTable.Measured(settledDollars, settledIsAtMost);
+        if (settledDollars > 0m && inFlightReservedDollars > 0m)
+        {
+            string reserved = CfdWorkbench.Core.Assistant.CouncilModelTable.DollarsUp(inFlightReservedDollars);
+            return $"Cost so far: {measured} for completed replies, plus up to {reserved} for requests already sent, at list prices.";
+        }
+        if (settledDollars > 0m)
+            return $"Cost so far: {measured} at list prices.";
+        if (inFlightReservedDollars > 0m)
+        {
+            string reserved = CfdWorkbench.Core.Assistant.CouncilModelTable.DollarsUp(inFlightReservedDollars);
+            return $"Cost so far: $0.00 completed, with up to {reserved} in flight at list prices.";
+        }
+        if (hasUnpricedInFlight)
+            return "Cost so far: $0.00 completed; the price of the active model is not on file.";
+        return "Cost so far: $0.00 completed.";
+    }
+
+    public static string StopPaidRequestsBody(string whatRuns, string costSoFar) =>
+        $"{whatRuns} {costSoFar} If you stop now, no new requests are sent, requests already sent may still be billed by the provider, and completed results stay in this project so you can save them. Choose Keep it running to leave this project open."; // COPY-2936
+
+    public const string StopPaidRequestsButton = "Stop requests"; // COPY-2937
+    public const string KeepPaidRequestsRunningButton = "Keep it running"; // COPY-2938
+    public const string StoppingPaidRequestsStatus = "Stopping model requests and keeping completed results\u2026"; // COPY-2939
+    public const string UntitledProjectTitle = "Untitled project"; // COPY-2940
+    public const string UnsavedProjectTitle = "Unsaved project changes"; // COPY-2941
+    public const string UnsavedProjectBody = "Save this project before closing or opening another file?"; // COPY-2942
 }

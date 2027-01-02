@@ -17,6 +17,7 @@ internal static class AssistantGeminiAndCouncilContractTests
         Check("AssistantGemini_StrategyStages", StrategyStages);
         Check("AssistantGemini_DataE", Report);
         Check("AssistantXaiGrok_RedactionFrontierAndFourSeatDeltaContracts", XaiGrokContracts);
+        Check("Fr359_Core_WinglessCouncilProject_RoundTripsAndOldProjectsStayByteIdentical", CheckFr359WinglessProjectAndOldBytes);
     }
 
     private static void XaiGrokContracts()
@@ -195,6 +196,109 @@ internal static class AssistantGeminiAndCouncilContractTests
         Equal("WING-COUNCIL-COI-DISMISSAL", CouncilReviewVerifier.RefusalFor(ruling, true, false, false));
         Equal(null, CouncilReviewVerifier.RefusalFor(ruling, false, false, false));
         Equal(null, CouncilReviewVerifier.RefusalFor(ruling with { Verdict = CouncilVetoVerdict.UpheldRepaired }, true, true, true));
+    }
+
+    private static void CheckFr359WinglessProjectAndOldBytes()
+    {
+        // 1. Old v1 project (wing only, no Studio) and v2 project (wing + Studio without council runs)
+        //    reopen and re-encode byte-for-byte identically where nothing was added.
+        byte[] foil = CfdWorkbench.Core.FoilSource.NewDefault();
+        byte[] v1Original;
+        using (var s1 = new CfdWorkbench.Core.AuthoringSession())
+        {
+            s1.Open(foil, Guid.NewGuid().ToString("D"), acceptIdInsertion: true);
+            v1Original = s1.SaveImage();
+            s1.AcknowledgeSaved(v1Original);
+        }
+        using (var s1Reopen = new CfdWorkbench.Core.AuthoringSession())
+        {
+            s1Reopen.Reopen(v1Original);
+            byte[] v1Again = s1Reopen.SaveImage();
+            Equal(true, v1Original.AsSpan().SequenceEqual(v1Again), "v1 project bytes changed without edits");
+        }
+
+        byte[] v2Original;
+        using (var s2 = new CfdWorkbench.Core.AuthoringSession())
+        {
+            s2.Open(foil, Guid.NewGuid().ToString("D"), acceptIdInsertion: true);
+            var snap = s2.Snapshot();
+            var turn = CfdWorkbench.Core.Studio.StudioRecords.CreateTurn("slash-command", "/wing brief --discipline surf",
+                acceptedId: snap.AcceptedId, surfaceHash: snap.SurfaceHash, receiptSummary: "Wing brief compiled.");
+            var rec = CfdWorkbench.Core.Studio.StudioRecords.FinalizeSession(new CfdWorkbench.Core.Studio.StudioSessionRecord(
+                Guid.NewGuid().ToString("D"), "Legacy Studio Project", DateTimeOffset.UtcNow,
+                [], [], [turn], [], ""));
+            s2.RecordStudioSession(rec);
+            v2Original = s2.SaveImage();
+            s2.AcknowledgeSaved(v2Original);
+        }
+        using (var s2Reopen = new CfdWorkbench.Core.AuthoringSession())
+        {
+            s2Reopen.Reopen(v2Original);
+            byte[] v2Again = s2Reopen.SaveImage();
+            Equal(true, v2Original.AsSpan().SequenceEqual(v2Again), "v2 Studio project bytes changed without council additions");
+        }
+
+        // 2. Wingless project (CurrentAcceptedId == null) with a Studio council session & StudioCouncilRunRecord saves and reopens intact.
+        var seat1 = new CouncilSeatSnapshot("s1", "Anthropic", AssistantSettings.DefaultAnthropicEndpoint,
+            AssistantSettings.DefaultModelId, "r1", DateTimeOffset.UnixEpoch, true, 50, 0);
+        var seat2 = seat1 with
+        {
+            SeatId = "s2",
+            ProviderKind = "GoogleGemini",
+            Coordinator = false,
+            EndpointOrigin = AssistantSettings.DefaultGeminiEndpoint,
+            ModelId = "gemini-4-carbon"
+        };
+        using var attemptDoc = System.Text.Json.JsonDocument.Parse("""{"seat":"s1","costDollars":0.42}""");
+        using var termDoc = System.Text.Json.JsonDocument.Parse("""{"outcome":"cancelled","stageReached":2}""");
+        var report = new WingCouncilReport("run-fr359", "consent-fr359", "packet-b3", "brief-b3", 42,
+            new Dictionary<string, string> { ["open"] = "1.0" },
+            [seat1, seat2], [],
+            [new("att-1", "attempt", "open", attemptDoc.RootElement), new("end", "terminal", "collaborate", termDoc.RootElement)]);
+
+        string expectedSessionId = Guid.NewGuid().ToString("D");
+        byte[] winglessImage;
+        using (var wingless = new CfdWorkbench.Core.AuthoringSession())
+        {
+            Equal(null, wingless.CurrentAcceptedId);
+            var turn = CfdWorkbench.Core.Studio.StudioRecords.CreateTurn("slash-command", "/wing council --seed 42",
+                acceptedId: null, surfaceHash: null, receiptSummary: "Design council finished.");
+            var decision = CfdWorkbench.Core.Studio.StudioRecords.CreateDecision(
+                "council", "converged", "/wing council --seed 42", "Selected beta-r1.",
+                selectedCandidateSlug: "beta-r1", selectedArchetype: "Bell gull glide",
+                acceptedId: null, surfaceHash: null, feasibleCount: 2, evaluatedCount: 3,
+                participatingProviders: ["Anthropic · claude-fable-5-2", "GoogleGemini · gemini-4-carbon"]);
+            var councilRun = CfdWorkbench.Core.Studio.StudioRecords.CreateCouncilRun(report, "/wing council --seed 42", turn.TurnId);
+            var rec = CfdWorkbench.Core.Studio.StudioRecords.FinalizeSession(new CfdWorkbench.Core.Studio.StudioSessionRecord(
+                expectedSessionId, "Wingless Council Study", DateTimeOffset.UtcNow,
+                [], [], [turn], [], "", Decisions: [decision], CouncilRuns: [councilRun]));
+            wingless.RecordStudioSession(rec);
+            Equal(true, wingless.IsWinglessDirty());
+            winglessImage = wingless.SaveImage();
+            wingless.AcknowledgeSaved(winglessImage);
+            Equal(false, wingless.IsWinglessDirty());
+        }
+
+        using (var reopened = new CfdWorkbench.Core.AuthoringSession())
+        {
+            reopened.Reopen(winglessImage);
+            Equal(null, reopened.CurrentAcceptedId);
+            Equal(false, reopened.IsWinglessDirty());
+            var restored = reopened.ReadStudioSession();
+            Equal(true, restored is not null && CfdWorkbench.Core.Studio.StudioRecords.VerifySessionHash(restored));
+            Equal(expectedSessionId, restored!.SessionId);
+            Equal(1, restored.Turns.Count);
+            Equal("beta-r1", restored.Decisions?.Single().SelectedCandidateSlug);
+            var restoredReport = CfdWorkbench.Core.Studio.StudioRecords.ReadCouncilReport(restored.CouncilRuns!.Single());
+            Equal("run-fr359", restoredReport.RunId);
+            Equal("Measured cost: $0.42 at list prices.", CouncilModelTable.MeasuredText(restoredReport.Facts));
+        }
+
+        // Tampering with ReportBlake3 in CouncilRuns is refused with DOC-INTEGRITY.
+        string tamperedJson = System.Text.Encoding.UTF8.GetString(winglessImage)
+            .Replace("\"run-fr359\"", "\"run-tamper\"");
+        using var tamperedSession = new CfdWorkbench.Core.AuthoringSession();
+        Refusal("DOC-INTEGRITY", () => tamperedSession.Reopen(System.Text.Encoding.UTF8.GetBytes(tamperedJson)));
     }
 
     private static void Refusal(string expected, Action action)
