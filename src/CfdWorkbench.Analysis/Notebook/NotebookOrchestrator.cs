@@ -136,7 +136,8 @@ public sealed class NotebookOrchestrator
             return new NotebookDecompOutcome(false, exec.ErrorCode, exec.ErrorMessage, null, null, null, null, exec);
         }
 
-        var doc = ReconcileDecompSpeeds(decomp.Document, rawUserPromptForTurn);
+        var existing = authoringSession?.ReadNotebookSession();
+        var doc = ReconcileDecompBrief(decomp.Document, rawUserPromptForTurn, existing);
         var docValidation = ReferenceEquals(doc, decomp.Document) ? decomp.Validation : FoilReqValidator.Validate(doc);
         if (docValidation.HasBlockingError)
         {
@@ -144,7 +145,6 @@ public sealed class NotebookOrchestrator
             docValidation = decomp.Validation;
         }
 
-        var existing = authoringSession?.ReadNotebookSession();
         int nextOrdinal = (existing?.Requirements.Count ?? 0) + 1;
         string ordinalLabel = $"v1.{nextOrdinal - 1}";
         string? parentReqId = existing?.Requirements.Count > 0 ? existing.Requirements[^1].ReqVersionId : null;
@@ -518,7 +518,7 @@ public sealed class NotebookOrchestrator
         }
     }
 
-    private static FoilReqDocument ReconcileDecompSpeeds(FoilReqDocument doc, string? rawUserPrompt)
+    private static FoilReqDocument ReconcileDecompBrief(FoilReqDocument doc, string? rawUserPrompt, NotebookSessionRecord? existing)
     {
         if (string.IsNullOrWhiteSpace(rawUserPrompt)) return doc;
         var read = WingRequestReader.ReadRest(rawUserPrompt);
@@ -550,6 +550,46 @@ public sealed class NotebookOrchestrator
             : new FoilReqTag("@stated");
 
         var stated = new FoilReqTag("@stated");
+        FoilReqWater? priorWater = existing?.Requirements is { Count: > 0 } priorReqs &&
+            FoilReqParser.Parse(NotebookRecords.JoinChunks(priorReqs[^1].DslLines)).Document is { } priorDoc
+            ? priorDoc.Water
+            : null;
+        var water = doc.Water;
+        if (StudioBriefExtractor.ReadWaterKind(rawUserPrompt) is { } statedKind)
+        {
+            water = water with { Kind = statedKind, KindTag = stated };
+        }
+        else if (priorWater is { KindTag.Kind: "@stated" })
+        {
+            water = water with { Kind = priorWater.Kind, KindTag = priorWater.KindTag };
+        }
+        else
+        {
+            water = water with
+            {
+                Kind = "salt",
+                KindTag = new FoilReqTag(FoilReqTag.Defaulted, water.KindTag.Kind == FoilReqTag.Defaulted ? water.KindTag.Rationale : null)
+            };
+        }
+
+        var degrees = StudioBriefExtractor.ReadTemperature(rawUserPrompt, out string? openWater);
+        if (openWater is null && Values(WingBriefField.WaterTemperature).Count > 0 && degrees is { Value: >= 0 and <= 50 } tempQty)
+        {
+            water = water with { Temp = tempQty, TempTag = stated };
+        }
+        else if (openWater is null && priorWater is { TempTag.Kind: "@stated" })
+        {
+            water = water with { Temp = priorWater.Temp, TempTag = priorWater.TempTag };
+        }
+        else
+        {
+            water = water with
+            {
+                Temp = new FoilReqQty(DisciplinePresets.DefaultSaltWater15C.TemperatureC, "C"),
+                TempTag = new FoilReqTag(FoilReqTag.Defaulted, water.TempTag.Kind == FoilReqTag.Defaulted ? water.TempTag.Rationale : null)
+            };
+        }
+
         var takeoff = One(WingBriefField.TakeoffSpeed);
         var top = One(WingBriefField.TopSpeed);
         if (takeoff.Count > 0)
@@ -585,7 +625,7 @@ public sealed class NotebookOrchestrator
         if (objectives.Count == 0)
             objectives.Add(new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag(FoilReqTag.Defaulted)));
 
-        return doc with { Objectives = objectives };
+        return doc with { Water = water, Objectives = objectives };
     }
 
     private static AssistantPreviewResult EmptyPromptBlocked() => new(

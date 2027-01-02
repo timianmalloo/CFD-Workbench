@@ -27,6 +27,88 @@ internal static class NotebookOrchestratorTests
         Check("TvR2_NotebookRunner_PointsCarryTheLoadOrSayWhyNot", () => RunTrimmedPointsAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
         Check("Fr363_NotebookSpeeds_StatedCruiseAndTop_OnlyCruise_None_AndListWithOneUnit", () => RunFr363SpeedsAsync().GetAwaiter().GetResult());
+        Check("Fr368_NotebookWater_ProjectWaterAndDecomp_Stated_HalfStated_None_AndSaveReopen", () => RunFr368WaterAsync().GetAwaiter().GetResult());
+    }
+
+    private static async Task RunFr368WaterAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            // Model falsely marks default salt 15 C as @stated; orchestrator must reconcile against user words.
+            const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
+            string resp = "{\"id\":\"msg_fr368\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr368-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, new NotebookCandidateRunner());
+
+        async Task<(FoilReqWater Water, (double? TempC, double? Salinity) ProjectWater, byte[] Image)> DecompHandoffReopenAsync(string prompt)
+        {
+            var prev = await orchestrator.PrepareDecompPreviewAsync(prompt);
+            using var session = new AuthoringSession();
+            var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, prompt);
+            Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+            var cand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+            var nb = session.ReadNotebookSession()!;
+            session.RecordNotebookSession(NotebookRecords.FinalizeSession(nb with { Candidates = [cand] }));
+            session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+            byte[] saved = session.SaveImage();
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(saved);
+            return (decomp.Document!.Water, CfdWorkbench.Analysis.OperatingPoints.ProjectWater(reopened), saved);
+        }
+
+        // 1. Stated water: fresh water at 22 C.
+        var (statedWater, statedProj, _) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m, fresh water at 22 C");
+        Equal(("fresh", "@stated", 22.0, "@stated"), (statedWater.Kind, statedWater.KindTag.Kind, statedWater.Temp.Value, statedWater.TempTag.Kind));
+        Equal(((double?)22.0, (double?)0.0), statedProj);
+
+        // 2. Half stated: kind without temperature.
+        var (halfWater, halfProj, _) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m, fresh water");
+        Equal(("fresh", "@stated", 15.0, "@defaulted"), (halfWater.Kind, halfWater.KindTag.Kind, halfWater.Temp.Value, halfWater.TempTag.Kind));
+        Equal(((double?)null, (double?)0.0), halfProj);
+
+        // 3. None stated: both kind and temperature stay default.
+        var (noneWater, noneProj, noneImg) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m");
+        Equal(("salt", "@defaulted", 15.0, "@defaulted"), (noneWater.Kind, noneWater.KindTag.Kind, noneWater.Temp.Value, noneWater.TempTag.Kind));
+        Equal(((double?)null, (double?)null), noneProj);
+
+        // 4. Old stored notebook keeps what its saved GoalState recorded.
+        var env = NativeProject.Read(noneImg);
+        var oldGoalDraft = env.Setup!.GoalStates[^1] with
+        {
+            WaterProvenance = new FieldProvenance("Stated", "Verified", "User selection (Salt · 15 °C)")
+        };
+        var oldGoal = oldGoalDraft with { ContentHash = SetupStore.GoalContentHash(oldGoalDraft) };
+        byte[] oldImg = NativeProject.Encode(env with
+        {
+            Setup = env.Setup with { GoalStates = [.. env.Setup.GoalStates.Take(env.Setup.GoalStates.Count - 1), oldGoal] }
+        });
+        using var reopenedOld = new AuthoringSession();
+        reopenedOld.Reopen(oldImg);
+        Equal(((double?)15.0, (double?)CfdWorkbench.Analysis.OperatingPoints.SaltSalinityGPerKg),
+            CfdWorkbench.Analysis.OperatingPoints.ProjectWater(reopenedOld));
     }
 
     private static async Task RunFr363SpeedsAsync()

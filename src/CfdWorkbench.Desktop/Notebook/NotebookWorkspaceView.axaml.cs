@@ -1851,6 +1851,7 @@ public partial class NotebookWorkspaceView : UserControl
         AddReqChip($"Discipline: {currentDoc.Brief.Discipline}", warning: false);
         if (currentDoc.Rider.Find("mass") is { } m)
             AddReqChip($"Rider: {m.Quantity.Format()} ({m.Tag.Kind})", warning: false);
+        AddReqChip($"Water: {FormatNotebookWater(currentDoc)}", warning: false);
         if (currentDoc.FindConstraint("max_span") is { Quantity: { } ms } mc)
             AddReqChip($"Span {mc.Comparator} {ms.Format()}", warning: mc.Tag.Kind == "@flagged");
         if (currentDoc.FindConstraint("target_ar") is { Quantity: { } ar } arc)
@@ -2443,19 +2444,28 @@ public partial class NotebookWorkspaceView : UserControl
         return string.Create(Inv, $"{Labels.Speed(mps, prefs):0.0} {Labels.SpeedUnit(prefs)}");
     }
 
+    private static string FormatNotebookWater(FoilReqDocument doc)
+    {
+        double tempC = doc.Water.Temp.TryToCelsius(out double tc) ? Math.Clamp(tc, 0.0, 50.0) : DisciplinePresets.DefaultSaltWater15C.TemperatureC;
+        double salinity = string.Equals(doc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? 0.0 : SetupStore.SaltSalinityGPerKg;
+        return Studio.StudioCopy.WingBriefWater(
+            IttcWater.At(tempC, salinity),
+            kindStated: doc.Water.KindTag.Kind == "@stated",
+            temperatureStated: doc.Water.TempTag.Kind == "@stated");
+    }
+
     private void UpdateProvenanceStrip(CandidateIterationRecord? cand, FoilReqDocument? doc)
     {
         ProvenanceStripText.Text = NotebookCopy.ArtifactsProvenanceStrip;
         if (doc is null)
         {
-            ProvenanceBasisText.Text = "15 °C Salt · Ncrit 2–4";
+            ProvenanceBasisText.Text = $"{Studio.StudioCopy.WingBriefWater(DisciplinePresets.DefaultSaltWater15C, kindStated: false, temperatureStated: false)} · Ncrit 2–4";
             ProvenanceA51Text.Text = "";
             return;
         }
 
-        string waterKind = string.Equals(doc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? "Fresh" : "Salt";
         string depthText = doc.Water.IsDepthUnset ? "h_ref unset (ANA-19)" : $"h_ref {doc.Water.DepthRef!.Format()}";
-        ProvenanceBasisText.Text = $"{doc.Water.Temp.Format()} {waterKind} · {depthText} · Ncrit 2–4";
+        ProvenanceBasisText.Text = $"{FormatNotebookWater(doc)} · {depthText} · Ncrit 2–4";
 
         var drOp = cand?.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand?.OperatingPoints.LastOrDefault();
         if (drOp is null)

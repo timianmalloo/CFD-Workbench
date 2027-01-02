@@ -56,6 +56,99 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_RealLoopbackHttpListener_EndToEndNotebookFlow", CheckRealLoopbackEndToEndFlow);
         DesktopChecks.Check("T_NB_09_SingleLiveFoilArtifact_ConsistentAcrossNotebookCadSetupStudioAnd2dSection", CheckSingleLiveFoilArtifactConsistency);
         DesktopChecks.Check("T_NB_FR363_AssumedAndStatedSpeeds_ShownAcrossMetricStripPolarsAndScorecard_AndRoundTripSaveOpen", CheckFr363AssumedAndStatedSpeeds);
+        DesktopChecks.Check("T_NB_FR368_WaterShownAsDefaultOrStated_AndOldStoredKeptAcrossSaveOpen", CheckFr368WaterDisplayAndHandoff);
+    }
+
+    private static void CheckFr368WaterDisplayAndHandoff()
+    {
+        var delta = CandidateIntentValidator.Validate(
+            """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""").Delta!;
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+
+        byte[] SaveHandoffImage(string waterDsl)
+        {
+            var doc = FoilReqParser.Parse($$"""
+                foilreq "1.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: 85 kg @stated; }
+                  water { {{waterDsl}} depth_ref: 0.45 m @stated; }
+                  envelope { max_span: <= 840 mm hard @stated; }
+                  objectives { glide: high @stated; }
+                }
+                """).Document!;
+            var reqVer = NotebookRecords.CreateRequirementVersion(doc, "v1.0");
+            var cand = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+            var nb = NotebookRecords.FinalizeSession(new NotebookSessionRecord(
+                Guid.NewGuid().ToString("D"),
+                "FR-368 Water",
+                DateTimeOffset.UtcNow,
+                [reqVer],
+                [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", reqVer.ReqVersionId, null, NotebookRecords.ChunkText("FR-368"))],
+                [cand],
+                [],
+                ""));
+            using var session = new AuthoringSession();
+            session.RecordNotebookSession(nb);
+            session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+            return session.SaveImage();
+        }
+
+        var view = new NotebookWorkspaceView();
+        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+
+            void AssertReopenedWater(byte[] savedBytes, string expectedWaterLabel, FieldProvenance expectedGoalProv)
+            {
+                using var reopened = new AuthoringSession();
+                reopened.Reopen(savedBytes);
+                var goalProv = reopened.ReadSetup()!.GoalStates[^1].WaterProvenance;
+                Require(goalProv == expectedGoalProv,
+                    $"Expected GoalState.WaterProvenance '{expectedGoalProv}', got '{goalProv}'");
+
+                view.BindSession(reopened.ReadNotebookSession()!);
+                Settle(window);
+                string basis = Need<TextBlock>(view, "ProvenanceBasisText").Text ?? "";
+                Require(basis.Contains(expectedWaterLabel, StringComparison.Ordinal),
+                    $"Expected ProvenanceBasisText to contain '{expectedWaterLabel}', got '{basis}'");
+                var chipPanel = Need<WrapPanel>(view, "FoilReqChipsPanel");
+                string chips = string.Join(" | ", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(chipPanel).OfType<TextBlock>().Select(t => t.Text ?? ""));
+                Require(chips.Contains($"Water: {expectedWaterLabel}", StringComparison.Ordinal),
+                    $"Expected FoilReqChipsPanel to contain 'Water: {expectedWaterLabel}', got '{chips}'");
+            }
+
+            // 1. Water stated: fresh water at 22 C.
+            AssertReopenedWater(
+                SaveHandoffImage("kind: fresh @stated; temp: 22 C @stated;"),
+                "Fresh water (stated), 22 °C (stated)",
+                new FieldProvenance("Stated", "Verified", "User selection (Fresh · 22 °C)"));
+
+            // 2. Half stated (kind without temperature): fresh water stated, 15 C default.
+            AssertReopenedWater(
+                SaveHandoffImage("kind: fresh @stated; temp: 15 C @defaulted;"),
+                "Fresh water (stated), 15 °C (default)",
+                DisciplinePresets.DefaultWaterTemperature);
+
+            // 3. None stated: salt water default, 15 C default.
+            byte[] noneSaved = SaveHandoffImage("kind: salt @defaulted; temp: 15 C @defaulted;");
+            AssertReopenedWater(
+                noneSaved,
+                "Salt water (default), 15 °C (default)",
+                DisciplinePresets.DefaultWater);
+
+            // 4. Old stored notebook keeps what its stored FoilReq and GoalState recorded.
+            byte[] legacyStatedSaved = SaveHandoffImage("kind: salt @stated; temp: 15 C @stated;");
+            AssertReopenedWater(
+                legacyStatedSaved,
+                "Salt water (stated), 15 °C (stated)",
+                new FieldProvenance("Stated", "Verified", "User selection (Salt · 15 °C)"));
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static void CheckFr363AssumedAndStatedSpeeds()
