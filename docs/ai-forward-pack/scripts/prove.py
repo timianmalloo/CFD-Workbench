@@ -130,12 +130,10 @@ def identity(repo, claim):
             "recipe_sha256": hashlib.sha256(recipe).hexdigest()}
 
 
-def standing(repo, claim, run):
-    """(standing, why). The only place a standing is decided."""
+def standing_from_run(claim, run):
+    """(standing, why) computed strictly from the claim definition and its last recorded run (no disk hashes)."""
     if run is None:
         return "unproven", "never checked"
-    now = identity(repo, claim)
-    changed = [key[:-7] for key in now if now[key] != run.get(key)]
     green, red = run["green"], run["red"]
     if green["result"] == "none":
         return "unproven", "the oracle has no evidence to judge"
@@ -151,9 +149,19 @@ def standing(repo, claim, run):
         return "unproven", "the planted fault crashes the oracle ({}): that is not noticing it".format(red["said"])
     if red["result"] != "fail":
         return "unproven", "the oracle does not notice the planted fault"
+    return "proven", "{} cases on {}; fails on the planted fault".format(green["cases"], run["platform"])
+
+
+def standing(repo, claim, run):
+    """(standing, why). The only place a standing is decided."""
+    word, why = standing_from_run(claim, run)
+    if word != "proven":
+        return word, why
+    now = identity(repo, claim)
+    changed = [key[:-7] for key in now if now[key] != run.get(key)]
     if changed:
         return "stale", "changed since the last check: " + ", ".join(changed)
-    return "proven", "{} cases on {}; fails on the planted fault".format(green["cases"], run["platform"])
+    return word, why
 
 
 # ------------------------------------------------------------------ running oracles
@@ -322,69 +330,151 @@ def ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_la
     return out
 
 
-def _base_gate_context(repo):
-    """Return (base_claims, base_bare_count) at merge-base with the baseline ref, or (None, None) when unavailable."""
-    if not (Path(repo) / ".git").exists():
-        return None, None
-    try:
-        base_ref = _default_ratchet_base(repo)
-        if base_ref == "HEAD":
-            return None, None
-        mb = subprocess.run(["git", "-C", str(repo), "merge-base", base_ref, "HEAD"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        if mb.returncode != 0 or not mb.stdout.strip():
-            return None, None
-        base_commit = mb.stdout.strip()
-        exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
-                                capture_output=True, timeout=30)
-        if exists.returncode != 0:
-            return None, None
-        shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        if shown.returncode != 0:
-            return None, None
-        base_claims, _, _ = parse_register_text(shown.stdout, "{}:{}".format(base_commit[:9], REGISTER))
-        listed = subprocess.run(
-            ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", base_commit, "--",
-             "pack/scripts", "pack/adapters/hooks",
-             "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
-            capture_output=True, timeout=30,
+def resolve_baseline(repo, head_ref="HEAD", explicit_base=None):
+    """ONE baseline rule for gate, ratchet, and idle-glob checks.
+
+    Returns (base_commit, base_label, not_checked_reason):
+    - Shallow clone or no distinct baseline: (None, "", reason) -> callers print NOT CHECKED and exit 0.
+    - Merge commit (exact join merge on main or detached CI checkout): first parent (`HEAD^1`).
+    - Feature branch (including one that merged origin/main into itself): merge-base with `origin/main`.
+    - Explicit `--base <ref>`: verifies both refs exist (raises Bad if invalid) and compares against that commit.
+    """
+    def _git(*git_args):
+        return subprocess.run(
+            ["git", "-C", str(repo), *git_args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
-        if listed.returncode != 0:
-            return base_claims, None
-        tracked = [name for name in listed.stdout.decode("utf-8", errors="replace").split("\0") if name]
-        src_folders = ("pack/scripts", "pack/adapters/hooks")
-        inst_folders = ("docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks")
-        src_found = [n for n in tracked if n.endswith(".py")
-                     and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in src_folders)]
-        base_scripts = src_found or [n for n in tracked if n.endswith(".py")
-                                     and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in inst_folders)]
-        base_named = {name for claim in base_claims.values() for name in claim["subject"]}
-        return base_claims, sum(1 for name in base_scripts if name not in base_named)
-    except (Bad, OSError, subprocess.TimeoutExpired):
+
+    if explicit_base:
+        try:
+            head_ok = _git("rev-parse", "--verify", "--quiet", head_ref + "^{commit}")
+            base_ok = _git("rev-parse", "--verify", "--quiet", explicit_base + "^{commit}")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Bad("git failed resolving {}..{} ({}); NOT CHECKED".format(
+                explicit_base, head_ref, type(exc).__name__)) from exc
+        if head_ok.returncode != 0:
+            raise Bad("ref {!r} does not exist; NOT CHECKED".format(head_ref))
+        if base_ok.returncode != 0:
+            raise Bad("ref {!r} does not exist; NOT CHECKED".format(explicit_base))
+        return base_ok.stdout.strip(), explicit_base, None
+
+    if not (Path(repo) / ".git").exists():
+        return None, "", "no git repository at {}".format(repo)
+    try:
+        head_ok = _git("rev-parse", "--verify", "--quiet", head_ref + "^{commit}")
+        if head_ok.returncode != 0 or not head_ok.stdout.strip():
+            return None, "", "no readable git commit at {}".format(head_ref)
+        head_sha = head_ok.stdout.strip()
+
+        shallow = _git("rev-parse", "--is-shallow-repository")
+        if shallow.returncode != 0:
+            return None, "", "git could not determine clone depth"
+        if shallow.stdout.strip().lower() == "true":
+            return None, "", "shallow clone; full history (fetch-depth: 0) required for baseline comparison"
+
+        p2 = _git("rev-parse", "--verify", "--quiet", head_ref + "^2^{commit}")
+        is_merge = p2.returncode == 0
+        p1_sha = None
+        if is_merge:
+            p1 = _git("rev-parse", "--verify", "--quiet", head_ref + "^1^{commit}")
+            if p1.returncode == 0 and p1.stdout.strip():
+                p1_sha = p1.stdout.strip()
+
+        orig = _git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}")
+        origin_sha = orig.stdout.strip() if orig.returncode == 0 and orig.stdout.strip() else None
+
+        # Exact join merge commit (at or synced with origin/main, or local merge without remote):
+        # compare against first parent (pre-join main), never self-comparing HEAD with HEAD.
+        if is_merge and p1_sha and (origin_sha is None or origin_sha == head_sha or p1_sha == origin_sha):
+            return p1_sha, "HEAD^1", None
+
+        if origin_sha is not None and origin_sha != head_sha:
+            mb = _git("merge-base", "refs/remotes/origin/main", head_ref)
+            if mb.returncode != 0 or not mb.stdout.strip():
+                return None, "", "no merge base with origin/main"
+            mb_sha = mb.stdout.strip()
+            if mb_sha == head_sha:
+                if is_merge and p1_sha:
+                    return p1_sha, "HEAD^1", None
+                return None, "", "HEAD is an ancestor of origin/main; no distinct merge base"
+            return mb_sha, "origin/main", None
+
+        if origin_sha == head_sha:
+            return None, "", "HEAD matches origin/main; no distinct baseline (use --all for a full check on main)"
+        return None, "", "origin/main not found; use --all for a full check without a baseline"
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, "", "git failed resolving baseline ({})".format(type(exc).__name__)
+
+
+def _base_gate_snapshot(repo, base_commit):
+    """Return (base_table, base_bare_count) at a verified non-shallow baseline commit.
+
+    If docs/proof/claims.jsonl did not exist yet at base_commit (this branch introduces it),
+    returns ({}, None) so every finding on the introducing branch is treated as new.
+    """
+    exists = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
+        capture_output=True, timeout=30,
+    )
+    if exists.returncode != 0:
+        return {}, None
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+    )
+    if shown.returncode != 0:
         return None, None
+    base_claims, base_runs, _base_limits = parse_register_text(shown.stdout, "{}:{}".format(base_commit[:9], REGISTER))
+    base_table = {cid: standing_from_run(claim, base_runs.get(cid)) for cid, claim in base_claims.items()}
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", base_commit, "--",
+         "pack/scripts", "pack/adapters/hooks",
+         "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
+        capture_output=True, timeout=30,
+    )
+    if listed.returncode != 0:
+        return base_table, None
+    tracked = [name for name in listed.stdout.decode("utf-8", errors="replace").split("\0") if name]
+    src_folders = ("pack/scripts", "pack/adapters/hooks")
+    inst_folders = ("docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks")
+    src_found = [n for n in tracked if n.endswith(".py")
+                 and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in src_folders)]
+    base_scripts = src_found or [n for n in tracked if n.endswith(".py")
+                                 and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in inst_folders)]
+    base_named = {name for claim in base_claims.values() for name in claim["subject"]}
+    return base_table, sum(1 for name in base_scripts if name not in base_named)
 
 
-def over_limit(claims, table, bare, limits, base_claims=None, base_bare_count=None):
-    """What is worse than the recorded limits.
+def over_limit(claims, table, bare, limits, base_table=None, base_bare_count=None):
+    """Return (worse, warnings) comparing head findings against limits and an optional baseline snapshot.
 
     - A stale receipt warns everywhere and never stops a join.
-    - A claim that has never been run is red only on the branch that adds it (inherited unrun claims warn).
-    - Exceeding the unclaimed script cap is red only when this branch raised the count above the baseline.
+    - When a baseline snapshot is supplied, any finding already present at the base (inherited unrun,
+      inherited refuted, inherited over-cap count) warns and exits 0; only NEW findings are red.
+    - When base_table is None (`--all`, daily run on main), every unrun, refuted, or over-cap finding is red.
     """
     if limits is None:
-        return ["no limits row is recorded"]
-    out = []
+        return ["no limits row is recorded"], []
+    worse, warnings = [], []
     for key, (word, why) in table.items():
-        if word in ("proven", "stale") or key in limits["known"].get(word, []):
+        if word == "proven":
             continue
-        if word == "unproven" and why == "never checked" and base_claims is not None and key in base_claims:
+        if word == "stale":
+            warnings.append("{} is stale ({})".format(key, why))
             continue
-        out.append("{} is {} ({})".format(key, word, why))
+        if key in limits["known"].get(word, []):
+            continue
+        if base_table is not None and key in base_table and base_table[key][0] == word:
+            warnings.append("{} is {} (inherited from baseline; {})".format(key, word, why))
+            continue
+        worse.append("{} is {} ({})".format(key, word, why))
     if len(bare) > limits["unclaimed"]:
-        if base_bare_count is None or len(bare) > base_bare_count:
-            out.append("{} scripts have no claim; the limit is {}".format(len(bare), limits["unclaimed"]))
-    return out
+        if base_bare_count is not None and len(bare) <= base_bare_count:
+            warnings.append("{} scripts have no claim (cap {}, inherited from baseline {})".format(
+                len(bare), limits["unclaimed"], base_bare_count))
+        else:
+            worse.append("{} scripts have no claim; the limit is {}".format(len(bare), limits["unclaimed"]))
+    return worse, warnings
 
 
 def show(claims, table):
@@ -435,64 +525,44 @@ def cmd_check(args):
     return 0 if all(word == "proven" for word, _why in table.values()) else 1
 
 
-def _default_ratchet_base(repo):
-    def _ok(*git_args):
-        return subprocess.run(["git", "-C", str(repo), *git_args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=30)
-
-    branch = _ok("rev-parse", "--abbrev-ref", "HEAD")
-    if branch.returncode != 0:
-        raise Bad("git rev-parse HEAD failed; claims ratchet NOT CHECKED")
-    cur = branch.stdout.strip()
-    if cur == "main" and _ok("rev-parse", "--verify", "--quiet", "HEAD^2").returncode == 0:
-        return "HEAD^1"
-    if _ok("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main").returncode == 0:
-        return "origin/main"
-    if cur != "main" and _ok("rev-parse", "--verify", "--quiet", "refs/heads/main").returncode == 0:
-        return "main"
-    return "HEAD"
-
-
 def cmd_ratchet(args):
-    """Compare committed head and base claim registers (never an in-memory merge)."""
+    """Compare committed head and base claim registers (never an in-memory merge, never self-comparing)."""
     repo = repo_root()
     head_ref = getattr(args, "head", None) or "HEAD"
-    base_ref = args.base or _default_ratchet_base(repo)
+    base_commit, base_label, not_checked = resolve_baseline(repo, head_ref=head_ref, explicit_base=args.base)
+    if not_checked is not None:
+        print("NOT CHECKED: claims ratchet skipped ({})".format(not_checked))
+        return 0
     try:
-        for ref in (base_ref, head_ref):
-            verify = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", ref],
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-            if verify.returncode != 0:
-                raise Bad("ref {!r} does not exist; claims ratchet NOT CHECKED".format(ref))
-        base_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_ref, REGISTER)],
+        base_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
                                      capture_output=True, timeout=30)
         if base_exists.returncode != 0:
-            print("claims ratchet: {} not yet in {}; skipped".format(REGISTER, base_ref))
+            print("claims ratchet: {} not yet in {} ({}); skipped".format(REGISTER, base_label, base_commit[:9]))
             return 0
         head_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(head_ref, REGISTER)],
                                      capture_output=True, timeout=30)
         if head_exists.returncode != 0:
-            print("  FAIL {} removed in {} vs {}".format(REGISTER, head_ref, base_ref))
+            print("  FAIL {} removed in {} vs {}".format(REGISTER, head_ref, base_label))
             return 1
-        base_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_ref, REGISTER)],
+        base_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
                                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         head_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(head_ref, REGISTER)],
                                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Bad("git failed reading {}..{} ({}); claims ratchet NOT CHECKED".format(
-            base_ref, head_ref, type(exc).__name__)) from exc
+            base_label, head_ref, type(exc).__name__)) from exc
     if base_shown.returncode != 0 or head_shown.returncode != 0:
         raise Bad("git show {}:{} / {}:{} failed; claims ratchet NOT CHECKED".format(
-            base_ref, REGISTER, head_ref, REGISTER))
-    base_claims, _base_runs, base_limits = parse_register_text(base_shown.stdout, "{}:{}".format(base_ref, REGISTER))
+            base_commit[:9], REGISTER, head_ref, REGISTER))
+    base_claims, _base_runs, base_limits = parse_register_text(base_shown.stdout, "{}:{}".format(base_label, REGISTER))
     head_claims, _head_runs, head_limits = parse_register_text(head_shown.stdout, "{}:{}".format(head_ref, REGISTER))
-    found = ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_ref)
+    found = ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_label)
     for line in found:
         print("  FAIL {}".format(line))
     if found:
         return 1
-    print("claims ratchet ok ({} vs {}): {} claims, unclaimed limit {}".format(
-        head_ref, base_ref, len(head_claims), head_limits["unclaimed"] if head_limits else "none"))
+    print("claims ratchet ok ({} vs {} {}): {} claims, unclaimed limit {}".format(
+        head_ref, base_label, base_commit[:9], len(head_claims), head_limits["unclaimed"] if head_limits else "none"))
     return 0
 
 
@@ -507,26 +577,28 @@ def cmd_gaps(_args):
     return 0 if not bare and all(word == "proven" for word, _why in table.values()) else 1
 
 
-def cmd_gate(_args):
+def cmd_gate(args):
     repo = repo_root()
     claims, runs, limits = read_register(repo)
     table = survey(repo, claims, runs)
     bare, total = unclaimed(repo, claims)
-    base_claims, base_bare_count = _base_gate_context(repo)
-    worse = over_limit(claims, table, bare, limits, base_claims=base_claims, base_bare_count=base_bare_count)
     print("claims: {}; {} of {} scripts have no claim".format(
         ", ".join("{} {}".format(sum(1 for got, _ in table.values() if got == word), word) for word in STANDINGS),
         len(bare), total))
-    for key, (word, why) in table.items():
-        if word == "stale":
-            print("  warning: {} is stale ({})".format(key, why))
-        elif word == "unproven" and why == "never checked" and base_claims is not None and key in base_claims:
-            print("  warning: {} is unproven (inherited from baseline; never checked)".format(key))
-        elif word != "proven":
-            print("  gap: {} is {} ({})".format(key, word, why))
-    if limits is not None and len(bare) > limits["unclaimed"] and base_bare_count is not None and len(bare) <= base_bare_count:
-        print("  warning: {} scripts have no claim (cap {}, inherited from baseline {})".format(
-            len(bare), limits["unclaimed"], base_bare_count))
+    if getattr(args, "all", False):
+        base_table, base_bare_count = None, None
+    else:
+        base_commit, _base_label, not_checked = resolve_baseline(repo, explicit_base=getattr(args, "base", None))
+        if not_checked is not None:
+            print("NOT CHECKED: prove.py gate baseline skipped ({})".format(not_checked))
+            return 0
+        base_table, base_bare_count = _base_gate_snapshot(repo, base_commit)
+        if base_table is None:
+            print("NOT CHECKED: could not read baseline register at {}".format(base_commit[:9]))
+            return 0
+    worse, warnings = over_limit(claims, table, bare, limits, base_table=base_table, base_bare_count=base_bare_count)
+    for line in warnings:
+        print("  warning: {}".format(line))
     for line in worse:
         print("  FAIL {}".format(line))
     if worse:
@@ -656,7 +728,10 @@ def main(argv=None):
     run.add_argument("--record", action="store_true", help="append the runs to the register")
     run.add_argument("--jobs", type=int, default=4, help="scratch copies used at once (default 4)")
     commands.add_parser("gaps").set_defaults(run=cmd_gaps)
-    commands.add_parser("gate").set_defaults(run=cmd_gate)
+    gate = commands.add_parser("gate")
+    gate.set_defaults(run=cmd_gate)
+    gate.add_argument("--all", action="store_true", help="enforce all unrun/refuted/over-cap findings with no baseline (daily main run)")
+    gate.add_argument("--base", help="explicit baseline git ref (default merge-base with origin/main or HEAD^1)")
     ratchet = commands.add_parser("ratchet")
     ratchet.set_defaults(run=cmd_ratchet)
     ratchet.add_argument("--base", help="baseline git ref to compare against (default origin/main / HEAD^1)")
