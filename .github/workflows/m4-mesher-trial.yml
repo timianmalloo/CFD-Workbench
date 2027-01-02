@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'rehearsal/m4-trial*'
+      - 'rehearsal/m4-trial2*'
 permissions:
   contents: read
 jobs:
@@ -20,6 +21,23 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '10.0.x'
+
+      - name: Select trial rows from branch name
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${GITHUB_REF_NAME}" in
+            rehearsal/m4-trial2*)
+              echo "M4_TRIAL=2" >> "$GITHUB_ENV"
+              echo "M4_ROWS=T1" >> "$GITHUB_ENV"
+              echo "Selected trial 2 (row T1 alone) for branch ${GITHUB_REF_NAME}."
+              ;;
+            *)
+              echo "M4_TRIAL=1" >> "$GITHUB_ENV"
+              echo "M4_ROWS=S1 S2 S3" >> "$GITHUB_ENV"
+              echo "Selected trial 1 (rows S1 S2 S3) for branch ${GITHUB_REF_NAME}."
+              ;;
+          esac
 
       - name: Install OpenFOAM ESI v2512 from dl.openfoam.com with verified GPG key
         shell: bash
@@ -47,7 +65,7 @@ jobs:
             time openfoam2512=2512.0-2 openfoam2512-common=2512.0-2
           /usr/bin/openfoam2512 blockMesh -help | tail -4
 
-      - name: Build prepare/judge tool, run self-test, and prepare S1/S2/S3 cases
+      - name: Build prepare/judge tool, run self-test, and prepare trial cases
         shell: bash
         run: |
           set -euo pipefail
@@ -55,20 +73,20 @@ jobs:
           dotnet build docs/proof/w9-m4-trial/prepare -c Release -nologo -v q
           PREP_BIN="docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
           "$PREP_BIN" self-test
-          "$PREP_BIN" prepare "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/prepare.log"
+          "$PREP_BIN" prepare --trial "$M4_TRIAL" "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/prepare.log"
 
-      - name: Run S1, S2, S3 serial meshing rows
+      - name: Run serial meshing rows
         shell: bash
         run: |
           set -euo pipefail
-          bash docs/proof/w9-m4-trial/run-rows.sh "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/run-rows.log"
+          bash docs/proof/w9-m4-trial/run-rows.sh --trial "$M4_TRIAL" "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/run-rows.log"
 
-      - name: Judge S1, S2, S3 with MeshGateEvaluator v5 and PolyMeshProbe
+      - name: Judge rows with MeshGateEvaluator v5 and PolyMeshProbe
         shell: bash
         run: |
           set -euo pipefail
           PREP_BIN="docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
-          "$PREP_BIN" judge "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/judge.log"
+          "$PREP_BIN" judge --trial "$M4_TRIAL" "$RUNNER_TEMP/m4-work" | tee "$RUNNER_TEMP/m4-work/judge.log"
 
       - name: Collect artifact bundle (logs, dictionaries, rows.json, hashes, and compressed meshes under 500 MB)
         if: always()
@@ -87,7 +105,7 @@ jobs:
             fi
           done
 
-          for row in S1 S2 S3; do
+          for row in ${M4_ROWS:-S1 S2 S3}; do
             [ -d "$WORK/$row" ] || continue
             mkdir -p "$OUT/$row"
             for f in hashes.sha256 cfdw-manifest.json; do

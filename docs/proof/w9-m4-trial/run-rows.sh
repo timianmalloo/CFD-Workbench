@@ -1,16 +1,62 @@
 #!/usr/bin/env bash
-# Wave 9 M4 trial runner: serial OpenFOAM ESI v2512 meshing for S1, S2, S3.
+# Wave 9 M4 trial runner: serial OpenFOAM ESI v2512 meshing for trial 1 (S1, S2, S3) or trial 2 (T1).
 # One process per step, one row after another; caps snappyHexMesh at 14 GB RSS and 8,000 s wall time
 # with a real watchdog kill; records /usr/bin/time -v, every exit status, processor model, and uname -m.
 set -u
 
 usage() {
-    echo "Usage: $0 <work-dir>" >&2
+    echo "Usage: $0 [--trial 1|2] <work-dir>" >&2
     exit 2
 }
 
-[ $# -ge 1 ] || usage
-WORK_DIR="$(cd "$1" 2>/dev/null && pwd)" || { echo "run-rows: work directory '$1' not found" >&2; exit 2; }
+TRIAL_NUM=""
+WORK_ARG=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --trial|-t)
+            [ $# -ge 2 ] || usage
+            TRIAL_NUM="$2"
+            shift 2
+            ;;
+        --trial=*)
+            TRIAL_NUM="${1#--trial=}"
+            shift
+            ;;
+        -h|--help)
+            usage
+            ;;
+        -*)
+            echo "run-rows: unknown option '$1'" >&2
+            usage
+            ;;
+        *)
+            if [ -z "$WORK_ARG" ]; then
+                WORK_ARG="$1"
+                shift
+            else
+                echo "run-rows: unexpected argument '$1'" >&2
+                usage
+            fi
+            ;;
+    esac
+done
+
+[ -n "$WORK_ARG" ] || usage
+WORK_DIR="$(cd "$WORK_ARG" 2>/dev/null && pwd)" || { echo "run-rows: work directory '$WORK_ARG' not found" >&2; exit 2; }
+
+if [ -z "$TRIAL_NUM" ]; then
+    if [ -d "$WORK_DIR/T1" ] && [ ! -d "$WORK_DIR/S1" ]; then
+        TRIAL_NUM="2"
+    else
+        TRIAL_NUM="1"
+    fi
+fi
+
+case "$TRIAL_NUM" in
+    1) ROWS=(S1 S2 S3) ;;
+    2) ROWS=(T1) ;;
+    *) echo "run-rows: unsupported trial '$TRIAL_NUM' (expected 1 or 2)" >&2; exit 2 ;;
+esac
 
 # Protocol caps for snappyHexMesh: 14 GB RSS (14,000,000 KiB = 14.0 GB, safely under 16 GB runner OOM) and 8,000 s wall.
 MEM_CAP_KB="${M4_MEM_CAP_KB:-14000000}"
@@ -203,10 +249,10 @@ run_step() {
 CPU_MODEL="$(detect_processor)"
 ARCH_NAME="$(uname -m)"
 
-echo "=== W9 M4 run-rows.sh ==="
+echo "=== W9 M4 run-rows.sh (trial=$TRIAL_NUM rows=${ROWS[*]}) ==="
 echo "Host: cpu='$CPU_MODEL' arch='$ARCH_NAME' mem_cap_kb=$MEM_CAP_KB time_cap_s=$TIME_CAP_S"
 
-for row in S1 S2 S3; do
+for row in "${ROWS[@]}"; do
     case_dir="$WORK_DIR/$row"
     if [ ! -d "$case_dir" ]; then
         echo "run-rows: missing row directory '$case_dir'" >&2

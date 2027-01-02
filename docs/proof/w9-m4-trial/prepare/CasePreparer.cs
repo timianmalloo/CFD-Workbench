@@ -20,11 +20,37 @@ internal sealed record PreparedRowSummary(
 internal static class CasePreparer
 {
     public static readonly string[] RowIds = ["S1", "S2", "S3"];
+    public static readonly string[] Trial2RowIds = ["T1"];
+
+    public static string[] RowIdsForTrial(int trial) => trial switch
+    {
+        1 => RowIds,
+        2 => Trial2RowIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(trial), $"Unsupported trial {trial}; expected 1 or 2.")
+    };
 
     private const string FeaturesEmptyLine = "    features ();";
     private const string FeaturesLevel10Line = "    features ( { file \"wing_m.eMesh\"; level 10; } );";
     private const string MedialRatioDefaultLine = "    maxThicknessToMedialRatio 0.3;";
     private const string MedialRatioS3Line = "    maxThicknessToMedialRatio 1.0;";
+
+    // T1 starts from S2 and changes only: surface level (7 8), minVol 1e-16, minDeterminant 0, relaxed maxNonOrtho 70.
+    private const string SurfaceLevelS2Line = "            level (5 6);";
+    private const string SurfaceLevelT1Line = "            level (7 8);";
+    private const string MinVolS2Line = "    minVol              1e-13;";
+    private const string MinVolT1Line = "    minVol              1e-16;";
+    private const string MinDetS2Line = "    minDeterminant      0.001;";
+    private const string MinDetT1Line = "    minDeterminant      0;";
+    private const string RelaxedNonOrthoS2Line = "        maxNonOrtho     75;";
+    private const string RelaxedNonOrthoT1Line = "        maxNonOrtho     70;";
+
+    private static readonly (string From, string To)[] ExpectedS2ToT1SnappyLines =
+    [
+        (SurfaceLevelS2Line, SurfaceLevelT1Line),
+        (MinVolS2Line, MinVolT1Line),
+        (MinDetS2Line, MinDetT1Line),
+        (RelaxedNonOrthoS2Line, RelaxedNonOrthoT1Line)
+    ];
 
     private const string SurfaceFeatureExtractDict =
         "FoamFile\n{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      surfaceFeatureExtractDict;\n}\n\n" +
@@ -38,8 +64,9 @@ internal static class CasePreparer
         "    writeObj            no;\n" +
         "}\n";
 
-    public static void Run(string repoRoot, string outDir)
+    public static void Run(string repoRoot, string outDir, int trial = 1)
     {
+        string[] activeRowIds = RowIdsForTrial(trial);
         var blunt = BluntSurface.Build(repoRoot);
 
         // Print surface check numbers required by protocol.
@@ -97,42 +124,59 @@ internal static class CasePreparer
 
         var s2Files = DeriveS2(s1Files);
         var s3Files = DeriveS3(s2Files);
+        var t1Files = DeriveT1(s2Files);
 
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(s1Files);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(s2Files);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(s3Files);
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(t1Files);
 
         Directory.CreateDirectory(outDir);
 
-        var rows = new Dictionary<string, (SortedDictionary<string, string> Text, Dictionary<string, byte[]> Bin)>(StringComparer.Ordinal)
+        var rows = new Dictionary<string, (SortedDictionary<string, string> Text, Dictionary<string, byte[]> Bin)>(StringComparer.Ordinal);
+        List<string> diffs;
+
+        if (trial == 1)
         {
-            ["S1"] = (s1Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            rows["S1"] = (s1Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
                 ["constant/triSurface/wing.stl"] = blunt.StlMmBytes
-            }),
-            ["S2"] = (s2Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            });
+            rows["S2"] = (s2Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
                 ["constant/triSurface/wing.stl"] = blunt.StlMmBytes,
                 ["constant/triSurface/wing_m.stl"] = blunt.StlMetreBytes
-            }),
-            ["S3"] = (s3Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            });
+            rows["S3"] = (s3Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
                 ["constant/triSurface/wing.stl"] = blunt.StlMmBytes,
                 ["constant/triSurface/wing_m.stl"] = blunt.StlMetreBytes
-            })
-        };
+            });
 
-        // Verify exact diffs BEFORE writing, and print them.
-        Console.WriteLine();
-        Console.WriteLine("=== Dictionary Differences (S1 vs S2 vs S3) ===");
-        var diffs = VerifyAndCollectDiffs(s1Files, s2Files, s3Files);
-        foreach (string line in diffs) Console.WriteLine(line);
+            Console.WriteLine();
+            Console.WriteLine("=== Dictionary Differences (S1 vs S2 vs S3) ===");
+            diffs = VerifyAndCollectDiffs(s1Files, s2Files, s3Files);
+            foreach (string line in diffs) Console.WriteLine(line);
+        }
+        else
+        {
+            rows["T1"] = (t1Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["constant/triSurface/wing.stl"] = blunt.StlMmBytes,
+                ["constant/triSurface/wing_m.stl"] = blunt.StlMetreBytes
+            });
 
-        var summaries = new List<PreparedRowSummary>(3);
+            Console.WriteLine();
+            Console.WriteLine("=== Dictionary Differences (S2 vs T1) ===");
+            diffs = VerifyAndCollectS2T1Diff(s2Files, t1Files);
+            foreach (string line in diffs) Console.WriteLine(line);
+        }
+
+        var summaries = new List<PreparedRowSummary>(activeRowIds.Length);
         string caseModelHash = model.ComputeCaseModelHash();
         string meshHash = model.ComputeMeshHash();
 
-        foreach (string id in RowIds)
+        foreach (string id in activeRowIds)
         {
             string caseDir = Path.Combine(outDir, id);
             if (Directory.Exists(caseDir)) Directory.Delete(caseDir, recursive: true);
@@ -169,6 +213,8 @@ internal static class CasePreparer
         var meta = new
         {
             schemaVersion = 1,
+            trial,
+            rowIds = activeRowIds,
             evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
             rootChordMeters = blunt.RootChordMeters,
             targetGapMm = BluntSurface.TargetGapMm,
@@ -235,7 +281,7 @@ internal static class CasePreparer
         File.WriteAllBytes(Path.Combine(outDir, "trial-meta.json"), Encoding.UTF8.GetBytes(metaJson + "\n"));
 
         Console.WriteLine();
-        Console.WriteLine($"Prepared S1, S2, S3 in '{outDir}' with hashes.sha256 and trial-meta.json.");
+        Console.WriteLine($"Prepared {string.Join(", ", activeRowIds)} (trial {trial}) in '{outDir}' with hashes.sha256 and trial-meta.json.");
     }
 
     private static void VerifyProtocolBaseCase(
@@ -321,6 +367,65 @@ internal static class CasePreparer
         return s3;
     }
 
+    internal static SortedDictionary<string, string> DeriveT1(SortedDictionary<string, string> s2)
+    {
+        var t1 = new SortedDictionary<string, string>(s2, StringComparer.Ordinal);
+        string snappy = t1["system/snappyHexMeshDict"];
+        foreach (var (from, to) in ExpectedS2ToT1SnappyLines)
+        {
+            int count = CountOccurrences(snappy, from);
+            if (count != 1)
+                throw new InvalidOperationException($"Expected exactly one '{from}' in S2 snappyHexMeshDict, found {count}.");
+            snappy = snappy.Replace(from, to, StringComparison.Ordinal);
+        }
+        t1["system/snappyHexMeshDict"] = snappy;
+        return t1;
+    }
+
+    internal static List<string> VerifyAndCollectS2T1Diff(
+        SortedDictionary<string, string> s2,
+        SortedDictionary<string, string> t1)
+    {
+        var diff = DiffCase("S2", s2, "T1", t1);
+        if (diff.ChangedFiles.Count != 1 || diff.ChangedFiles[0] != "system/snappyHexMeshDict")
+            throw new InvalidOperationException(
+                $"Expected only system/snappyHexMeshDict to differ between S2 and T1, got: {string.Join(", ", diff.ChangedFiles)}.");
+
+        if (diff.SnappyDiffs.Count != ExpectedS2ToT1SnappyLines.Length)
+            throw new InvalidOperationException(
+                $"Expected exactly {ExpectedS2ToT1SnappyLines.Length} snappyHexMeshDict line diffs between S2 and T1, got {diff.SnappyDiffs.Count}.");
+
+        for (int i = 0; i < ExpectedS2ToT1SnappyLines.Length; i++)
+        {
+            var (expA, expB) = ExpectedS2ToT1SnappyLines[i];
+            var (lineNo, actA, actB) = diff.SnappyDiffs[i];
+            if (!string.Equals(actA, expA, StringComparison.Ordinal) || !string.Equals(actB, expB, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    $"Unexpected S2 vs T1 diff at L{lineNo}: got '{actA}' -> '{actB}', expected '{expA}' -> '{expB}'.");
+        }
+
+        string t1Snappy = t1["system/snappyHexMeshDict"];
+        string[] mustStay =
+        [
+            "maxGlobalCells      8000000;",
+            FeaturesLevel10Line,
+            "levels ((1e15 2));",
+            "featureAngle    130;",
+            MedialRatioDefaultLine,
+            "maxNonOrtho         65;",
+            "minFaceWeight       0.05;",
+            "minVolRatio         0.01;",
+            "minTetQuality       1e-15;"
+        ];
+        foreach (string stay in mustStay)
+        {
+            if (!t1Snappy.Contains(stay, StringComparison.Ordinal))
+                throw new InvalidOperationException($"T1 snappyHexMeshDict unexpectedly altered or dropped '{stay}'.");
+        }
+
+        return diff.ReportLines;
+    }
+
     private static string BuildManifest(IEnumerable<string> keys)
     {
         var sorted = keys.Where(k => k != "cfdw-manifest.json").OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -354,25 +459,25 @@ internal static class CasePreparer
             if (!allowedS1S2Files.Contains(f))
                 throw new InvalidOperationException($"Unexpected file difference between S1 and S2: '{f}'.");
         }
-        if (s1VsS2.SnappyLineDiffs != 1)
-            throw new InvalidOperationException($"Expected exactly 1 snappyHexMeshDict line diff between S1 and S2, got {s1VsS2.SnappyLineDiffs}.");
+        if (s1VsS2.SnappyDiffs.Count != 1)
+            throw new InvalidOperationException($"Expected exactly 1 snappyHexMeshDict line diff between S1 and S2, got {s1VsS2.SnappyDiffs.Count}.");
 
         if (s2VsS3.ChangedFiles.Count != 1 || s2VsS3.ChangedFiles[0] != "system/snappyHexMeshDict")
             throw new InvalidOperationException($"Expected only system/snappyHexMeshDict to differ between S2 and S3, got: {string.Join(", ", s2VsS3.ChangedFiles)}.");
-        if (s2VsS3.SnappyLineDiffs != 1)
-            throw new InvalidOperationException($"Expected exactly 1 snappyHexMeshDict line diff between S2 and S3, got {s2VsS3.SnappyLineDiffs}.");
+        if (s2VsS3.SnappyDiffs.Count != 1)
+            throw new InvalidOperationException($"Expected exactly 1 snappyHexMeshDict line diff between S2 and S3, got {s2VsS3.SnappyDiffs.Count}.");
 
         outLines.AddRange(s1VsS2.ReportLines);
         outLines.AddRange(s2VsS3.ReportLines);
         return outLines;
     }
 
-    private static (List<string> ChangedFiles, int SnappyLineDiffs, List<string> ReportLines) DiffCase(
+    private static (List<string> ChangedFiles, List<(int LineNumber, string LineA, string LineB)> SnappyDiffs, List<string> ReportLines) DiffCase(
         string nameA, SortedDictionary<string, string> a, string nameB, SortedDictionary<string, string> b)
     {
         var changed = new List<string>();
         var lines = new List<string> { $"--- {nameA} vs {nameB} ---" };
-        int snappyDiffs = 0;
+        var snappyDiffs = new List<(int LineNumber, string LineA, string LineB)>();
 
         foreach (string key in a.Keys.Union(b.Keys, StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal))
         {
@@ -399,7 +504,7 @@ internal static class CasePreparer
                 string xb = i < lb.Length ? lb[i] : "<EOF>";
                 if (!string.Equals(xa, xb, StringComparison.Ordinal))
                 {
-                    if (key == "system/snappyHexMeshDict") snappyDiffs++;
+                    if (key == "system/snappyHexMeshDict") snappyDiffs.Add((i + 1, xa, xb));
                     lines.Add($"    L{i + 1} {nameA}: {xa}");
                     lines.Add($"    L{i + 1} {nameB}: {xb}");
                 }

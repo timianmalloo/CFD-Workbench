@@ -17,6 +17,48 @@ internal sealed record SurfaceDistanceSummary(
     int WingPatchVertices,
     int WingPatchFaces);
 
+internal sealed record RegionDeficitSummary(
+    string Region,
+    int RegionFaces,
+    int Count,
+    double FractionOfRegion,
+    double FractionOfDeficit,
+    int? MinLayers);
+
+internal sealed record HistogramBin(
+    string Range,
+    double Low,
+    double High,
+    double? LowMm,
+    double? HighMm,
+    int Count,
+    int TotalFaces,
+    double FractionOfBin);
+
+internal sealed record WorstLayerPlaceMm(
+    double XMm,
+    double YMm,
+    double ZMm,
+    double ChordFraction,
+    double SpanFraction,
+    int Layers,
+    string[] Regions,
+    int FaceIndex);
+
+internal sealed record LayerThresholdDeficit(
+    int Threshold,
+    int TotalWingFaces,
+    int Count,
+    double Fraction,
+    IReadOnlyList<RegionDeficitSummary> ByRegion,
+    IReadOnlyList<HistogramBin> ChordHistogram,
+    IReadOnlyList<HistogramBin> SpanHistogram,
+    IReadOnlyList<WorstLayerPlaceMm> WorstPlacesMm);
+
+internal sealed record LayerDeficitReport(
+    LayerThresholdDeficit Under20,
+    LayerThresholdDeficit Under10);
+
 internal sealed record RowEvaluation(
     string Id,
     string Word,
@@ -34,6 +76,7 @@ internal sealed record RowEvaluation(
     string? CheckMeshLogPath,
     object? CheckMesh,
     object? Layers,
+    LayerDeficitReport? LayerDeficit,
     WingGeometryDeviation? Geometry,
     SurfaceDistanceSummary? SurfaceDistanceMm,
     MeshGateResult? Gate,
@@ -56,8 +99,11 @@ internal static class TrialJudge
         DefaultIgnoreCondition = JsonIgnoreCondition.Never
     };
 
-    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(string repoRoot, string workDir)
+    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(string repoRoot, string workDir, int? trial = null)
     {
+        int resolvedTrial = trial ?? DetectTrial(workDir);
+        string[] rowIds = CasePreparer.RowIdsForTrial(resolvedTrial);
+
         var blunt = BluntSurface.Build(repoRoot);
         var drawnTree = new TriangleBvh(blunt.WettedTrianglesMetres);
 
@@ -65,8 +111,8 @@ internal static class TrialJudge
         var drawnSamples = SampleTriangles(blunt.WettedTrianglesMetres);
         var baseSamples = SampleTriangles(blunt.TrailingEdgeBaseTrianglesMetres);
 
-        var rows = new List<RowEvaluation>(CasePreparer.RowIds.Length);
-        foreach (string id in CasePreparer.RowIds)
+        var rows = new List<RowEvaluation>(rowIds.Length);
+        foreach (string id in rowIds)
         {
             string caseDir = Path.Combine(workDir, id);
             rows.Add(EvaluateRow(id, caseDir, blunt, drawnTree, drawnSamples, baseSamples));
@@ -81,6 +127,7 @@ internal static class TrialJudge
         var payload = new
         {
             schemaVersion = 1,
+            trial = resolvedTrial,
             evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
             trialWord,
             rows
@@ -90,11 +137,30 @@ internal static class TrialJudge
         CasePreparer.EnsureNoNonFiniteJson(json);
         File.WriteAllBytes(Path.Combine(workDir, "rows.json"), Encoding.UTF8.GetBytes(json + "\n"));
 
-        string table = BuildMarkdownTable(trialWord, rows);
+        string table = BuildMarkdownTable(resolvedTrial, trialWord, rows);
         File.WriteAllBytes(Path.Combine(workDir, "table.md"), Encoding.UTF8.GetBytes(table));
 
         Console.WriteLine(table);
         return (trialWord, rows);
+    }
+
+    private static int DetectTrial(string workDir)
+    {
+        string metaPath = Path.Combine(workDir, "trial-meta.json");
+        if (File.Exists(metaPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(BluntSurface.ReadAllTextShared(metaPath));
+                if (doc.RootElement.TryGetProperty("trial", out var tProp) && tProp.TryGetInt32(out int t) && t is 1 or 2)
+                    return t;
+            }
+            catch (JsonException)
+            {
+                // Fall back to directory presence if trial-meta.json is unreadable.
+            }
+        }
+        return Directory.Exists(Path.Combine(workDir, "T1")) && !Directory.Exists(Path.Combine(workDir, "S1")) ? 2 : 1;
     }
 
     private static RowEvaluation EvaluateRow(
@@ -158,6 +224,7 @@ internal static class TrialJudge
             string word,
             object? checkMesh = null,
             object? layers = null,
+            LayerDeficitReport? layerDeficit = null,
             WingGeometryDeviation? geometry = null,
             SurfaceDistanceSummary? surfaceDist = null,
             MeshGateResult? gate = null,
@@ -182,6 +249,7 @@ internal static class TrialJudge
                 CheckMeshLogPath: checkLogRel,
                 CheckMesh: checkMesh,
                 Layers: layers,
+                LayerDeficit: layerDeficit,
                 Geometry: geometry,
                 SurfaceDistanceMm: surfaceDist,
                 Gate: gate,
@@ -234,6 +302,7 @@ internal static class TrialJudge
 
         string? cellDetText = ReadTextOrNull(Path.Combine(caseDir, "0", "cellDeterminant"));
         WallLayerReport? layers = PolyMeshProbe.MeasureWallLayers(poly, cellDetText, "wing");
+        LayerDeficitReport? layerDeficit = layers is not null ? ComputeLayerDeficit(poly, layers, "wing") : null;
         double? patchArea = OpenFoamMeshLog.PatchArea(poly, "wing");
 
         string stlPath = Path.Combine(caseDir, "constant", "triSurface", "wing.stl");
@@ -329,6 +398,7 @@ internal static class TrialJudge
                 "unmeasured",
                 checkMesh: checkSummaryObj,
                 layers: layersObj,
+                layerDeficit: layerDeficit,
                 geometry: geometry,
                 surfaceDist: surfaceDist,
                 gate: SanitizeGate(gate),
@@ -340,7 +410,7 @@ internal static class TrialJudge
             ? "All MeshGateEvaluator v5 checks passed (screen-only, y+ not required)."
             : string.Join("; ", gate.Failures.Select(f => $"{f.Measure}: {f.Message}"));
 
-        return Result(word, checkSummaryObj, layersObj, geometry, surfaceDist, SanitizeGate(gate), detail);
+        return Result(word, checkSummaryObj, layersObj, layerDeficit, geometry, surfaceDist, SanitizeGate(gate), detail);
     }
 
     private static List<string> FindMissingMeasures(
@@ -473,10 +543,433 @@ internal static class TrialJudge
     private static double Percentile(double[] sorted, double q) =>
         sorted[Math.Clamp((int)Math.Ceiling(q * sorted.Length) - 1, 0, sorted.Length - 1)];
 
-    private static string BuildMarkdownTable(string trialWord, IReadOnlyList<RowEvaluation> rows)
+    private static LayerDeficitReport? ComputeLayerDeficit(PolyMeshData poly, WallLayerReport expected, string patch = "wing")
+    {
+        if (PolyMeshProbe.PatchRange(poly.Boundary, patch) is not var (start, count) || count <= 0 || start + count > poly.Faces.Length)
+            return null;
+
+        var (points, faces, owner, neighbour) = (poly.Points, poly.Faces, poly.Owner, poly.Neighbour);
+        int nCells = 0;
+        foreach (int c in owner) nCells = Math.Max(nCells, c + 1);
+        foreach (int c in neighbour) nCells = Math.Max(nCells, c + 1);
+        var cellStart = new int[nCells + 1];
+        foreach (int c in owner) cellStart[c + 1]++;
+        foreach (int c in neighbour) if (c >= 0) cellStart[c + 1]++;
+        for (int i = 0; i < nCells; i++) cellStart[i + 1] += cellStart[i];
+        var cellFaces = new int[cellStart[nCells]];
+        var fill = (int[])cellStart.Clone();
+        for (int f = 0; f < owner.Length; f++) cellFaces[fill[owner[f]]++] = f;
+        for (int f = 0; f < neighbour.Length; f++) if (neighbour[f] >= 0) cellFaces[fill[neighbour[f]]++] = f;
+
+        var centres = new (double X, double Y, double Z)[count];
+        var areas = new double[count];
+        var layers = new int[count];
+        int atLeast20 = 0, atLeast10 = 0, minLayers = int.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            int wall = start + i;
+            centres[i] = FaceCentroid(faces[wall], points);
+            areas[i] = FaceArea(faces[wall], points);
+            int l = CountColumnLayers(wall, faces, points, owner, neighbour, cellStart, cellFaces);
+            layers[i] = l;
+            if (l >= 20) atLeast20++;
+            if (l >= 10) atLeast10++;
+            if (l < minLayers) minLayers = l;
+        }
+
+        // Cross-check parity with PolyMeshProbe.MeasureWallLayers so diagnostics never drift from the gate.
+        if (count != expected.Faces
+            || minLayers != expected.MinLayers
+            || Math.Abs(atLeast20 / (double)count - expected.AtLeast20Fraction) > 1e-12
+            || Math.Abs(atLeast10 / (double)count - expected.AtLeast10Fraction) > 1e-12)
+        {
+            throw new InvalidOperationException(
+                $"Layer deficit probe diverged from PolyMeshProbe (faces {count}/{expected.Faces}, min {minLayers}/{expected.MinLayers}).");
+        }
+
+        // Same spanwise strip chord/span normalization and region boundaries as PolyMeshProbe.Regions.
+        const int spanStrips = 50;
+        double minY = centres.Min(c => c.Y), maxY = centres.Max(c => c.Y);
+        double span = maxY - minY;
+        var stripMin = Enumerable.Repeat(double.PositiveInfinity, spanStrips).ToArray();
+        var stripMax = Enumerable.Repeat(double.NegativeInfinity, spanStrips).ToArray();
+        int Strip(double y) => span > 0 ? Math.Clamp((int)((y - minY) / span * spanStrips), 0, spanStrips - 1) : 0;
+        foreach (var c in centres)
+        {
+            int s = Strip(c.Y);
+            stripMin[s] = Math.Min(stripMin[s], c.X);
+            stripMax[s] = Math.Max(stripMax[s], c.X);
+        }
+
+        var xi = new double[count];
+        var eta = new double[count];
+        var regionFlags = new byte[count]; // bit 0=LE, 1=TE, 2=tip, 3=root, 4=interior
+        for (int i = 0; i < count; i++)
+        {
+            var c = centres[i];
+            int s = Strip(c.Y);
+            double chord = stripMax[s] - stripMin[s];
+            xi[i] = chord > 0 ? Math.Clamp((c.X - stripMin[s]) / chord, 0.0, 1.0) : 0.5;
+            eta[i] = span > 0 ? Math.Clamp((c.Y - minY) / span, 0.0, 1.0) : 0.0;
+            byte flags = 0;
+            if (xi[i] <= PolyMeshProbe.EdgeRegionFraction) flags |= 1;
+            if (xi[i] >= 1.0 - PolyMeshProbe.EdgeRegionFraction) flags |= 2;
+            if (c.Y >= maxY - PolyMeshProbe.EndRegionFraction * span) flags |= 4;
+            if (c.Y <= minY + PolyMeshProbe.EndRegionFraction * span) flags |= 8;
+            if (flags == 0) flags |= 16;
+            regionFlags[i] = flags;
+        }
+
+        return new LayerDeficitReport(
+            Under20: BuildThresholdDeficit(20, start, centres, areas, layers, xi, eta, regionFlags, minY, span),
+            Under10: BuildThresholdDeficit(10, start, centres, areas, layers, xi, eta, regionFlags, minY, span));
+    }
+
+    private static LayerThresholdDeficit BuildThresholdDeficit(
+        int threshold,
+        int patchStartFace,
+        (double X, double Y, double Z)[] centres,
+        double[] areas,
+        int[] layers,
+        double[] xi,
+        double[] eta,
+        byte[] regionFlags,
+        double minY,
+        double span)
+    {
+        const int binCount = 10;
+        int total = layers.Length;
+        var deficitIndices = new List<int>();
+        var chordTotal = new int[binCount];
+        var chordDeficit = new int[binCount];
+        var spanTotal = new int[binCount];
+        var spanDeficit = new int[binCount];
+
+        string[] regionNames = ["leading-edge", "trailing-edge", "tip", "root", "interior"];
+        byte[] regionBits = [1, 2, 4, 8, 16];
+        var regionTotal = new int[regionNames.Length];
+        var regionDeficit = new int[regionNames.Length];
+        var regionMin = Enumerable.Repeat(int.MaxValue, regionNames.Length).ToArray();
+
+        for (int i = 0; i < total; i++)
+        {
+            int cb = Math.Clamp((int)(xi[i] * binCount), 0, binCount - 1);
+            int sb = Math.Clamp((int)(eta[i] * binCount), 0, binCount - 1);
+            chordTotal[cb]++;
+            spanTotal[sb]++;
+
+            bool below = layers[i] < threshold;
+            if (below)
+            {
+                deficitIndices.Add(i);
+                chordDeficit[cb]++;
+                spanDeficit[sb]++;
+            }
+
+            byte rf = regionFlags[i];
+            for (int r = 0; r < regionNames.Length; r++)
+            {
+                if ((rf & regionBits[r]) == 0) continue;
+                regionTotal[r]++;
+                if (below)
+                {
+                    regionDeficit[r]++;
+                    if (layers[i] < regionMin[r]) regionMin[r] = layers[i];
+                }
+            }
+        }
+
+        int deficitCount = deficitIndices.Count;
+        var byRegion = new RegionDeficitSummary[regionNames.Length];
+        for (int r = 0; r < regionNames.Length; r++)
+        {
+            byRegion[r] = new RegionDeficitSummary(
+                Region: regionNames[r],
+                RegionFaces: regionTotal[r],
+                Count: regionDeficit[r],
+                FractionOfRegion: regionTotal[r] > 0 ? regionDeficit[r] / (double)regionTotal[r] : 0.0,
+                FractionOfDeficit: deficitCount > 0 ? regionDeficit[r] / (double)deficitCount : 0.0,
+                MinLayers: regionDeficit[r] > 0 ? regionMin[r] : null);
+        }
+
+        var chordHist = new HistogramBin[binCount];
+        var spanHist = new HistogramBin[binCount];
+        for (int b = 0; b < binCount; b++)
+        {
+            double lo = b / (double)binCount;
+            double hi = (b + 1) / (double)binCount;
+            chordHist[b] = new HistogramBin(
+                Range: $"{b * 10}-{(b + 1) * 10}%",
+                Low: lo,
+                High: hi,
+                LowMm: null,
+                HighMm: null,
+                Count: chordDeficit[b],
+                TotalFaces: chordTotal[b],
+                FractionOfBin: chordTotal[b] > 0 ? chordDeficit[b] / (double)chordTotal[b] : 0.0);
+
+            double loMm = (minY + lo * span) * 1000.0;
+            double hiMm = (minY + hi * span) * 1000.0;
+            spanHist[b] = new HistogramBin(
+                Range: string.Create(CultureInfo.InvariantCulture, $"{loMm:0.0}-{hiMm:0.0} mm"),
+                Low: lo,
+                High: hi,
+                LowMm: loMm,
+                HighMm: hiMm,
+                Count: spanDeficit[b],
+                TotalFaces: spanTotal[b],
+                FractionOfBin: spanTotal[b] > 0 ? spanDeficit[b] / (double)spanTotal[b] : 0.0);
+        }
+
+        var worst = PickTenWorstPlaces(deficitIndices, patchStartFace, centres, areas, layers, xi, eta, regionFlags);
+
+        return new LayerThresholdDeficit(
+            Threshold: threshold,
+            TotalWingFaces: total,
+            Count: deficitCount,
+            Fraction: total > 0 ? deficitCount / (double)total : 0.0,
+            ByRegion: byRegion,
+            ChordHistogram: chordHist,
+            SpanHistogram: spanHist,
+            WorstPlacesMm: worst);
+    }
+
+    private static WorstLayerPlaceMm[] PickTenWorstPlaces(
+        List<int> deficitIndices,
+        int patchStartFace,
+        (double X, double Y, double Z)[] centres,
+        double[] areas,
+        int[] layers,
+        double[] xi,
+        double[] eta,
+        byte[] regionFlags)
+    {
+        const int maxWorst = 10;
+        if (deficitIndices.Count == 0) return [];
+
+        // Group strictly by ascending layer count so worse (fewer-layer) faces always precede higher-layer faces.
+        // Within a tied layer bucket larger than the remaining slots, use deterministic farthest-point sampling
+        // so the ten reported places span the full failure footprint instead of ten adjacent faces.
+        var byLayer = new SortedDictionary<int, List<int>>();
+        foreach (int idx in deficitIndices)
+        {
+            if (!byLayer.TryGetValue(layers[idx], out var bucket))
+            {
+                bucket = [];
+                byLayer[layers[idx]] = bucket;
+            }
+            bucket.Add(idx);
+        }
+
+        var selected = new List<int>(Math.Min(maxWorst, deficitIndices.Count));
+        foreach (var (_, bucket) in byLayer)
+        {
+            int need = maxWorst - selected.Count;
+            if (need <= 0) break;
+
+            if (bucket.Count <= need)
+            {
+                bucket.Sort((a, b) => CompareCoord(centres[a], centres[b], a, b));
+                selected.AddRange(bucket);
+                continue;
+            }
+
+            var chosen = new bool[bucket.Count];
+            var minDistSq = new double[bucket.Count];
+            if (selected.Count == 0)
+            {
+                int firstK = 0;
+                for (int k = 1; k < bucket.Count; k++)
+                {
+                    int cur = bucket[k], best = bucket[firstK];
+                    if (areas[cur] > areas[best] || (areas[cur] == areas[best] && CompareCoord(centres[cur], centres[best], cur, best) < 0))
+                        firstK = k;
+                }
+                chosen[firstK] = true;
+                selected.Add(bucket[firstK]);
+                var p0 = centres[bucket[firstK]];
+                for (int k = 0; k < bucket.Count; k++)
+                    minDistSq[k] = chosen[k] ? -1.0 : DistSq(centres[bucket[k]], p0);
+            }
+            else
+            {
+                for (int k = 0; k < bucket.Count; k++)
+                {
+                    double bestD = double.PositiveInfinity;
+                    var pk = centres[bucket[k]];
+                    foreach (int s in selected)
+                    {
+                        double d = DistSq(pk, centres[s]);
+                        if (d < bestD) bestD = d;
+                    }
+                    minDistSq[k] = bestD;
+                }
+            }
+
+            while (selected.Count < maxWorst)
+            {
+                int pickK = -1;
+                double bestD = -1.0;
+                for (int k = 0; k < bucket.Count; k++)
+                {
+                    if (chosen[k]) continue;
+                    double d = minDistSq[k];
+                    if (pickK < 0
+                        || d > bestD
+                        || (d == bestD && areas[bucket[k]] > areas[bucket[pickK]])
+                        || (d == bestD && areas[bucket[k]] == areas[bucket[pickK]]
+                            && CompareCoord(centres[bucket[k]], centres[bucket[pickK]], bucket[k], bucket[pickK]) < 0))
+                    {
+                        pickK = k;
+                        bestD = d;
+                    }
+                }
+                if (pickK < 0) break;
+                chosen[pickK] = true;
+                selected.Add(bucket[pickK]);
+                var pNew = centres[bucket[pickK]];
+                for (int k = 0; k < bucket.Count; k++)
+                {
+                    if (chosen[k]) continue;
+                    double d = DistSq(centres[bucket[k]], pNew);
+                    if (d < minDistSq[k]) minDistSq[k] = d;
+                }
+            }
+        }
+
+        selected.Sort((a, b) =>
+        {
+            int cmp = layers[a].CompareTo(layers[b]);
+            return cmp != 0 ? cmp : CompareCoord(centres[a], centres[b], a, b);
+        });
+
+        var result = new WorstLayerPlaceMm[selected.Count];
+        for (int i = 0; i < selected.Count; i++)
+        {
+            int idx = selected[i];
+            var c = centres[idx];
+            result[i] = new WorstLayerPlaceMm(
+                XMm: c.X * 1000.0,
+                YMm: c.Y * 1000.0,
+                ZMm: c.Z * 1000.0,
+                ChordFraction: xi[idx],
+                SpanFraction: eta[idx],
+                Layers: layers[idx],
+                Regions: DecodeRegions(regionFlags[idx]),
+                FaceIndex: patchStartFace + idx);
+        }
+        return result;
+
+        static double DistSq((double X, double Y, double Z) a, (double X, double Y, double Z) b)
+        {
+            double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        static int CompareCoord((double X, double Y, double Z) a, (double X, double Y, double Z) b, int ia, int ib)
+        {
+            int c = a.Y.CompareTo(b.Y);
+            if (c != 0) return c;
+            c = a.X.CompareTo(b.X);
+            if (c != 0) return c;
+            c = a.Z.CompareTo(b.Z);
+            return c != 0 ? c : ia.CompareTo(ib);
+        }
+
+        static string[] DecodeRegions(byte flags)
+        {
+            var list = new List<string>(4);
+            if ((flags & 1) != 0) list.Add("leading-edge");
+            if ((flags & 2) != 0) list.Add("trailing-edge");
+            if ((flags & 4) != 0) list.Add("tip");
+            if ((flags & 8) != 0) list.Add("root");
+            if ((flags & 16) != 0) list.Add("interior");
+            return [.. list];
+        }
+    }
+
+    private static int CountColumnLayers(
+        int wall,
+        int[][] faces,
+        (double X, double Y, double Z)[] points,
+        int[] owner,
+        int[] neighbour,
+        int[] cellStart,
+        int[] cellFaces)
+    {
+        const int maxColumnCells = 400;
+        int count = 0;
+        int current = wall;
+        int cell = owner[wall];
+        for (int step = 0; step < maxColumnCells; step++)
+        {
+            int[] cap = faces[current];
+            int n = cap.Length;
+            int from = cellStart[cell], to = cellStart[cell + 1];
+            if (to - from != n + 2) break;
+            int opposite = -1;
+            bool prism = true;
+            for (int k = from; k < to; k++)
+            {
+                int f = cellFaces[k];
+                if (f == current) continue;
+                if (faces[f].Length == n && FacesDisjoint(faces[f], cap))
+                {
+                    if (opposite >= 0) { prism = false; break; }
+                    opposite = f;
+                }
+                else if (faces[f].Length != 4)
+                {
+                    prism = false;
+                    break;
+                }
+            }
+            if (!prism || opposite < 0) break;
+            var a = FaceCentroid(cap, points);
+            var b = FaceCentroid(faces[opposite], points);
+            double h = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y) + (b.Z - a.Z) * (b.Z - a.Z));
+            double size = Math.Sqrt(FaceArea(cap, points));
+            if (!(h < PolyMeshProbe.LayerAspectLimit * size)) break;
+            count++;
+            if (opposite >= neighbour.Length || neighbour[opposite] < 0) break;
+            cell = owner[opposite] == cell ? neighbour[opposite] : owner[opposite];
+            current = opposite;
+        }
+        return count;
+    }
+
+    private static bool FacesDisjoint(int[] a, int[] b)
+    {
+        foreach (int x in a) foreach (int y in b) if (x == y) return false;
+        return true;
+    }
+
+    private static (double X, double Y, double Z) FaceCentroid(int[] face, (double X, double Y, double Z)[] points)
+    {
+        double x = 0, y = 0, z = 0;
+        foreach (int v in face) { x += points[v].X; y += points[v].Y; z += points[v].Z; }
+        return (x / face.Length, y / face.Length, z / face.Length);
+    }
+
+    private static double FaceArea(int[] face, (double X, double Y, double Z)[] points)
+    {
+        var c = FaceCentroid(face, points);
+        double ax = 0, ay = 0, az = 0;
+        for (int k = 0; k < face.Length; k++)
+        {
+            var p = points[face[k]];
+            var q = points[face[(k + 1) % face.Length]];
+            double ux = p.X - c.X, uy = p.Y - c.Y, uz = p.Z - c.Z;
+            double wx = q.X - c.X, wy = q.Y - c.Y, wz = q.Z - c.Z;
+            ax += uy * wz - uz * wy; ay += uz * wx - ux * wz; az += ux * wy - uy * wx;
+        }
+        return 0.5 * Math.Sqrt(ax * ax + ay * ay + az * az);
+    }
+
+    private static string BuildMarkdownTable(int trial, string trialWord, IReadOnlyList<RowEvaluation> rows)
     {
         var sb = new StringBuilder();
-        sb.Append($"# W9 M4 Trial Results — `{trialWord}`\n\n");
+        sb.Append($"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n");
         sb.Append("| Row | Word | Cells | MaxNonOrtho | MaxSkew | MinFaceWt | Cov20+ | Cov10+ | ExpP95 | AreaDev% | DistMax(mm) | BaseDist(mm) | Wall(s) | PeakRSS(GB) | CPU / Arch |\n");
         sb.Append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n");
         foreach (var r in rows)
@@ -496,12 +989,58 @@ internal static class TrialJudge
             string cpu = $"{r.Processor ?? "-"} / {r.Arch ?? "-"}";
             sb.Append($"| {r.Id} | {r.Word} | {cells} | {no} | {sk} | {fw} | {c20} | {c10} | {ep} | {ad} | {dm} | {bm} | {ws} | {rss} | {cpu} |\n");
         }
+
+        foreach (var r in rows)
+        {
+            if (r.LayerDeficit is not { } def) continue;
+            sb.Append($"\n## Layer deficit — {r.Id}\n");
+            AppendThresholdMarkdown(sb, def.Under20);
+            AppendThresholdMarkdown(sb, def.Under10);
+        }
+
         return sb.ToString();
+
+        static void AppendThresholdMarkdown(StringBuilder sb, LayerThresholdDeficit d)
+        {
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"\n### Under {d.Threshold} layers: {d.Count} / {d.TotalWingFaces} ({d.Fraction * 100.0:0.00}%)\n\n"));
+            sb.Append("| Region | Deficit | Region faces | % of region | % of deficit | Min layers |\n");
+            sb.Append("|---|---:|---:|---:|---:|---:|\n");
+            foreach (var reg in d.ByRegion)
+            {
+                string minStr = reg.MinLayers is { } ml ? ml.ToString(CultureInfo.InvariantCulture) : "-";
+                sb.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"| {reg.Region} | {reg.Count} | {reg.RegionFaces} | {reg.FractionOfRegion * 100.0:0.0}% | {reg.FractionOfDeficit * 100.0:0.0}% | {minStr} |\n"));
+            }
+
+            sb.Append("\nChord histogram (10 bins, LE -> TE): ");
+            sb.Append(string.Join(", ", d.ChordHistogram.Select(b =>
+                string.Create(CultureInfo.InvariantCulture, $"{b.Range}: {b.Count}/{b.TotalFaces}"))));
+            sb.Append('\n');
+
+            sb.Append("Span histogram (10 bins, root -> tip): ");
+            sb.Append(string.Join(", ", d.SpanHistogram.Select(b =>
+                string.Create(CultureInfo.InvariantCulture, $"{b.Range}: {b.Count}/{b.TotalFaces}"))));
+            sb.Append('\n');
+
+            if (d.WorstPlacesMm.Count > 0)
+            {
+                sb.Append("\nTen worst places (mm):\n\n");
+                sb.Append("| # | Layers | X (mm) | Y (mm) | Z (mm) | Chord% | Span% | Regions |\n");
+                sb.Append("|---:|---:|---:|---:|---:|---:|---:|---|\n");
+                for (int i = 0; i < d.WorstPlacesMm.Count; i++)
+                {
+                    var p = d.WorstPlacesMm[i];
+                    sb.Append(string.Create(CultureInfo.InvariantCulture,
+                        $"| {i + 1} | {p.Layers} | {p.XMm:0.00} | {p.YMm:0.00} | {p.ZMm:0.00} | {p.ChordFraction * 100.0:0.0}% | {p.SpanFraction * 100.0:0.0}% | {string.Join(", ", p.Regions)} |\n"));
+                }
+            }
+        }
 
         static string? GetProp(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj)?.ToString();
         static double? GetDouble(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj) as double?;
         static string Fmt(double? v, string fmt) => v is { } x && double.IsFinite(x) ? x.ToString(fmt, CultureInfo.InvariantCulture) : "-";
-        static string FmtPct(double? v) => v is { } x && double.IsFinite(x) ? (x * 100.0).ToString("0.0%", CultureInfo.InvariantCulture) : "-";
+        static string FmtPct(double? v) => v is { } x && double.IsFinite(x) ? x.ToString("0.0%", CultureInfo.InvariantCulture) : "-";
     }
 
     private static PolyMeshData? ReadPolyMesh(string polyDir)
@@ -563,6 +1102,13 @@ internal static class TrialJudge
             string runA = Path.Combine(tempRoot, "runA");
             CasePreparer.Run(repoRoot, runA);
 
+            // Prepare Trial 2 (row T1 alone) while runA/S2 is still clean and verify the S2-vs-T1 diff guard.
+            string runC = Path.Combine(tempRoot, "runC");
+            CasePreparer.Run(repoRoot, runC, trial: 2);
+            if (!Directory.Exists(Path.Combine(runC, "T1")) || Directory.Exists(Path.Combine(runC, "S1")))
+                throw new InvalidOperationException("Trial 2 prepare must emit T1 alone.");
+            VerifyS2T1DiffGuardRejectsDrift(runA, runC);
+
             PlantSingleHexMesh(Path.Combine(runA, "S1"), includeCellDeterminant: true, validCheckMeshLog: true, includeFaceWeight: true);
             PlantSingleHexMesh(Path.Combine(runA, "S2"), includeCellDeterminant: true, validCheckMeshLog: false, includeFaceWeight: true);
             PlantCapKilledUnmeshed(Path.Combine(runA, "S3"), "memory");
@@ -587,18 +1133,250 @@ internal static class TrialJudge
             PlantSingleHexMesh(Path.Combine(runB, "S2"), includeCellDeterminant: false, validCheckMeshLog: true, includeFaceWeight: true);
             PlantCapKilledUnchecked(Path.Combine(runB, "S3"), "time");
 
-            var (trialB, rowsB) = Judge(repoRoot, runB);
+            var (trialB, rowsB) = Judge(repoRoot, runB, trial: 1);
             AssertEq("CaseB.S1", "unreadable", rowsB[0].Word);
             AssertEq("CaseB.S2", "unmeasured", rowsB[1].Word);
             AssertEq("CaseB.S3", "unchecked", rowsB[2].Word);
             AssertEq("CaseB.trialWord", "incomplete", trialB);
 
-            Console.WriteLine("SELF-TEST PASSED: planted bad mesh -> failed, unreadable log -> unreadable, missing determinant -> unmeasured, caps -> unmeshed/unchecked, trial words -> failed/incomplete.");
+            // Case C: Trial 2 (row T1 alone): verify low-layer diagnostics (<20 and <10 counts, regions,
+            // chord/span histograms, 10 worst places in mm) on a multi-column mesh.
+            PlantMultiColumnLayerMesh(Path.Combine(runC, "T1"));
+            var (trialC, rowsC) = Judge(repoRoot, runC); // auto-detects trial 2 from trial-meta.json
+            if (rowsC.Count != 1) throw new InvalidOperationException($"Trial 2 expected 1 row, got {rowsC.Count}.");
+            AssertEq("CaseC.T1.Id", "T1", rowsC[0].Id);
+            AssertEq("CaseC.T1.Word", "failed", rowsC[0].Word);
+            AssertEq("CaseC.trialWord", "failed", trialC);
+
+            var def = rowsC[0].LayerDeficit ?? throw new InvalidOperationException("CaseC.T1 missing LayerDeficit.");
+            if (def.Under20.TotalWingFaces != 20 || def.Under20.Count != 13)
+                throw new InvalidOperationException($"Expected Under20=13/20, got {def.Under20.Count}/{def.Under20.TotalWingFaces}.");
+            if (def.Under10.TotalWingFaces != 20 || def.Under10.Count != 7)
+                throw new InvalidOperationException($"Expected Under10=7/20, got {def.Under10.Count}/{def.Under10.TotalWingFaces}.");
+            if (def.Under20.ChordHistogram.Sum(b => b.Count) != 13 || def.Under20.SpanHistogram.Sum(b => b.Count) != 13)
+                throw new InvalidOperationException("Under20 histogram counts do not sum to 13.");
+            if (def.Under10.ChordHistogram.Sum(b => b.Count) != 7 || def.Under10.SpanHistogram.Sum(b => b.Count) != 7)
+                throw new InvalidOperationException("Under10 histogram counts do not sum to 7.");
+            if (def.Under10.WorstPlacesMm.Count != 7 || def.Under20.WorstPlacesMm.Count != 10)
+                throw new InvalidOperationException($"Unexpected worst places counts: under10={def.Under10.WorstPlacesMm.Count}, under20={def.Under20.WorstPlacesMm.Count}.");
+            if (def.Under10.WorstPlacesMm.Take(4).Any(p => p.Layers != 0) || def.Under10.WorstPlacesMm.Skip(4).Any(p => p.Layers != 5))
+                throw new InvalidOperationException("Under10 worst places are not ordered strictly by ascending layer count (4x0 then 3x5).");
+            if (def.Under20.WorstPlacesMm.Take(4).Any(p => p.Layers != 0) || def.Under20.WorstPlacesMm.Skip(4).Take(3).Any(p => p.Layers != 5) || def.Under20.WorstPlacesMm.Skip(7).Any(p => p.Layers != 15))
+                throw new InvalidOperationException("Under20 worst places are not ordered strictly by ascending layer count (4x0, 3x5, 3x15).");
+
+            var u10Regions = def.Under10.ByRegion.ToDictionary(r => r.Region, r => r.Count, StringComparer.Ordinal);
+            if (u10Regions["leading-edge"] != 3 || u10Regions["trailing-edge"] != 3 || u10Regions["root"] != 3 || u10Regions["tip"] != 2 || u10Regions["interior"] != 0)
+                throw new InvalidOperationException($"Unexpected Under10 region counts: {string.Join(", ", u10Regions.Select(kv => $"{kv.Key}={kv.Value}"))}.");
+            var u20Regions = def.Under20.ByRegion.ToDictionary(r => r.Region, r => r.Count, StringComparer.Ordinal);
+            if (u20Regions["interior"] != 2)
+                throw new InvalidOperationException($"Expected Under20 interior count 2, got {u20Regions["interior"]}.");
+
+            // Case D: Trial 2 cap-killed before mesh -> T1 unmeshed, trialWord incomplete.
+            string runD = Path.Combine(tempRoot, "runD");
+            CasePreparer.Run(repoRoot, runD, trial: 2);
+            PlantCapKilledUnmeshed(Path.Combine(runD, "T1"), "time");
+            var (trialD, rowsD) = Judge(repoRoot, runD, trial: 2);
+            AssertEq("CaseD.T1", "unmeshed", rowsD[0].Word);
+            AssertEq("CaseD.trialWord", "incomplete", trialD);
+
+            Console.WriteLine("SELF-TEST PASSED: trial 1 (S1/S2/S3) and trial 2 (T1 diff guard + under-20/under-10 region, chord/span histograms & 10 worst places in mm + word rules) verified.");
         }
         finally
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    private static void VerifyS2T1DiffGuardRejectsDrift(string runA, string runC)
+    {
+        var s2Text = ReadCaseTextFiles(Path.Combine(runA, "S2"));
+        var t1Text = ReadCaseTextFiles(Path.Combine(runC, "T1"));
+        // Valid pair must pass.
+        _ = CasePreparer.VerifyAndCollectS2T1Diff(s2Text, t1Text);
+
+        // 1. Extra setting drift (medial ratio changed) must throw.
+        var badMedial = new SortedDictionary<string, string>(t1Text, StringComparer.Ordinal);
+        badMedial["system/snappyHexMeshDict"] = badMedial["system/snappyHexMeshDict"]
+            .Replace("maxThicknessToMedialRatio 0.3;", "maxThicknessToMedialRatio 1.0;", StringComparison.Ordinal);
+        AssertThrows("extra medial-ratio change", () => CasePreparer.VerifyAndCollectS2T1Diff(s2Text, badMedial));
+
+        // 2. Missing one required change (minVol left at 1e-13) must throw.
+        var badMinVol = new SortedDictionary<string, string>(t1Text, StringComparer.Ordinal);
+        badMinVol["system/snappyHexMeshDict"] = badMinVol["system/snappyHexMeshDict"]
+            .Replace("minVol              1e-16;", "minVol              1e-13;", StringComparison.Ordinal);
+        AssertThrows("missing minVol change", () => CasePreparer.VerifyAndCollectS2T1Diff(s2Text, badMinVol));
+
+        // 3. Extra file difference must throw.
+        var badExtraFile = new SortedDictionary<string, string>(t1Text, StringComparer.Ordinal)
+        {
+            ["system/extraDict"] = "// unexpected\n"
+        };
+        AssertThrows("extra file difference", () => CasePreparer.VerifyAndCollectS2T1Diff(s2Text, badExtraFile));
+
+        static SortedDictionary<string, string> ReadCaseTextFiles(string dir)
+        {
+            var dict = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (string full in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(dir, full).Replace('\\', '/');
+                if (rel == "hashes.sha256" || rel.StartsWith("constant/triSurface/", StringComparison.Ordinal)) continue;
+                dict[rel] = BluntSurface.ReadAllTextShared(full);
+            }
+            return dict;
+        }
+
+        static void AssertThrows(string label, Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException) { return; }
+            throw new InvalidOperationException($"S2 vs T1 diff guard failed to reject {label}.");
+        }
+    }
+
+    private static void PlantMultiColumnLayerMesh(string caseDir)
+    {
+        string meta = Path.Combine(caseDir, "meta");
+        string poly = Path.Combine(caseDir, "constant", "polyMesh");
+        Directory.CreateDirectory(meta);
+        Directory.CreateDirectory(poly);
+
+        File.WriteAllText(Path.Combine(meta, "processor.txt"), "Synthetic Test CPU\n");
+        File.WriteAllText(Path.Combine(meta, "uname-m.txt"), "x86_64\n");
+        File.WriteAllText(Path.Combine(meta, "exit.blockMesh"), "0\n");
+        File.WriteAllText(Path.Combine(meta, "exit.surfaceFeatureExtract"), "0\n");
+        File.WriteAllText(Path.Combine(meta, "exit.snappyHexMesh"), "0\n");
+        File.WriteAllText(Path.Combine(meta, "exit.checkMesh"), "0\n");
+        File.WriteAllText(Path.Combine(meta, "cap.blockMesh"), "none\n");
+        File.WriteAllText(Path.Combine(meta, "cap.surfaceFeatureExtract"), "none\n");
+        File.WriteAllText(Path.Combine(meta, "cap.snappyHexMesh"), "none\n");
+        File.WriteAllText(Path.Combine(meta, "cap.checkMesh"), "none\n");
+        File.WriteAllText(Path.Combine(meta, "wall_s.snappyHexMesh"), "42.0\n");
+        File.WriteAllText(Path.Combine(meta, "time.snappyHexMesh"), "\tMaximum resident set size (kbytes): 204800\n");
+        File.WriteAllText(Path.Combine(meta, "mesh_written.txt"), "1\n");
+
+        // 20 disjoint columns (5 chord x 4 span) with known layer counts:
+        // 4 x 0 layers, 3 x 5 layers, 6 x 15 layers, 7 x 20 layers => 7 under 10, 13 under 20, 249 total cells.
+        double[] xs = [0.000, 0.030, 0.060, 0.090, 0.120];
+        double[] ys = [0.000, 0.150, 0.300, 0.450];
+        int[,] colLayers =
+        {
+            { 0,  5, 15, 20,  0 }, // iy=0 (root)
+            { 5, 15, 20, 20, 15 }, // iy=1
+            { 15, 20, 20, 15, 5 }, // iy=2
+            { 0, 15, 20, 20,  0 }  // iy=3 (tip)
+        };
+        const double dx = 0.010, dy = 0.010, hLayer = 0.0001, hTall = 0.010;
+
+        var points = new List<(double X, double Y, double Z)>();
+        var internalFaces = new List<(int[] Verts, int Owner, int Neighbour)>();
+        var farfieldFaces = new List<(int[] Verts, int Owner)>();
+        var wingFaces = new List<(int[] Verts, int Owner)>();
+        int nextCell = 0;
+
+        for (int iy = 0; iy < ys.Length; iy++)
+        {
+            for (int ix = 0; ix < xs.Length; ix++)
+            {
+                int nLayers = colLayers[iy, ix];
+                int nCellsCol = Math.Max(1, nLayers);
+                double stepZ = nLayers > 0 ? hLayer : hTall;
+                double x0 = xs[ix], y0 = ys[iy];
+
+                var layerPtBase = new int[nCellsCol + 1];
+                for (int k = 0; k <= nCellsCol; k++)
+                {
+                    layerPtBase[k] = points.Count;
+                    double z = k * stepZ;
+                    points.Add((x0, y0, z));
+                    points.Add((x0 + dx, y0, z));
+                    points.Add((x0 + dx, y0 + dy, z));
+                    points.Add((x0, y0 + dy, z));
+                }
+
+                int firstCell = nextCell;
+                for (int k = 0; k < nCellsCol; k++)
+                {
+                    int c = nextCell++;
+                    int b = layerPtBase[k], t = layerPtBase[k + 1];
+                    // 4 side faces on farfield
+                    farfieldFaces.Add(([b + 0, b + 1, t + 1, t + 0], c));
+                    farfieldFaces.Add(([b + 1, b + 2, t + 2, t + 1], c));
+                    farfieldFaces.Add(([b + 2, b + 3, t + 3, t + 2], c));
+                    farfieldFaces.Add(([b + 3, b + 0, t + 0, t + 3], c));
+                    if (k + 1 < nCellsCol)
+                        internalFaces.Add(([t + 0, t + 1, t + 2, t + 3], c, c + 1));
+                    else
+                        farfieldFaces.Add(([t + 0, t + 1, t + 2, t + 3], c));
+                }
+                int b0 = layerPtBase[0];
+                wingFaces.Add(([b0 + 0, b0 + 3, b0 + 2, b0 + 1], firstCell));
+            }
+        }
+
+        int totalFaces = internalFaces.Count + farfieldFaces.Count + wingFaces.Count;
+
+        var ptsSb = new StringBuilder();
+        ptsSb.Append("FoamFile { version 2.0; format ascii; class vectorField; object points; }\n");
+        ptsSb.Append(points.Count).Append("\n(\n");
+        foreach (var p in points)
+            ptsSb.Append(string.Create(CultureInfo.InvariantCulture, $"({p.X:G12} {p.Y:G12} {p.Z:G12})\n"));
+        ptsSb.Append(")\n");
+        File.WriteAllText(Path.Combine(poly, "points"), ptsSb.ToString());
+
+        var facesSb = new StringBuilder();
+        var ownerSb = new StringBuilder();
+        var neighSb = new StringBuilder();
+        facesSb.Append("FoamFile { version 2.0; format ascii; class faceList; object faces; }\n").Append(totalFaces).Append("\n(\n");
+        ownerSb.Append("FoamFile { version 2.0; format ascii; class labelList; object owner; }\n").Append(totalFaces).Append("\n(\n");
+        neighSb.Append("FoamFile { version 2.0; format ascii; class labelList; object neighbour; }\n").Append(internalFaces.Count).Append("\n(\n");
+        foreach (var (v, o, n) in internalFaces)
+        {
+            facesSb.Append($"4({v[0]} {v[1]} {v[2]} {v[3]})\n");
+            ownerSb.Append(o).Append('\n');
+            neighSb.Append(n).Append('\n');
+        }
+        foreach (var (v, o) in farfieldFaces)
+        {
+            facesSb.Append($"4({v[0]} {v[1]} {v[2]} {v[3]})\n");
+            ownerSb.Append(o).Append('\n');
+        }
+        foreach (var (v, o) in wingFaces)
+        {
+            facesSb.Append($"4({v[0]} {v[1]} {v[2]} {v[3]})\n");
+            ownerSb.Append(o).Append('\n');
+        }
+        facesSb.Append(")\n");
+        ownerSb.Append(")\n");
+        neighSb.Append(")\n");
+        File.WriteAllText(Path.Combine(poly, "faces"), facesSb.ToString());
+        File.WriteAllText(Path.Combine(poly, "owner"), ownerSb.ToString());
+        File.WriteAllText(Path.Combine(poly, "neighbour"), neighSb.ToString());
+
+        int farStart = internalFaces.Count;
+        int wingStart = internalFaces.Count + farfieldFaces.Count;
+        File.WriteAllText(Path.Combine(poly, "boundary"),
+            "FoamFile { version 2.0; format ascii; class polyBoundaryMesh; object boundary; }\n" +
+            $"2\n(\n    farfield\n    {{\n        type patch;\n        nFaces {farfieldFaces.Count};\n        startFace {farStart};\n    }}\n" +
+            $"    wing\n    {{\n        type wall;\n        nFaces {wingFaces.Count};\n        startFace {wingStart};\n    }}\n)\n");
+
+        Directory.CreateDirectory(Path.Combine(caseDir, "0"));
+        var detSb = new StringBuilder();
+        detSb.Append("FoamFile { version 2.0; format ascii; class volScalarField; object cellDeterminant; }\n");
+        detSb.Append("internalField   nonuniform List<scalar>\n").Append(nextCell).Append("\n(\n");
+        for (int c = 0; c < nextCell; c++) detSb.Append("0.95\n");
+        detSb.Append(");\n");
+        File.WriteAllText(Path.Combine(caseDir, "0", "cellDeterminant"), detSb.ToString());
+
+        File.WriteAllText(Path.Combine(caseDir, "log.checkMesh"),
+            $"    cells:            {nextCell}\n" +
+            "    Overall domain bounding box (-1.44 0 -1.45) (3.00 3.15 1.45)\n" +
+            "    Min volume = 1e-08. Max volume = 1e-06.\n" +
+            "    Mesh non-orthogonality Max: 42.0 average: 5.0\n" +
+            "    Max skewness = 1.2 OK.\n" +
+            "    Face interpolation weight : minimum: 0.45\n" +
+            "    Cell determinant (wellposedness) : minimum: 0.95\n" +
+            "    wing                 20       80     ok (non-closed singly connected)  (0 0 0) (0.13 0.46 0)\n" +
+            "Mesh OK.\n");
     }
 
     private static void AssertEq(string label, string expected, string actual)
