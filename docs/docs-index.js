@@ -32087,6 +32087,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "23a4e91a983b19a7f37fb5ec45a0fb452ff93f4e75b9cab2778935dbef6bfb14"
     },
     {
+      "id": "proof-w9-m4-cfmesh-result",
+      "path": "docs/proof/w9-m4-trial/cfmesh-result.md",
+      "title": "M4 cfMesh trial result — both rows failed",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 175 wrong-oriented faces (193 pyramid errors), 59 skew faces, and 68 low-weight faces to the single 0.5 mm trailing-edge tip corner, while expansion ratio p95 stayed 6.051 wing-wide. Gmsh is the next engine.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "399f7c6804c7720e90522a95ee1e5d3dc93bcb1bd9a44d9adc10fe874cbd628d"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -40000,5 +40036,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "9ad1217e2935b6d3837f9f1198c867f855675868eb6087459f7159baa52494dd"
+  "graphSha256": "30f1565daf16c41614510bb65dcafc1cc40a7dabbd544d31733bc48c8c6bc064"
 };
