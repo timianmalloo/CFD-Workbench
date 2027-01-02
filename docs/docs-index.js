@@ -31679,14 +31679,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
-      "title": "M4 trial result — T1, the corrected limits",
+      "title": "M4 trial result — both trials failed",
       "type": "proof-pack",
       "status": "in-review",
       "owner": "@m4-trial",
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "S1–S3 failed. The half-thickness cap was a mistake shared by the protocol and its first reader. T1, from S2, is the one row of the last trial. Before the run the expected word is failed.",
+      "summary": "Both trials are failed. T1 opened the dictionary floors and the layers still stay off the smooth wall. cfMesh is the next engine, and that trial is not started.",
       "tags": [
         "w9",
         "m4",
@@ -31705,7 +31705,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "03af37bbb4d35276e61b7260e6e92fe4c52155bc3c72e1e9753a85a072a48f28"
+      "sourceSha256": "d5263d54724c8df5c7bff038e6f2a39b76fa18744bb0f2a8bb00af2d60112020"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -39510,5 +39510,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f5059622fb5a511ba4c938f6a4421a6d2989223f596f45a6936c634eef85a726"
+  "graphSha256": "040ae654f6c260d5a6217821acefba52c1d47f05946fb9a4b7b71c7fd4f302af"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:45:30Z",
+  "generated": "2027-01-02T07:49:44Z",
   "audit": [
     {
       "actor": null,
@@ -63198,6 +63198,28 @@ window.AUDIT_DATA = {
         "verification_executed": false,
         "acceptance_met": true
       }
+    },
+    {
+      "id": "al-01MBAP0G28VBY1B71BCQ12DG8Z",
+      "shortname": "m4-trial-2-result",
+      "datetime": "2027-01-02T07:49:44Z",
+      "session": "m4-trial",
+      "prompt": "BEFORE ANYTHING ELSE: this run is headless, and a command that is not allowed ENDS it with nothing kept. Allowed in the shell, each as a command of its own, without a wrapper, pipe or chain: git show|diff|log|status, py -3.15 file, py -3.15 -c, Get-Content, Select-String, Get-ChildItem. Never bash -lc, never &, never cd. Do not commit: I commit it.\n\nM4, the record of the second and last trial. Author Grok 4.7, worktree of wave 9 M4. T1 ran on GitHub (run 53265606510, x64, OpenFOAM v2512). Files: D:/Projects/CFD-Workbench-w9-m4-row-t1/.tmp-cfd/trial2/ (table.md, rows.json, T1/log.snappyHexMesh, system/). The word: failed. Check each figure. Bring result.md to its final state, at most two pages: both trials in one table; the formal word of each; what the second shows that the first did not (layers stay away also on smooth faces, by which test of the log, at which iteration); whether the expectation of loss at corners and junctions was right or too kind; what is NOT shown. The card words by Ruling 460: the first trial's sentence changes to what both show; no failed engine is called useless. The next engine is cfMesh: a third trial goes to the human, with its cost; one line of what it would need, no recommendation beyond it. limits.py stays. py -3.15 tools/check-docs.py green. Answer in under 120 words.",
+      "summary": "Both M4 trials are failed. T1 cuts the stack at layer-addition iteration 0 on tet quality, and the smooth interior is short of layers. The card sentence now says what both show. cfMesh is named and not started.",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/w9-m4-trial/result.md",
+        "docs/docs-index.js"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Record both M4 trials in result.md, including the log test that keeps layers off smooth faces.",
+      "done_when": "result.md is the final two-page record, check-docs.py is green, and limits.py is unchanged.",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [
