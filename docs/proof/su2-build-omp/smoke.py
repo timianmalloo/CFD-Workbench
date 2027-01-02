@@ -4,7 +4,7 @@
   python3 smoke.py WORKDIR
 
 It writes WORKDIR/smoke.json: lift at iteration 20, wall seconds, processor seconds, peak memory and peak thread
-count of each run. Exit 1 when a run fails, starts fewer threads than asked or leaves the tolerance.
+count of each run. Exit 1 when a run fails, shows another number of threads than asked or leaves the tolerance.
 """
 
 import hashlib
@@ -113,9 +113,9 @@ def main(work):
               "archive_sha256": record["archive_sha256"], "runs": runs}
     (work / "smoke.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
-    bad = [r["threads"] for r in runs if not r["within_tolerance"] or r["peak_threads"] < r["threads"]]
+    bad = [r["threads"] for r in runs if not r["within_tolerance"] or r["peak_threads"] != r["threads"]]
     if bad:
-        raise SystemExit(f"FAIL: outside the tolerance or too few threads at {bad}")
+        raise SystemExit(f"FAIL: outside the tolerance or another number of threads at {bad}")
 
 
 if __name__ == "__main__":

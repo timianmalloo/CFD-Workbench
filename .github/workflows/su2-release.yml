@@ -8,6 +8,10 @@ name: SU2 release (started by hand; writes a draft only)
 # stay on their computer: the draft is scanned there before it is published (before-publishing.md).
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit in the receipt of the scan on the laptop (before-publishing.md)
+        required: true
 permissions:
   contents: read
 jobs:
@@ -20,6 +24,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: This is the commit that was scanned
+        env:
+          WANTED: ${{ inputs.commit }}
+        run: test "$WANTED" = "$GITHUB_SHA"
       - name: Every part may be passed on
         run: python3 tools/su2-release/release.py gate --variant omp
       - name: Are the hashes pinned
@@ -80,11 +88,12 @@ jobs:
       - name: Smoke with 1, 2, 4 and 8 threads
         shell: bash
         run: python3 docs/proof/su2-build-omp/smoke.py "$RUNNER_TEMP/su2-omp-1"
-      - name: Scan the archive
+      - name: Compare the archive with its pin, walk over its files and scan it, before the upload
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/keep" "$RUNNER_TEMP/scan"
           cp "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/keep/"
+          python3 tools/su2-release/release.py check --variant omp --archives "$RUNNER_TEMP/keep"
           cp "$RUNNER_TEMP"/keep/*.tar.gz "$RUNNER_TEMP"/source/* "$RUNNER_TEMP/scan/"
           python3 tools/su2-release/release.py scan --out "$RUNNER_TEMP/scan"
           cp "$RUNNER_TEMP/su2-omp-1/build.json" "$RUNNER_TEMP/keep/build-$(uname -m).json"

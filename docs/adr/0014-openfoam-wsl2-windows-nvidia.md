@@ -243,8 +243,10 @@ can still reach mounted Windows files.
 
 **Status** — proposed. Ruling 468 records the human's decision on 2 January to publish our own builds.
 Acceptance follows under Ruling 387.
-Security, 2 January 2027: join PASS; making the draft and publishing BLOCKED until the list of the Security lens's
-second read of the release holds (Ruling 482 puts the private scan on the maintainer's computer first).
+Security, 2 January 2027 (read at `da973f73d`): joining main PASS; making the draft and publishing BLOCKED until its list holds:
+immutable releases are on; the logs, the binaries and the draft are scanned with the private words; the
+[eight checks](../proof/su2-build-omp/before-publishing.md) pass; Security clears the tag and its `SHA256SUMS`.
+Ruling 482 puts the private scan on the maintainer's computer first.
 With our published builds SU2 runs in one process with threads, since builds with MPI are not passed on.
 Setup code may be written now. The app must wait for acceptance before downloading a release.
 
@@ -322,7 +324,7 @@ Enough for building and smoke tests, not for SU2's forces.
 1. Converge the smoke case with 1 and with 8 threads, and with the proven MPI build on eight ranks. The lifts must
    be equal within 1e-5 (the lens's limit); else it is a fault. **Shown by run [53340633159](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53340633159):** the same within 1e-5, lift
    0.335769160965 for 1, 2, 4 and 8 threads and eight ranks on both processors. Multigrid was off, as in the product's
-   SU2 cases; with it the case stalls at residual -4.95 ([proof page](../proof/su2-build-omp/README.md)).
+   SU2 cases; with it the case stalls at residual -4.95, so nothing is shown for a settled flow with multigrid ([proof page](../proof/su2-build-omp/README.md)).
 
    **Numerics lens, 2 January 2027:** condition 1 is met, also with multigrid off. The 2.5 % was an unsettled run and no fault of the build. Yes to the amendment for building and publishing only.
 

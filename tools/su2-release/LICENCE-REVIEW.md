@@ -97,3 +97,37 @@ The older MPI build (`pins.json`) still holds HDF5 1.12.1. It is not released.
 ## The threaded variant (chosen after this review)
 
 `release.py --variant omp` leaves ParMETIS, METIS, GKlib, TecIO, CGNS and HDF5 out of the notices. The source archive leaves out `externals/metis`, `parmetis`, `tecio`, `cgns`, `codi`, `medi`, `opdi` and all of `subprojects/CoolProp`, `Mutationpp` and `MLPCpp`, none of which these programs compile (`SOURCE-LEFT-OUT.txt` says so; `source_exclude` in `pins-omp.json`). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp or another left-out part would need it from its own project. Trial run 53317068373 built from this archive with the network cut and got the same bytes.
+
+## Every file that the archives install (2 January 2027)
+
+`components.json` names each installed file. `release.py check` walks over an archive and refuses a file without a component, and
+a file that cites Stack Overflow, ActiveState, PyPI, a cookbook or an "original source" without a component of its own.
+It runs before the upload and again in `make`. The marks find what a file says about itself; code borrowed without a word is
+not found. A search of the C++ and header files of SU2's own folders for such marks and for other copyright lines found no borrowed file.
+
+| Installed file | Origin | Terms |
+|---|---|---|
+| `bunch.py`, `ordered_bunch.py` | bunch 1.0.1, David Schoonover (<https://pypi.org/project/bunch/>) | MIT: the page and `LICENSE.txt` in the package |
+| `ordered_dict.py` | ActiveState recipe 576693, Raymond Hettinger | MIT: [the recipe's licence file](https://github.com/ActiveState/code/blob/master/recipes/Python/576693_Ordered_Dictionary_for_Py24/LICENSE.md) |
+| `switch.py` | ActiveState recipe 410692, Brian Beck | PSF: [the recipe's licence file](https://github.com/ActiveState/code/blob/master/recipes/Python/410692_Readable_switch_constructiwithout_lambdor/LICENSE.md) |
+| `which.py` | Stack Overflow [answer 377028](https://stackoverflow.com/a/377028), Jay and editors | CC BY-SA 3.0 |
+| `redirect.py`, class `output` | Stack Overflow [answer 6796752](https://stackoverflow.com/a/6796752), Rob Cowie | CC BY-SA 3.0 |
+| `filter_adjoint.py`, function `window` | SciPy Cookbook, SignalSmooth | BSD-3-Clause by [the cookbook's repository](https://github.com/scipy/scipy-cookbook/blob/main/LICENSE.txt); of the old wiki page: not found |
+| `data.py`, a passage that is commented out | nadiana.com, a comment under "python pickle insecure" | **not found**: the page does not answer, and the Internet Archive was offline that day |
+| `filelock.py` | Evan Fosmark | BSD by SU2's header; no variant named |
+
+The licence of the two answers is the `content_license` of their revisions in the Stack Exchange API. `which.py` holds a line (`strip('"')`)
+that came with revision 6 of 12 December 2012, under 3.0. Later revisions of that answer are under 4.0; SU2's file is from January 2014.
+
+**What CC BY-SA means for us** (an agent's reading, not legal advice):
+
+- We may pass the code on. We must name the author, the work, the licence and the changes; `THIRD-PARTY-LICENSES.txt` now does.
+- Who adapts that code must offer the result under CC BY-SA. We change nothing, so nothing of ours falls under it.
+- SU2's header puts both whole files under the LGPL. CC BY-SA 3.0 does not allow that for the borrowed part. So the notices keep that part
+  under CC BY-SA. Creative Commons lists no other licence as compatible with CC BY-SA 3.0; the GPL version 3 is, for 4.0 only
+  (<https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/>).
+
+**Are these files needed?** Not by the product: it starts `SU2_CFD` only, which needs no Python. They serve SU2's own scripts (`shape_optimization.py` and others).
+The recipe can delete every Python file after the install step without a change to SU2. The archives would then change: new pins and a new trial.
+`SU2_CFD` should stay the same. It would not end the duty: the source archive holds the same files, and SU2's build stops when a file
+that it installs is missing. So the notices are needed either way, and the archives were left as they are.

@@ -88,7 +88,7 @@ The question of the numerics lens: is the settled lift of the smoke case the sam
 **Settings** are chosen with one thread only. The first of this list that settles is used for every run:
 
 1. the case as SU2 ships it;
-2. the same equations, another way to the solution: `MGLEVEL= 0`, then also `CFL_NUMBER= 10`. The settled flow is the same as in 1;
+2. the same equations, another way to the solution: `MGLEVEL= 0`, then also `CFL_NUMBER= 10`;
 3. `VENKAT_LIMITER_COEFF= 0.05`, the default of SU2, in place of 0.01: SU2 writes that too small a value "will slow the convergence and add extra diffusion" ([slope limiters](https://su2code.github.io/docs_v7/Slope-Limiters-and-Shock-Resolution/));
 4. `SLOPE_LIMITER_FLOW= NONE`.
 
@@ -114,7 +114,7 @@ A run that does not settle is no evidence, for or against.
   `config_template.cfg` says that level scheduling "keeps the effectiveness of the preconditioner independent of the number of
   threads", which the default does not. SU2's own regression list for threads expects 0.306821 at step 20 (`hybrid_regression.py`);
   ours gives 0.30682 with 2 threads.
-- **Not covered:** several threads with multigrid at the settled state; 3D; a viscous flow; whether 0.33577 is right for
+- **Not covered:** any settled flow with multigrid, since the one run with it did not settle, so nothing says that it would be the same; 3D; a viscous flow; whether 0.33577 is right for
   the flow (one mesh). The product's SU2 cases have multigrid off (`Su2CaseEmitter.cs:68`), as here.
 
 **Numerics lens, 2 January 2027:** condition 1 is met, also with multigrid off. The 2.5 % was an unsettled run and no fault of the build. Yes to the amendment for building and publishing only.
@@ -126,5 +126,10 @@ Its row:
 > A flat lift alone never counts as settled; the residual must pass too.
 
 No new pins: the recipe, the release set and the binaries did not change; the run built the pinned archives again.
+
+**That eight ranks ran:** `settled.py` did not prove this when run 53340633159 used it (found by a reader: two folders without MPI would
+have passed). That run built the MPI program from the proven recipe with the pinned hash. Eight separate copies would also have
+repeated the one-thread history, but at step 10 the lift is 0.1157 with ranks and 0.1164 with one thread. Since then `settled.py` reads the MPI size
+that SU2 prints and counts the threads, and refuses a run that is not what its name says. That version has not run on a real SU2 yet.
 
 To repeat: `python3 settled.py WORKDIR MPI_WORKDIR` after both builds (`settled.py`).

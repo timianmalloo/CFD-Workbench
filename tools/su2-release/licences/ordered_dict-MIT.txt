@@ -1,0 +1,15 @@
+SU2_PY/SU2/util/ordered_dict.py (installed as bin/SU2/util/ordered_dict.py). Its header says:
+
+    http://code.activestate.com/recipes/576693/ (r9)
+
+It names no licence. The recipe is "Ordered Dictionary for Py2.4" by Raymond Hettinger, licence MIT. SU2 changed the file. The licence
+file of the recipe in ActiveState's repository follows:
+https://github.com/ActiveState/code/blob/master/recipes/Python/576693_Ordered_Dictionary_for_Py24/LICENSE.md
+
+Copyright 2011 Raymond Hettinger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

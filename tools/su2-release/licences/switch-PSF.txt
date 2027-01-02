@@ -3,7 +3,9 @@ SU2_PY/SU2/util/switch.py (installed as bin/SU2/util/switch.py). Its header says
     source: Brian Beck, PSF License, ActiveState Code
     http://code.activestate.com/recipes/410692/
 
-The header names no PSF licence version. The text of version 2, as Python ships it, follows.
+The header names no PSF licence version. The licence file of the recipe says "Copyright 2005 Brian Beck" and names the PSF licence:
+https://github.com/ActiveState/code/blob/master/recipes/Python/410692_Readable_switch_constructiwithout_lambdor/LICENSE.md
+The text of version 2, as Python ships it, follows.
 
 PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
 --------------------------------------------

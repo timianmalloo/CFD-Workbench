@@ -5,6 +5,7 @@
   python release.py source --source SU2_CHECKOUT --out DIR [--words LIST] [--variant omp]
   python release.py make --archives DIR --source SU2_CHECKOUT --out DIR [--words LIST] [--variant omp]
   python release.py preview --source SU2_CHECKOUT --out DIR --words LIST --receipt FILE [--variant omp]
+  python release.py check --archives DIR [--variant omp]
   python release.py scan --out DIR [--words LIST [--words-only] [--receipt FILE]]
 
 --variant omp reads pins-omp.json: the build without MPI and CGNS. A part with "not_in" that names the variant
@@ -24,12 +25,17 @@ word, case ignored), "# " notes, and "allow: TEXT" for a text that may hold a wo
 With --words a finding is told only as a count for each file, never a member or a line. --words-only looks for the
 words of LIST alone (for run logs, which hold the runner's paths). Subfolders of DIR are scanned too.
 
+check is for a build, before its upload: each archive in DIR must equal its pin (a trial without pins passes), and every
+file in it must have a component in components.json ("files": a path under bin, or a folder with "/" at its end).
+A file with the mark of borrowed code (BORROWED) needs a component that is marked "borrowed" and names that file.
+make does the same, and requires both processors by name.
+
 --receipt FILE writes, after a scan with words and no finding, the date and the hash list of the scanned folder.
 No release is published without it (docs/proof/su2-build-omp/before-publishing.md).
 
 preview is for the person's computer, BEFORE anything is uploaded: it makes the source archive and the texts of the
 set from the same inputs as the workflow, checks the hash of the unpacked source archive against the pin, scans
-them with the words and writes a receipt that names their hashes. It tells only file names and counts. It needs
+them with the words and writes a receipt that names their hashes and the commit of this repository, which must be committed. It tells only file names and counts. It needs
 Python 3.15 and git, no Linux. The pin is of the tar inside the .gz: the compressed bytes differ between zlib and
 zlib-ng (Python on Windows), the tar does not. The binary archives are not made here.
 
@@ -63,6 +69,8 @@ ROOT = HERE.parents[1]
 MTIME = 946684800  # the fixed time of build.sh
 MAIL = re.compile(rb"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}")
 HOME = re.compile(rb"(?:/home/|/Users/|[A-Za-z]:\\+Users\\+)[A-Za-z0-9._-]{2,64}", re.I)
+BORROWED = re.compile(rb"stackoverflow\.com|activestate\.com|pypi\.python\.org|/Cookbook/|original source", re.I)
+PROCESSORS = ("x86_64", "aarch64")
 PACKED = {b"\x1f\x8b": gzip.decompress, b"\xfd7zXZ\x00": lzma.decompress, b"BZh": bz2.decompress}
 
 
@@ -333,6 +341,53 @@ def program_sha256(archive):
     raise Refusal(f"no SU2_CFD in {Path(archive).name}")
 
 
+def without_component(archive, components):
+    """Findings: an installed file without a component, borrowed code without its own, a named file that is not there."""
+    claims = [(entry, part) for part in components for entry in part.get("files", [])]
+    used, found, tops = set(), [], set()
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            if member.isdir():
+                continue
+            top, folder, inner = member.name.partition("/bin/")
+            tops.add(top)
+            path = folder.lstrip("/") + inner if folder else member.name
+            owners = [(e, p) for e, p in claims if inner == e or (e.endswith("/") and inner.startswith(e))]
+            used.update(e for e, _ in owners)
+            if not owners or len(tops) > 1 or not member.isfile():
+                found.append(f"no component: {path}")
+            elif BORROWED.search(tar.extractfile(member).read()) and not any(p.get("borrowed") and e == inner for e, p in owners):
+                found.append(f"borrowed code without its own component: {path}")
+    return found + [f"named but not installed: {e}" for e in sorted({e for e, _ in claims} - used)]
+
+
+def require_components(archive, components):
+    found = without_component(archive, components)
+    if found:
+        raise Refusal(f"{Path(archive).name}: " + "; ".join(found[:20]))
+
+
+def check_built(archives, pins, components):
+    """The archives of a build job, before anything is uploaded."""
+    built = sorted(archives.iterdir())
+    if not built:
+        raise Refusal("no archive to check")
+    for path in built:
+        if path.name not in pins["archives"]:
+            raise Refusal(f"an archive that no pin names: {path.name}")
+        for key, digest in (("archives", sha256(path)), ("su2_cfd_sha256", program_sha256(path))):
+            if pins[key].get(path.name) not in (None, digest):
+                raise Refusal(f"SHA-256 differs: {path.name} ({key})")
+        require_components(path, components)
+
+
+def commit_of(root):
+    """The commit of this repository, when no tracked file differs from it."""
+    if git(root, "status", "--porcelain", "--untracked-files=no").strip():
+        raise Refusal("this repository holds changes that are not committed")
+    return git(root, "rev-parse", "HEAD").decode().strip()
+
+
 def source_files(source, pins):
     """The files and the empty marker files of the source archive."""
     seen = {}
@@ -355,6 +410,9 @@ def gate(components, approval):
 
 def make(archives, source, out, pins, components, words, root=ROOT, template=HERE / "RELEASE.md", approval=None):
     for key in ("archives", "su2_cfd_sha256"):
+        for processor in PROCESSORS:
+            if sum(name.endswith(f"-{processor}.tar.gz") for name in pins.get(key, {})) != 1:
+                raise Refusal(f"not pinned: {key} names no archive, or more than one, for {processor}")
         missing = sorted(name for name in pins["archives"] if not pins.get(key, {}).get(name))
         if missing:
             raise Refusal(f"not pinned: {key} of {missing}. A trial build writes no release set.")
@@ -369,6 +427,7 @@ def make(archives, source, out, pins, components, words, root=ROOT, template=HER
             raise Refusal(f"SHA-256 differs: {name}")
         if program_sha256(archives / name) != pins["su2_cfd_sha256"][name]:
             raise Refusal(f"SHA-256 differs: SU2_CFD in {name}")
+        require_components(archives / name, components)
     top = f"su2-{pins['version']}-source"
     made = write_set(source, out, pins, components, root, template, approval if needs_approval else None)
     for name in pins["archives"]:
@@ -396,12 +455,13 @@ def preview(source, out, pins, components, private, target, root=ROOT, template=
     if Path(target).resolve().is_relative_to(Path(out).resolve()):
         raise Refusal("the receipt must lie outside the output folder")
     Path(target).unlink(missing_ok=True)
+    commit = commit_of(root)
     needs_approval = gate(components, approval)
     names = write_set(source, out, pins, components, root, template, approval if needs_approval else None)
     require_clean(out, private)
     top = f"su2-{pins['version']}-source"
     lines = ["# SU2 source and texts: scan with the private words, before any upload",
-             f"# date: {datetime.date.today().isoformat()}", "# findings: 0",
+             f"# date: {datetime.date.today().isoformat()}", f"# commit: {commit}", "# findings: 0",
              f"{pins['source_tar_sha256']}  {top}.tar (unpacked)",
              *(f"{sha256(out / n)}  {n}" for n in sorted(names) if n != f"{top}.tar.gz")]
     Path(target).write_bytes("".join(line + "\n" for line in lines).encode())
@@ -461,7 +521,7 @@ def source_only(source, out, pins, components, words, root=ROOT, template=HERE /
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["gate", "source", "make", "preview", "scan"])
+    parser.add_argument("command", choices=["gate", "source", "make", "preview", "check", "scan"])
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--out", type=Path)
@@ -475,6 +535,7 @@ def main(argv=None):
     components = in_variant(json.loads((HERE / "components.json").read_text(encoding="utf-8")), args.variant)
     approval = HERE / "parmetis-approval.txt"
     needed = {"gate": [], "source": ["source", "out"], "make": ["archives", "source", "out"], "scan": ["out"],
+              "check": ["archives"],
               "preview": ["source", "out", "words", "receipt"]}[args.command]
     if not all(getattr(args, name) for name in needed):
         parser.error(f"{args.command} needs " + ", ".join("--" + n.replace("_", "-") for n in needed))
@@ -482,6 +543,10 @@ def main(argv=None):
         if args.command == "gate":
             gate(components, approval)
             print("gate: passed")
+            return 0
+        if args.command == "check":
+            check_built(args.archives, pins, components)
+            print("check: no archive differs from a pin; every installed file has a component")
             return 0
         words = private_words(args.words)
         if args.words_only and not words[0]:

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T19:00:30Z",
+  "generated": "2027-01-02T19:29:41Z",
   "audit": [
     {
       "actor": null,
@@ -64440,6 +64440,25 @@ window.AUDIT_DATA = {
       "goal": "Record the numerics verdict",
       "done_when": "Both pages carry it, check-docs green, committed",
       "tier": "T0"
+    },
+    {
+      "id": "al-01MBBY24S614M08NFX99CQ72T8",
+      "shortname": "su2-security-sol-findings",
+      "datetime": "2027-01-02T19:29:41Z",
+      "session": "su2-release3",
+      "prompt": "Coordinator: close Security's F3 and Codex Sol's two blocks and rows on da973f73d.",
+      "summary": "Every one of 104 installed files has a component, checked by a script before upload and in make. Five notices added. settled.py proves ranks and threads. Release tests no longer depend on TMP. The workflow runs only the scanned commit. Archives unchanged.",
+      "kind": "manual",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Close the findings of Security and Codex Sol",
+      "done_when": "Tests green with TMP inside and outside the checkout, walk complete, check-docs green, committed",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [

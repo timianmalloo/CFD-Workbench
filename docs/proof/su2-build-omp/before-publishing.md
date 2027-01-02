@@ -25,7 +25,7 @@ Run in the repository, in Git bash.
 
 - The workflow file is on main: GitHub starts a `workflow_dispatch` workflow only from there.
 - The pins in `tools/su2-release/pins-omp.json` are those of trial run 53317068373. Then the draft:
-  `gh workflow run su2-release.yml --ref main`. A build that differs from a pin is refused. A change of `build.sh`
+  the command under "Exactly the scanned commit" below. A build that differs from a pin is refused before its upload. A change of `build.sh`
   or of the pinned packages needs a new trial first.
 
 ## Before the workflow is started: the scan of the source, before any upload
@@ -39,6 +39,18 @@ git init -q SRC && git -C SRC fetch -q --depth 1 https://github.com/su2code/SU2.
 git -C SRC -c core.longpaths=true checkout -q --detach FETCH_HEAD
 git -C SRC -c core.longpaths=true submodule update --init externals/FADO externals/eigen externals/mel externals/meson externals/ninja
 py -3.15 -I tools/su2-release/release.py preview --variant omp --source SRC --out OUT --words LIST --receipt PRE-RECEIPT
+```
+
+### Exactly the scanned commit
+
+`PRE-RECEIPT` names the commit of this repository that was scanned; `preview` refuses a checkout with changes. **Exactly
+this commit is dispatched.** Main must stand on it: the workflow refuses to run when its own commit is another one. If main has
+moved, scan again at the new commit.
+
+```
+COMMIT=$(sed -n 's/^# commit: //p' PRE-RECEIPT)
+gh workflow run su2-release.yml --ref main -f commit="$COMMIT"
+gh run view RUN --json headSha --jq .headSha   # must print COMMIT
 ```
 
 **Do not start the workflow while `PRE-RECEIPT` is missing.** The command refuses another source than the pinned one

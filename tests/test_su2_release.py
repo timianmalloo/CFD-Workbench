@@ -1,5 +1,6 @@
 """tools/su2-release/release.py on small made-up inputs."""
 
+import contextlib
 import hashlib
 import gzip
 import importlib.util
@@ -11,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 HERE = Path(__file__).resolve().parents[1] / "tools" / "su2-release"
@@ -25,6 +27,14 @@ def proof(name):
     module = importlib.util.module_from_spec(loaded)
     loaded.loader.exec_module(module)
     return module
+
+
+def settled_proof():
+    sys.path.insert(0, str(HERE.parents[1] / "docs" / "proof" / "su2-build-omp"))
+    try:
+        return proof("settled")
+    finally:
+        sys.path.pop(0)
 
 
 class Su2OmpProof(unittest.TestCase):
@@ -57,11 +67,7 @@ class Su2OmpProof(unittest.TestCase):
         self.assertIn("MACH_NUMBER= 0.8", config)
 
     def test_the_settled_case(self):
-        sys.path.insert(0, str(HERE.parents[1] / "docs" / "proof" / "su2-build-omp"))
-        try:
-            settled = proof("settled")
-        finally:
-            sys.path.pop(0)
+        settled = settled_proof()
         config = settled.case_config("ITER= 250\nMGLEVEL= 3\nCONV_RESIDUAL_MINVAL= -8\nMACH_NUMBER= 0.8\n", 5000, {"MGLEVEL": "0"})
         for line in ("ITER= 5000", "MGLEVEL= 0", "MACH_NUMBER= 0.8"):
             self.assertIn(line, config.splitlines())
@@ -75,6 +81,39 @@ class Su2OmpProof(unittest.TestCase):
         self.assertFalse(settled.judge(good[:900], 900)["settled"])
         self.assertLessEqual(settled.spread([{"lift": 0.3}, {"lift": 0.300009}]), settled.LIMIT)
         self.assertGreater(settled.spread([{"lift": 0.3}, {"lift": 0.300011}]), settled.LIMIT)
+
+    def compared(self, threads=lambda asked: asked, ranks=lambda asked, mpi: asked if mpi else 1, same_folder=False):
+        """settled.py on a made-up SU2 that settles at once: threads and ranks tell what really ran."""
+        settled = settled_proof()
+        history = '"Inner_Iter", "rms[Rho]", "CL"\n' + "".join(f"{i}, -9, 0.3\n" for i in range(1000))
+
+        def started(command, case, env):
+            (Path(case) / "history.csv").write_text(history)
+            mpi = command[0] == "/usr/bin/mpirun"
+            cores = ranks(int(command[command.index("-n") + 1]) if mpi else 1, mpi and "mpi-folder" in command[-2])
+            lines = f"{'Cores:':>25}{cores:>12} | \nExit Success (SU2_CFD)\n" * (8 if mpi and cores == 1 else 1)
+            return 0, lines, "", 1 if mpi else threads(int(command[command.index("-t") + 1]))
+
+        with tempfile.TemporaryDirectory() as top:
+            work = Path(top) / "omp-folder"
+            for name in ("source/TestCases/euler/naca0012/inv_NACA0012_Roe.cfg",
+                         "testcases/euler/naca0012/mesh_NACA0012_inv.su2"):
+                (work / name).parent.mkdir(parents=True)
+                (work / name).write_bytes(b"x\n")
+            digest = hashlib.sha256(b"x\n").hexdigest()
+            with mock.patch.multiple(settled, CONFIG_SHA=digest, MESH_SHA=digest, run_watched=started), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                settled.main([str(work), str(work if same_folder else Path(top) / "mpi-folder"), "--steps", "1000"])
+            return json.loads((work / "settled.json").read_text())
+
+    def test_the_settled_comparison_proves_its_threads_and_ranks(self):
+        runs = self.compared()["runs"]
+        self.assertEqual([1, 2, 4, 8, 1], [run["threads"] for run in runs])
+        self.assertEqual([1, 1, 1, 1, 8], [run["ranks"] for run in runs])
+        with self.assertRaisesRegex(SystemExit, "8 MPI ranks"):
+            self.compared(same_folder=True)
+        with self.assertRaisesRegex(SystemExit, "2 threads"):
+            self.compared(threads=lambda asked: 1)
 
 
 def tar_gz(files):
@@ -112,11 +151,18 @@ def repo(path, files):
     return path
 
 
+ARCHIVES = ("one-x86_64.tar.gz", "one-aarch64.tar.gz")
+
+
 class Su2Release(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         top = self.top = Path(self.tmp.name)
+        # run-tests.sh puts temporary folders inside the checkout, where a list of private words is refused
+        checkout = mock.patch.object(release, "ROOT", top / "root")
+        checkout.start()
+        self.addCleanup(checkout.stop)
         sub = repo(top / "sub", {"LICENSE": "sub terms\n"})
         self.source = repo(top / "source", {"COPYING": "lgpl\n", "a.c": "/* x */\n/* BSD terms */\n"})
         git(self.source, "submodule", "add", "-q", sub.as_posix(), "ext")
@@ -124,16 +170,16 @@ class Su2Release(unittest.TestCase):
         self.archives = top / "archives"
         self.archives.mkdir()
         self.archive = tar_gz({"./opt/x/bin/SU2_CFD": b"program"})
-        (self.archives / "one.tar.gz").write_bytes(self.archive)
-        (top / "root").mkdir()
+        for name in ARCHIVES:
+            (self.archives / name).write_bytes(self.archive)
         script = b"PACKAGES=(\n  a=1 b=2\n)\n"
-        (top / "root" / "build.sh").write_bytes(script)
+        repo(top / "root", {"build.sh": script.decode()})
         (top / "RELEASE.md").write_bytes(b"page\n")
         self.pins = {"version": "1", "commit": git(self.source, "rev-parse", "HEAD"),
-                     "archives": {"one.tar.gz": hashlib.sha256(self.archive).hexdigest()},
-                     "su2_cfd_sha256": {"one.tar.gz": hashlib.sha256(b"program").hexdigest()},
+                     "archives": dict.fromkeys(ARCHIVES, hashlib.sha256(self.archive).hexdigest()),
+                     "su2_cfd_sha256": dict.fromkeys(ARCHIVES, hashlib.sha256(b"program").hexdigest()),
                      "build_script": "build.sh", "build_script_sha256": hashlib.sha256(script).hexdigest()}
-        self.parts = [{"name": "sub", "how": "static", "licence": "x",
+        self.parts = [{"name": "sub", "how": "static", "licence": "x", "files": ["SU2_CFD"],
                        "texts": [{"source": "ext/LICENSE"}, {"source": "a.c", "comment_with": "BSD"}]}]
 
     def words(self, text="zzprivatezz\n"):
@@ -183,8 +229,8 @@ class Su2Release(unittest.TestCase):
             self.assertEqual(path.read_bytes(), (self.top / "second" / path.name).read_bytes(), path.name)
 
     def test_wrong_archive_hash(self):
-        (self.archives / "one.tar.gz").write_bytes(b"other")
-        self.refused("SHA-256 differs: one.tar.gz")
+        (self.archives / ARCHIVES[0]).write_bytes(b"other")
+        self.refused("SHA-256 differs: one-x86_64.tar.gz")
 
     def test_wrong_build_script_hash(self):
         self.pins["build_script_sha256"] = "0" * 64
@@ -235,12 +281,12 @@ class Su2Release(unittest.TestCase):
     def test_a_missing_pin_writes_no_release_set(self):
         for key in ("archives", "su2_cfd_sha256"):
             kept = self.pins[key]
-            self.pins[key] = {"one.tar.gz": None}
+            self.pins[key] = {**kept, ARCHIVES[1]: None}
             self.refused("not pinned")
             self.pins[key] = kept
 
     def test_wrong_program_hash(self):
-        self.pins["su2_cfd_sha256"] = {"one.tar.gz": "0" * 64}
+        self.pins["su2_cfd_sha256"] = dict.fromkeys(ARCHIVES, "0" * 64)
         self.refused("SHA-256 differs: SU2_CFD")
 
     def test_source_holds_the_markers_that_su2_reads_offline(self):
@@ -300,7 +346,7 @@ class Su2Release(unittest.TestCase):
             with self.assertRaises(release.Refusal):
                 self.words(text)
         with self.assertRaisesRegex(release.Refusal, "outside the repository"):
-            release.private_words(HERE / "RELEASE.md")
+            release.private_words(self.top / "root" / "build.sh")
 
     def test_without_a_list_the_general_patterns_alone(self):
         folder = self.top / "general"
@@ -341,7 +387,7 @@ class Su2Release(unittest.TestCase):
         self.assertEqual(sorted(names), sorted(p.name for p in (self.top / "src").iterdir()))
         self.assertIn("su2-1-source.tar.gz", names)
         self.assertIn("THIRD-PARTY-LICENSES.txt", names)
-        self.assertNotIn("one.tar.gz", names)
+        self.assertFalse(set(ARCHIVES) & set(names))
         self.assertNotIn("SHA256SUMS", names)
 
     def preview(self, words="zzprivatezz\n"):
@@ -358,8 +404,58 @@ class Su2Release(unittest.TestCase):
         lines = (self.top / "receipt.txt").read_text().splitlines()
         self.assertIn(f"{self.pins['source_tar_sha256']}  su2-1-source.tar (unpacked)", lines)
         self.assertIn("# findings: 0", lines)
+        self.assertIn(f"# commit: {git(self.top / 'root', 'rev-parse', 'HEAD')}", lines)
         built = (self.top / "pre" / "build.sh").read_bytes()
         self.assertIn(f"{hashlib.sha256(built).hexdigest()}  build.sh", lines)
+
+    def test_preview_scans_only_what_is_committed(self):
+        self.pins["source_tar_sha256"] = self.tar_pin()
+        repo(self.top / "other", {"x": "1\n"})
+        (self.top / "root" / "build.sh").write_bytes(b"PACKAGES=(\n  a=1 b=2\n)\n# changed\n")
+        with self.assertRaisesRegex(release.Refusal, "not committed"):
+            self.preview()
+        self.assertFalse((self.top / "receipt.txt").exists())
+
+    def test_both_processors_are_required_by_name(self):
+        for key in ("archives", "su2_cfd_sha256"):
+            self.pins[key] = {ARCHIVES[0]: self.pins[key][ARCHIVES[0]]}
+        (self.archives / ARCHIVES[1]).unlink()
+        self.refused("aarch64")
+
+    def test_every_installed_file_has_a_component(self):
+        def found(files, parts=self.parts):
+            path = self.top / "walk.tar.gz"
+            path.write_bytes(tar_gz({f"./opt/cfdw/su2-8.5.0/{name}": data for name, data in files.items()}))
+            return release.without_component(path, parts)
+
+        program = {"bin/SU2_CFD": b"program"}
+        self.assertEqual([], found(program))
+        self.assertRegex(" ".join(found({**program, "bin/new.py": b""})), "no component: bin/new.py")
+        self.assertRegex(" ".join(found({**program, "share/x": b""})), "no component: .*share/x")
+        self.assertRegex(" ".join(found({**program, "share/bin/SU2_CFD": b""})), "no component: bin/SU2_CFD")
+        self.assertRegex(" ".join(found({})), "not installed: SU2_CFD")
+        part = {**self.parts[0], "files": ["SU2_CFD", "a.py", "own/"]}
+        for name in ("bin/a.py", "bin/own/b.py"):
+            files = {**program, "bin/a.py": b"", "bin/own/b.py": b"", name: b"# original source: http://stackoverflow.com/x\n"}
+            self.assertRegex(" ".join(found(files, [part])), f"borrowed.*{name}")
+            borrowed = {"name": "x", "borrowed": True, "files": [name[4:]]}
+            self.assertEqual([], found(files, [part, borrowed]))
+        self.parts[0]["files"] = ["other"]
+        self.refused("no component: bin/SU2_CFD")
+
+    def test_a_built_archive_is_compared_with_its_pin_before_the_upload(self):
+        (self.archives / ARCHIVES[1]).unlink()
+        release.check_built(self.archives, self.pins, self.parts)
+        (self.archives / ARCHIVES[0]).write_bytes(tar_gz({"./opt/x/bin/SU2_CFD": b"another"}))
+        with self.assertRaisesRegex(release.Refusal, "SHA-256 differs"):
+            release.check_built(self.archives, self.pins, self.parts)
+        for digests in (self.pins["archives"], self.pins["su2_cfd_sha256"]):
+            digests.update(dict.fromkeys(ARCHIVES))
+        release.check_built(self.archives, self.pins, self.parts)  # a trial has no pins
+        workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
+        build = workflow[workflow.index("\n  build:"):workflow.index("\n  offline:")]
+        self.assertLess(build.index("release.py check"), build.index("upload-artifact"))
+        self.assertIn('test "$WANTED" = "$GITHUB_SHA"', workflow)
 
     def test_preview_tells_only_file_and_count(self):
         self.pins["source_tar_sha256"] = self.tar_pin()
@@ -378,8 +474,9 @@ class Su2Release(unittest.TestCase):
     def test_the_python_files_of_others_in_the_archives_are_named(self):
         components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
         kept = " ".join(p["name"] for p in release.in_variant(components, "omp"))
-        self.assertIn("filelock.py", kept)
-        self.assertIn("switch.py", kept)
+        for name in ("filelock.py", "switch.py", "bunch.py", "ordered_dict.py", "which.py", "redirect.py",
+                     "data.py", "filter_adjoint.py"):
+            self.assertIn(name, kept)
 
     def test_no_source_archive_without_its_pin(self):
         with self.assertRaisesRegex(release.Refusal, "not pinned: source_tar_sha256"):
