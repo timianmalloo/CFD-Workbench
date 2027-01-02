@@ -355,10 +355,7 @@ public partial class RunWorkspaceView : UserControl
         if (controller is null) return;
 
         controller.SyncProjectWaterIfNotUserEdited();
-        RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(
-            controller.AnalysisWater,
-            controller.AnalysisWaterKindStated,
-            controller.AnalysisWaterTemperatureStated);
+        RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(controller.AnalysisWaterSelection);
 
         var prefs = controller.UnitPreferences;
         RunUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);

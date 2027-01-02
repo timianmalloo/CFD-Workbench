@@ -50,18 +50,24 @@ public sealed class SweepController
     public string SpeedsText { get; set; } = "10, 14, 18";
     public SweepSpeedUnit SpeedUnit { get; set; } = SweepSpeedUnit.Knots;
     public string AnglesText { get; set; } = "0, 2, 4, 6";
-    private bool saltWater = true;
+    private static readonly WaterSelection DefaultWaterSelection = new(
+        WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg),
+        WaterFieldSource.Default,
+        WaterFieldSource.Default);
+    private WaterSelection waterSelection = DefaultWaterSelection;
     private string waterTempText = "15";
 
     public bool SaltWater
     {
-        get => saltWater;
+        get => waterSelection.Water.SalinityGPerKg > 0;
         set
         {
-            if (saltWater == value) return;
-            saltWater = value;
-            WaterKindStated = true;
-            WaterUserEdited = true;
+            if ((waterSelection.Water.SalinityGPerKg > 0) == value) return;
+            double salinity = value ? OperatingPoints.SaltSalinityGPerKg : 0.0;
+            waterSelection = new WaterSelection(
+                WaterTable.At(waterSelection.Water.TemperatureC, salinity),
+                WaterFieldSource.Typed,
+                waterSelection.TemperatureSource);
         }
     }
 
@@ -72,50 +78,60 @@ public sealed class SweepController
         {
             if (string.Equals(waterTempText, value, StringComparison.Ordinal)) return;
             waterTempText = value;
-            WaterTemperatureStated = true;
-            WaterUserEdited = true;
+            waterSelection = TryParseWaterTemperature(value, out double tempC)
+                ? new WaterSelection(WaterTable.At(tempC, waterSelection.Water.SalinityGPerKg), waterSelection.SalinitySource, WaterFieldSource.Typed)
+                : waterSelection with { TemperatureSource = WaterFieldSource.Typed };
         }
     }
 
-    public bool WaterKindStated { get; private set; }
-    public bool WaterTemperatureStated { get; private set; }
-    public bool WaterUserEdited { get; private set; }
+    public WaterSelection WaterSelection => waterSelection;
 
     public string WaterSourceText
     {
         get
         {
-            double salinity = saltWater ? OperatingPoints.SaltSalinityGPerKg : 0.0;
-            if (double.TryParse(waterTempText.Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture, out double tempC) &&
-                double.IsFinite(tempC) && tempC is >= OperatingPoints.TableMinTemperatureC and <= OperatingPoints.TableMaxTemperatureC)
-                return Labels.WaterSource(WaterTable.At(tempC, salinity), WaterKindStated, WaterTemperatureStated);
-            string kind = saltWater ? "Salt" : "Fresh";
-            return $"{kind} water ({(WaterKindStated ? "stated" : "default")})";
+            if (TryParseWaterTemperature(waterTempText, out double tempC))
+                return Labels.WaterSource(waterSelection with { Water = WaterTable.At(tempC, waterSelection.Water.SalinityGPerKg) });
+            return $"{Labels.WaterKindLabel(waterSelection.Water.SalinityGPerKg)} ({Labels.WaterFieldSourceLabel(waterSelection.SalinitySource)})";
         }
     }
 
     internal void SyncProjectWaterIfNotUserEdited() => ApplyProjectWaterFromSession(force: false);
 
-    internal void SetWater(WaterRecord water, bool kindStated, bool tempStated, bool userEdited)
+    internal void SetWater(WaterSelection selection)
     {
-        ArgumentNullException.ThrowIfNull(water);
-        saltWater = water.SalinityGPerKg > 0;
-        waterTempText = Labels.WaterTemperatureNumber(water.TemperatureC);
-        WaterKindStated = kindStated;
-        WaterTemperatureStated = tempStated;
-        WaterUserEdited = userEdited;
+        ArgumentNullException.ThrowIfNull(selection);
+        waterSelection = selection;
+        waterTempText = Labels.WaterTemperatureNumber(selection.Water.TemperatureC);
     }
 
     private void ApplyProjectWaterFromSession(bool force)
     {
-        if (!force && WaterUserEdited) return;
-        var resolved = OperatingPoints.ResolveProjectWater(session);
-        saltWater = resolved.Water.SalinityGPerKg > 0;
-        waterTempText = Labels.WaterTemperatureNumber(resolved.Water.TemperatureC);
-        WaterKindStated = resolved.KindStated;
-        WaterTemperatureStated = resolved.TemperatureStated;
-        if (force) WaterUserEdited = false;
+        WaterSelection resolved;
+        if (force)
+        {
+            resolved = OperatingPoints.ResolveProjectWater(session);
+        }
+        else
+        {
+            double? tempOverride = waterSelection.TemperatureSource == WaterFieldSource.Typed ? waterSelection.Water.TemperatureC : null;
+            double? salinityOverride = waterSelection.SalinitySource == WaterFieldSource.Typed ? waterSelection.Water.SalinityGPerKg : null;
+            resolved = OperatingPoints.ResolveProjectWater(session, tempOverride, salinityOverride);
+        }
+        waterSelection = resolved;
+        if (force || resolved.TemperatureSource != WaterFieldSource.Typed)
+            waterTempText = Labels.WaterTemperatureNumber(resolved.Water.TemperatureC);
     }
+
+    private static bool TryParseWaterTemperature(string text, out double tempC) =>
+        double.TryParse((text ?? "").Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture, out tempC) &&
+        double.IsFinite(tempC) &&
+        tempC is >= OperatingPoints.TableMinTemperatureC and <= OperatingPoints.TableMaxTemperatureC;
+
+    private WaterRecord? TryCurrentWater() =>
+        TryParseWaterTemperature(waterTempText, out double tempC)
+            ? WaterTable.At(tempC, waterSelection.Water.SalinityGPerKg)
+            : null;
     public bool DepthSet { get; set; } = true;
     public string DepthText { get; set; } = "0.5";
 
@@ -194,12 +210,13 @@ public sealed class SweepController
 
     public void BindSession(AuthoringSession next)
     {
+        bool sameSession = ReferenceEquals(session, next);
         CancelRun();
         CancelOptimization();
         session = next;
         service = new SweepService(session, method, barrier, time);
         optService = new OptimizationService(session, method, time);
-        ApplyProjectWaterFromSession(force: true);
+        ApplyProjectWaterFromSession(force: !sameSession);
         Preview = null;
         ValidationError = null;
         ValidationCode = null;
@@ -305,7 +322,7 @@ public sealed class SweepController
         Tier = def.Tier;
         SetSpeeds(def.SpeedsMetersPerSecond);
         AnglesText = string.Join(", ", def.AnglesDeg.Select(a => a.ToString("0.###", CultureInfo.InvariantCulture)));
-        SetWater(def.Water, kindStated: true, tempStated: true, userEdited: true);
+        SetWater(new WaterSelection(def.Water, WaterFieldSource.Typed, WaterFieldSource.Typed));
         DepthSet = def.HRefMeters is not null;
         DepthText = def.HRefMeters is double h ? h.ToString("0.###", CultureInfo.InvariantCulture) : "";
         ActiveSubTab = SweepSubTab.ExperimentSetup;
@@ -333,8 +350,7 @@ public sealed class SweepController
                 var angles = SweepSchedule.ParseAngles(AnglesText);
                 if (!double.TryParse(WaterTempText.Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture, out double tempC) || !double.IsFinite(tempC))
                     throw new ContractError("ANA-INPUT-WATER", Labels.SweepInvalidValue("Water temperature", WaterTempText));
-                double salinity = SaltWater ? OperatingPoints.SaltSalinityGPerKg : 0.0;
-                var water = WaterTable.At(tempC, salinity);
+                var water = WaterTable.At(tempC, waterSelection.Water.SalinityGPerKg);
                 double? hRef = null;
                 if (DepthSet)
                 {
@@ -362,8 +378,13 @@ public sealed class SweepController
 
     public SweepExperiment? Queue()
     {
+        string? prevStale = StalePreviewBanner;
         CheckPreviewFreshness();
-        if (!CanQueue || Preview is null) return null;
+        if (!CanQueue || Preview is null)
+        {
+            if (prevStale != StalePreviewBanner) Notify();
+            return null;
+        }
         try
         {
             var queued = service.Queue(Preview, SweepName, NextSeriesId, NextVersion, NextParentExperimentId);
@@ -508,10 +529,17 @@ public sealed class SweepController
 
     public void CheckPreviewFreshness()
     {
+        ApplyProjectWaterFromSession(force: false);
         if (Preview is null) { StalePreviewBanner = null; return; }
         try
         {
-            StalePreviewBanner = SweepSchedule.IsPreviewStale(Preview, session, method, Tier, out string? changed) && changed is not null
+            WaterRecord? currentWater = TryCurrentWater();
+            if (Preview.Definition.SourceKind != SweepRecords.SourceGoalState && currentWater is null)
+            {
+                StalePreviewBanner = Labels.SweepPreviewOutOfDate("water changed");
+                return;
+            }
+            StalePreviewBanner = SweepSchedule.IsPreviewStale(Preview, session, method, Tier, out string? changed, currentWater) && changed is not null
                 ? Labels.SweepPreviewOutOfDate(changed)
                 : null;
         }

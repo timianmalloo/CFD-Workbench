@@ -93,8 +93,7 @@ public partial class AnalysisPanel : UserControl
         var sweep = host.Controller.Sweeps;
         sweep.BindWorkbench(host.Controller);
         sweep.SourceKind = SweepRecords.SourceCartesian;
-        sweep.SetWater(water, host.Controller.AnalysisWaterKindStated, host.Controller.AnalysisWaterTemperatureStated,
-            userEdited: host.Controller.AnalysisWaterKindStated || host.Controller.AnalysisWaterTemperatureStated);
+        sweep.SetWater(host.Controller.AnalysisWaterSelection with { Water = water });
         sweep.DepthSet = point.HRef.HasValue;
         sweep.DepthText = point.HRef?.ToString(CultureInfo.InvariantCulture) ?? "";
         if (sweep.HasDraft)
@@ -235,9 +234,9 @@ public partial class AnalysisPanel : UserControl
                         offer.HRefMeters ?? boundController.AnalysisOperatingPoint.HRef);
                     var water = WaterTable.At(
                         offer.WaterTemperatureC ?? boundController.AnalysisWater.TemperatureC,
-                        (offer.IsSaltWater ?? boundController.AnalysisWater.SalinityGPerKg > 1.0)
-                            ? OperatingPoints.SaltSalinityGPerKg
-                            : 0.0);
+                        offer.IsSaltWater is bool salt
+                            ? (salt ? OperatingPoints.SaltSalinityGPerKg : 0.0)
+                            : boundController.AnalysisWater.SalinityGPerKg);
                     await boundController.EvaluateAnalysisAsync(op, water);
                 })
             {

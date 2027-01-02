@@ -324,10 +324,11 @@ public sealed class WorkbenchController : IDisposable
     private OperatingPoint analysisOp = OperatingPoints.Custom(5.14, 2, null);
     private bool pendingUnreadable;   // a band input is blank, malformed or refused: the pending point cannot match any run
     private const string UnreadableDatum = "band input unreadable";   // never a run's datum, so the key differs
-    private WaterRecord analysisWater = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
-    private bool analysisWaterKindStated;
-    private bool analysisWaterTempStated;
-    private bool analysisWaterUserEdited;
+    private static readonly WaterSelection DefaultWaterSelection = new(
+        WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg),
+        WaterFieldSource.Default,
+        WaterFieldSource.Default);
+    private WaterSelection analysisWater = DefaultWaterSelection;
     private int analysisWaterSyncVersion;
     private AnalysisViewModel? analysisView;
     private string? analysisProjectionKey;
@@ -709,26 +710,30 @@ public sealed class WorkbenchController : IDisposable
     public OperatingPoint AnalysisOperatingPoint => analysisOp;
     /// <summary>The point freshness compares: the pending point, or one no run can hold while a band input is unreadable.</summary>
     private OperatingPoint ComparedOp => pendingUnreadable ? analysisOp with { Datum = UnreadableDatum } : analysisOp;
-    public WaterRecord AnalysisWater => analysisWater;
-    public bool AnalysisWaterKindStated => analysisWaterKindStated;
-    public bool AnalysisWaterTemperatureStated => analysisWaterTempStated;
-    public bool AnalysisWaterIsDefault => !analysisWaterKindStated || !analysisWaterTempStated;
-    /// <summary>Increments whenever the controller changes <see cref="AnalysisWater"/> from project/external state so the band syncs once.</summary>
+    public WaterRecord AnalysisWater => analysisWater.Water;
+    public WaterSelection AnalysisWaterSelection => analysisWater;
+    /// <summary>Increments whenever the controller changes <see cref="AnalysisWaterSelection"/> from project/external state so the band syncs once.</summary>
     internal int AnalysisWaterSyncVersion => analysisWaterSyncVersion;
 
     internal void SyncProjectWaterIfNotUserEdited() => SyncProjectWaterFromSession(force: false);
 
     private void SyncProjectWaterFromSession(bool force)
     {
-        if (disposed || (!force && analysisWaterUserEdited)) return;
-        var resolved = OperatingPoints.ResolveProjectWater(session);
-        bool changed = resolved.Water != analysisWater ||
-            resolved.KindStated != analysisWaterKindStated ||
-            resolved.TemperatureStated != analysisWaterTempStated;
-        analysisWater = resolved.Water;
-        analysisWaterKindStated = resolved.KindStated;
-        analysisWaterTempStated = resolved.TemperatureStated;
-        if (force) analysisWaterUserEdited = false;
+        if (disposed) return;
+        WaterSelection resolved;
+        if (force)
+        {
+            resolved = OperatingPoints.ResolveProjectWater(session);
+            pendingUnreadable = false;
+        }
+        else
+        {
+            double? tempOverride = analysisWater.TemperatureSource == WaterFieldSource.Typed ? analysisWater.Water.TemperatureC : null;
+            double? salinityOverride = analysisWater.SalinitySource == WaterFieldSource.Typed ? analysisWater.Water.SalinityGPerKg : null;
+            resolved = OperatingPoints.ResolveProjectWater(session, tempOverride, salinityOverride);
+        }
+        bool changed = resolved != analysisWater;
+        analysisWater = resolved;
         if (force || changed)
         {
             analysisProjectionKey = null;
@@ -765,7 +770,7 @@ public sealed class WorkbenchController : IDisposable
                 return new AnalysisViewModel(RunState.NoResult, "Analysis: no result", null, null, [], [], null);
             long started = time.GetTimestamp();
             var snapshot = ReadView();
-            var current = Freshness.Current(snapshot, analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
+            var current = Freshness.Current(snapshot, analysisWater.Water, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
             // The Analysis panel reads VLM + strip runs only: an estimator run (Compare) is shown in the Compare tab, never here as a VLM result.
             var vlmRuns = ReadRuns().Runs.Where(row => row.Run.Tier == "vlm-strip").ToArray();
             var selected = vlmRuns.LastOrDefault();
@@ -879,17 +884,19 @@ public sealed class WorkbenchController : IDisposable
     {
         OperatingPoints.Validate(op);
         OperatingPoints.Validate(water);
-        bool waterChanged = water != analysisWater;
+        bool wasUnreadable = pendingUnreadable;
+        bool waterChanged = water != analysisWater.Water;
         analysisOp = op;
-        analysisWater = water;
         if (waterChanged)
         {
-            analysisWaterKindStated = true;
-            analysisWaterTempStated = true;
-            analysisWaterUserEdited = true;
-            analysisWaterSyncVersion++;
+            var salinitySource = Math.Abs(water.SalinityGPerKg - analysisWater.Water.SalinityGPerKg) > 1e-9
+                ? WaterFieldSource.Typed : analysisWater.SalinitySource;
+            var tempSource = Math.Abs(water.TemperatureC - analysisWater.Water.TemperatureC) > 1e-9
+                ? WaterFieldSource.Typed : analysisWater.TemperatureSource;
+            analysisWater = new WaterSelection(water, salinitySource, tempSource);
         }
         pendingUnreadable = false;
+        if (waterChanged || wasUnreadable) analysisWaterSyncVersion++;
         analysisProjectionKey = null;
         Notify();
     }
@@ -901,30 +908,29 @@ public sealed class WorkbenchController : IDisposable
     /// </summary>
     public void SetPendingConditions(OperatingPoint? op, WaterRecord? water, bool waterKindEdited = false, bool waterTempEdited = false)
     {
-        bool waterTouched = waterKindEdited || waterTempEdited;
-        if (waterTouched)
-        {
-            analysisWaterUserEdited = true;
-            if (waterKindEdited) analysisWaterKindStated = true;
-            if (waterTempEdited) analysisWaterTempStated = true;
-        }
+        var salinitySource = waterKindEdited ? WaterFieldSource.Typed : analysisWater.SalinitySource;
+        var tempSource = waterTempEdited ? WaterFieldSource.Typed : analysisWater.TemperatureSource;
         if (water is null)
         {
+            analysisWater = analysisWater with { SalinitySource = salinitySource, TemperatureSource = tempSource };
             pendingUnreadable = true;
             analysisProjectionKey = null;
             Notify();
             return;
         }
         OperatingPoints.Validate(water);
-        if (water != analysisWater)
+        if (water != analysisWater.Water)
         {
-            if (!waterTouched)
+            if (!waterKindEdited && !waterTempEdited)
             {
-                analysisWaterKindStated = true;
-                analysisWaterTempStated = true;
-                analysisWaterUserEdited = true;
+                if (Math.Abs(water.SalinityGPerKg - analysisWater.Water.SalinityGPerKg) > 1e-9) salinitySource = WaterFieldSource.Typed;
+                if (Math.Abs(water.TemperatureC - analysisWater.Water.TemperatureC) > 1e-9) tempSource = WaterFieldSource.Typed;
             }
-            analysisWater = water;
+            analysisWater = new WaterSelection(water, salinitySource, tempSource);
+        }
+        else if (waterKindEdited || waterTempEdited)
+        {
+            analysisWater = analysisWater with { SalinitySource = salinitySource, TemperatureSource = tempSource };
         }
         if (op is { } point)
         {
@@ -947,7 +953,7 @@ public sealed class WorkbenchController : IDisposable
     public Task<FindAlphaOutcome> FindAlphaAsync(double targetCl, double lowerDeg, double upperDeg, CancellationToken cancellation = default)
     {
         var op = analysisOp;
-        var water = analysisWater;
+        var water = analysisWater.Water;
         byte[] source = session.Snapshot().Source;
         double? hOverC = op.HRef is { } depth && Estimates?.MeanChordMeters is > 0 ? depth / Estimates.MeanChordMeters : null;
         return Task.Run(() => FindAlpha.Run(FindAlpha.ClAt(analysisMethod, source, op, water, cancellation), targetCl, lowerDeg, upperDeg,
@@ -955,7 +961,7 @@ public sealed class WorkbenchController : IDisposable
     }
 
     /// <summary>Apply of the Find α dialog: writes α into the pending conditions only. A prior run stays Historical until Evaluate.</summary>
-    public void ApplyFoundAlpha(double alphaDeg) => SetAnalysisConditions(analysisOp with { AlphaDeg = alphaDeg }, analysisWater);
+    public void ApplyFoundAlpha(double alphaDeg) => SetAnalysisConditions(analysisOp with { AlphaDeg = alphaDeg }, analysisWater.Water);
 
     /// <summary>The only compute entry in the desktop: Cancel records no run, and a failure keeps prior evidence.</summary>
     public async Task<AnalysisRun?> EvaluateAnalysisAsync(OperatingPoint op, WaterRecord water, CancellationToken cancellation = default)
@@ -1069,7 +1075,7 @@ public sealed class WorkbenchController : IDisposable
     {
         get
         {
-            var current = Inspection is null ? null : Freshness.Current(ReadView(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
+            var current = Inspection is null ? null : Freshness.Current(ReadView(), analysisWater.Water, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
             var ordinal = Compare.AcceptedOrdinal(session);
             return [.. ReadRuns().Runs.Select(stored =>
             {
@@ -1106,7 +1112,7 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>What the Compare projection reads besides the two runs: freshness, units, the coefficient source and ordinals.</summary>
     public CompareContext CompareContextFor()
     {
-        var current = Freshness.Current(ReadView(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
+        var current = Freshness.Current(ReadView(), analysisWater.Water, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
         return new CompareContext(current, analysisUnits, Compare.Derivation(session.AcceptedSourceOf), Compare.AcceptedOrdinal(session))
         {
             EnvelopeVerdict = EnvelopeVerdictOf,

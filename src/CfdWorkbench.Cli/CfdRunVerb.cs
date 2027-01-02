@@ -206,16 +206,21 @@ internal static class CfdRunVerb
             if (sub == "run" && RunSetupRefusals.CheckRunsFolder(runsRoot!, RunsFolderChoice.CfdRunCommand) is { } badFolder)
                 throw new ContractError(badFolder.Code, badFolder.Message);
             using var session = await Cli.OpenAsync(input, cancellation);
-            var project = OperatingPoints.ProjectWater(session);
+            if (sub == "emit" && backend == CfdBackendKind.Su2 && sectionName is not null)
+                throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
+            var resolved = OperatingPoints.ResolveProjectWater(
+                session,
+                temperatureOverrideC: waterTempC,
+                salinityOverrideGPerKg: freshWater is { } fresh ? (fresh ? 0 : OperatingPoints.SaltSalinityGPerKg) : null);
             var conditions = new WaterChoice(
-                freshWater is { } fresh ? (fresh ? 0 : OperatingPoints.SaltSalinityGPerKg) : project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg,
-                waterTempC ?? project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
-                freshWater.HasValue ? "flag" : project.SalinityGPerKg.HasValue ? "project" : "default",
-                waterTempC.HasValue ? "flag" : project.TemperatureC.HasValue ? "project" : "default");
+                resolved.Water.SalinityGPerKg,
+                resolved.Water.TemperatureC,
+                CliWaterSource(resolved.SalinitySource),
+                CliWaterSource(resolved.TemperatureSource));
             if (sub == "run")
             {
                 // Check the effective 3D water before building or staging the mesh.
-                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
+                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, resolved.Water, SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
                 return await RunPipelineAsync(session, backend, outDir!, runsRoot!, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides, squaredTip);
             }
@@ -587,6 +592,13 @@ internal static class CfdRunVerb
 
     private const string HarvestCaseFolderMissing =
         "The case folder does not exist. Check the --case path, or emit the case first."; // COPY-2053
+
+    private static string CliWaterSource(WaterFieldSource source) => source switch
+    {
+        WaterFieldSource.Typed => "flag",
+        WaterFieldSource.Project => "project",
+        _ => "default"
+    };
 
     /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
     internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC,

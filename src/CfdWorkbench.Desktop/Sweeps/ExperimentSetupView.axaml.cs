@@ -39,11 +39,11 @@ public partial class ExperimentSetupView : UserControl
         QueueButton.Click += (_, _) => { PushInputs(); controller?.Queue(); };
         OpenInRunButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.LocalRun);
 
-        SweepNameBox.TextChanged += (_, _) => OnInputEdited();
-        SpeedsBox.TextChanged += (_, _) => OnInputEdited();
-        AnglesBox.TextChanged += (_, _) => OnInputEdited();
-        WaterTempBox.TextChanged += (_, _) => OnInputEdited();
-        DepthBox.TextChanged += (_, _) => OnInputEdited();
+        SweepNameBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        SpeedsBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        AnglesBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        WaterTempBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        DepthBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
         SpeedUnitBox.SelectionChanged += (_, _) => OnInputEdited();
         SaltWaterCheck.IsCheckedChanged += (_, _) => OnInputEdited();
         DepthSetCheck.IsCheckedChanged += (_, _) => { DepthBox.IsEnabled = DepthSetCheck.IsChecked == true; OnInputEdited(); };

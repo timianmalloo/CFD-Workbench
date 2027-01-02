@@ -402,12 +402,8 @@ public static class Cli
 /// </summary>
 public sealed record AnalysisHost(IWingMethod Method, Func<double, double, WaterRecord> Water)
 {
-    internal WaterRecord ResolveWater(AuthoringSession session, double? temperatureC, double? salinity)
-    {
-        var project = OperatingPoints.ProjectWater(session);
-        return Water(temperatureC ?? project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
-            salinity ?? project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg);
-    }
+    internal WaterRecord ResolveWater(AuthoringSession session, double? temperatureC, double? salinity) =>
+        OperatingPoints.ResolveProjectWater(session, temperatureC, salinity, Water).Water;
 }
 
 internal static class Program

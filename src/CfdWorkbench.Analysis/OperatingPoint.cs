@@ -21,13 +21,23 @@ public sealed record DerivedValue(double? Value, DerivedReason? Reason)
 public sealed record DerivedConditions(DerivedValue Q, DerivedValue ReRef, DerivedValue DepthOverChord, DerivedValue FroudeDepth,
     DerivedValue Sigma);
 
-/// <summary>
-/// Water resolved from a project's brief or goal via <see cref="OperatingPoints.ProjectWater"/>, filling any unstated
-/// field with salt water at 15 °C and recording whether each field was stated by the project or defaulted.
-/// </summary>
-public sealed record ResolvedProjectWater(WaterRecord Water, bool KindStated, bool TemperatureStated)
+/// <summary>Where a water field (salinity or temperature) came from: product default, the project, or typed/overridden by the person.</summary>
+public enum WaterFieldSource
 {
-    public bool HasDefault => !KindStated || !TemperatureStated;
+    Default,
+    Project,
+    Typed
+}
+
+/// <summary>
+/// One record of checked water and where each field came from (typed by the person, from the project, or default),
+/// shared across Analysis, Run, Sweep, and CLI (FR-365).
+/// </summary>
+public sealed record WaterSelection(WaterRecord Water, WaterFieldSource SalinitySource, WaterFieldSource TemperatureSource)
+{
+    public bool HasDefault => SalinitySource == WaterFieldSource.Default || TemperatureSource == WaterFieldSource.Default;
+    public bool IsUserEdited => SalinitySource == WaterFieldSource.Typed || TemperatureSource == WaterFieldSource.Typed;
+    public bool IsIntermediateSalinity => OperatingPoints.IsIntermediateSalinity(Water.SalinityGPerKg);
 }
 
 /// <summary>
@@ -72,15 +82,32 @@ public static class OperatingPoints
         return (temperature, salinity);
     }
 
+    /// <summary>True when salinity lies strictly between fresh (0) and standard seawater (35.16504 g/kg).</summary>
+    public static bool IsIntermediateSalinity(double salinityGPerKg) =>
+        salinityGPerKg > 1e-9 && Math.Abs(salinityGPerKg - SaltSalinityGPerKg) > 1e-6;
+
     /// <summary>
-    /// Resolves <see cref="ProjectWater"/> into a checked <see cref="WaterRecord"/>, filling unstated fields with
-    /// salt water at 15 °C and reporting whether each field was stated by the project (FR-365, single rule shared with CLI).
+    /// Single rule for resolving water across Desktop and CLI (FR-365): explicit override (typed value or CLI flag),
+    /// then the latest Studio brief, then the latest Setup goal, then product defaults (salt water at 15 °C),
+    /// validated via <paramref name="lookup"/> (defaults to <see cref="WaterTable.At"/>).
     /// </summary>
-    public static ResolvedProjectWater ResolveProjectWater(AuthoringSession session)
+    public static WaterSelection ResolveProjectWater(
+        AuthoringSession session,
+        double? temperatureOverrideC = null,
+        double? salinityOverrideGPerKg = null,
+        Func<double, double, WaterRecord>? lookup = null)
     {
         var (temperature, salinity) = ProjectWater(session);
-        var water = WaterTable.At(temperature ?? DefaultTemperatureC, salinity ?? SaltSalinityGPerKg);
-        return new ResolvedProjectWater(water, KindStated: salinity.HasValue, TemperatureStated: temperature.HasValue);
+        double resolvedTemperature = temperatureOverrideC ?? temperature ?? DefaultTemperatureC;
+        double resolvedSalinity = salinityOverrideGPerKg ?? salinity ?? SaltSalinityGPerKg;
+        var water = (lookup ?? WaterTable.At)(resolvedTemperature, resolvedSalinity);
+        var salinitySource = salinityOverrideGPerKg.HasValue ? WaterFieldSource.Typed
+            : salinity.HasValue ? WaterFieldSource.Project
+            : WaterFieldSource.Default;
+        var temperatureSource = temperatureOverrideC.HasValue ? WaterFieldSource.Typed
+            : temperature.HasValue ? WaterFieldSource.Project
+            : WaterFieldSource.Default;
+        return new WaterSelection(water, salinitySource, temperatureSource);
     }
 
     /// <summary>A Custom operating point (DR-ANA-9): speed in m/s, α in degrees, h_ref in metres or null for "depth not set".</summary>
