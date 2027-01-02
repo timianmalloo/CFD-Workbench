@@ -32096,7 +32096,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 193 pyramid errors (on 175 different tip and trailing-edge faces, 18 counted twice), 59 skew faces, and 68 low-weight faces to the single 0.5 mm trailing-edge tip corner, while expansion ratio p95 stayed 6.051 across the 238,892 wing columns. Gmsh is the next engine.",
+      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 193 pyramid errors (on 175 different tip and trailing-edge faces, 18 counted twice) and 59 skew faces to a 0.5 mm box at the trailing-edge tip corner (the 0.5 mm box leaves out some of the 68 low-weight faces, which span 1.43 × 0.69 × 0.87 mm near that corner), while expansion ratio p95 stayed 6.051 (excluding columns with fewer than two layers). Gmsh is the next engine.",
       "tags": [
         "w9",
         "m4",
@@ -32120,7 +32120,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "43bfe90463fd37507861bae37941c4cb9e3dd93a9dcb5b589dc3b1c1e2f53aae"
+      "sourceSha256": "f7c3ed15d437444991fb4f43d3c02052a361dea219134ee9996c72d4feaa5376"
     },
     {
       "id": "proof-w9-m4-gmsh-protocol",
@@ -32197,7 +32197,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "The Gmsh trial (run 53316092333) is incomplete: G1 crashed (18 s, 0.63 GB) and G2 crashed (60 s, 1.11 GB), both at exit 1 inside Gmsh's HXT core mesher with PLC Error segment-facet intersection (#33 vs #53) and \"No elements in volume 114\". Dry replay passed on both runners, proving the stop is Gmsh's own failure on the 0.733 mm layer stack over the 0.40 mm blunt trailing edge, not our runner.",
+      "summary": "The Gmsh trial (run 53316092333) is incomplete: G1 crashed (18 s, 0.63 GB) and G2 crashed (60 s, 1.11 GB), both at exit 1 inside Gmsh's HXT core mesher with PLC Error segment-facet intersection (#33 vs #53) near mid-span and \"No elements in volume 114\". Both rows wrote a partial .msh file with volume 114 empty. Dry replay passed on both runners, checking the miniature pipeline only; it does not show why G1 and G2 stopped.",
       "tags": [
         "w9",
         "m4",
@@ -32226,7 +32226,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "319c9699218203fb61c9ce76cfbacac3c9c300dc0354fc716cc783e6c83dd97d"
+      "sourceSha256": "8ce9b7930964cd17c1c952ccc52747b0e25714fdbcafb2f4f94392bdb59cc47c"
     },
     {
       "id": "proof-w9-m4-result",
@@ -32269,7 +32269,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "Side-by-side record of snappyHexMesh, cfMesh, and Gmsh on the 0.40 mm blunt edge (none passed), common geometric cause, and four Owner choices closing M4.",
+      "summary": "Side-by-side record of snappyHexMesh (failed), cfMesh (failed), and Gmsh (incomplete) on the 0.40 mm blunt edge, Owner Ruling 478 closing M4 under choice (a), and the card wording.",
       "tags": [
         "w9",
         "m4",
@@ -32278,7 +32278,8 @@ window.DOCS_INDEX = {
         "snappyhexmesh",
         "cfmesh",
         "gmsh",
-        "ruling-470"
+        "ruling-470",
+        "ruling-478"
       ],
       "links": [
         {
@@ -32299,7 +32300,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "473e58cb6919edcbe8e36666c32222a7e44e904c8d3e15e392baeec52a17afff"
+      "sourceSha256": "da3032fc446d737c935e2de3a2bebc45689b9413d7f03af98281e76e9c343a57"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -40184,5 +40185,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d26d3a2c30242cf528f714e27a759304f6291f61157e3bf97e055205c2c1ad9b"
+  "graphSha256": "70ca8e6dfa2cadd266fa3b0935ceeff00867d034d910f15989402f528b888291"
 };

@@ -16,9 +16,10 @@ summary: >-
   C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under
   10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and
   confined all 193 pyramid errors (on 175 different tip and trailing-edge faces,
-  18 counted twice), 59 skew faces, and 68 low-weight faces to the single 0.5 mm
-  trailing-edge tip corner, while expansion ratio p95 stayed 6.051 across the
-  238,892 wing columns. Gmsh is the next engine.
+  18 counted twice) and 59 skew faces to a 0.5 mm box at the trailing-edge tip
+  corner (the 0.5 mm box leaves out some of the 68 low-weight faces, which span
+  1.43 × 0.69 × 0.87 mm near that corner), while expansion ratio p95 stayed 6.051
+  (excluding columns with fewer than two layers). Gmsh is the next engine.
 ---
 
 # M4 cfMesh trial result
@@ -40,10 +41,10 @@ Seconds and GB are the total meshing and check time (`surfaceFeatureEdges` + `ca
 
 **Where C2's 193 pyramid errors (175 different tip and trailing-edge faces, 18 counted twice) and cfMesh's 229 `invalidFaces` lie.** Read directly from `m4-cfmesh-C2-53306213300/meshes/C2-polyMesh.tar.xz` (`polyMesh/sets/{wrongOrientedFaces,invalidFaces,skewFaces,lowWeightFaces,nonOrthoFaces}`, `faces`, `points`, `boundary`; **Verified**):
 
-- **All 175 different faces** in `wrongOrientedFaces` (162 internal, 13 on `wing`, producing all 193 pyramid errors with 18 internal faces counted twice) lie inside one 0.38 × 0.39 × 0.50 mm corner at the **trailing-edge tip junction**: `X ∈ [109.77, 110.15] mm`, `Y ∈ [449.62, 450.01] mm`, `Z ∈ [-6.80, -6.30] mm` (span 99.9–100.0%, within 0.38 mm of the flat tip cap at `y = 450.0 mm`).
-- **All 229 of 229** faces in cfMesh's `invalidFaces`, **all 59 of 59** `skewFaces`, **all 68 of 68** `lowWeightFaces`, and **all 30 of 30** wing faces under 10 layers (`table.md`, `Y ∈ [449.41, 450.00] mm`) lie at that same trailing-edge tip corner (`X ∈ [108.73, 110.16] mm`, `Y ∈ [449.41, 450.23] mm`, `Z ∈ [-7.19, -6.30] mm`).
-- Of the 2,630 `nonOrthoFaces`, **2,272 (86.4%)** lie at that trailing-edge tip corner, 356 (13.5%) along the mid-span trailing edge (`Y ∈ [72.66, 449.0] mm`), and 2 (0.1%) elsewhere on the tip.
-- **Expansion ratio p95 = 6.051 exceeds the tip face count, though p95 alone does not establish spatial spread.** It is the 95th percentile across all 238,892 wing columns, so at least 11,945 columns (more than the 4,531 total tip faces) carry an adjacent-layer jump of 6.05× or more against the 1.2 limit (consistent with the median first layer compressing to 2.87 µm where the 0.781 mm wing cells and 0.195 mm TE boxes are shorter than `specialMode_`'s ~0.870 mm stack-plus-buffer height); p95 alone does not locate where those ≥ 11,945 columns sit outside the tip.
+- **All 175 different faces** in `wrongOrientedFaces` (162 internal, 13 on `wing`, producing all 193 pyramid errors with 18 internal faces counted twice) lie inside one 0.39 × 0.39 × 0.51 mm box at the **trailing-edge tip junction**: `X ∈ [109.77, 110.15] mm`, `Y ∈ [449.62, 450.01] mm`, `Z ∈ [-6.80, -6.30] mm` (span 99.9–100.0%, within 0.39 mm of the flat tip cap at `y = 450.0 mm`). **All 59 of 59** `skewFaces` (`X ∈ [109.77, 110.15] mm`, `Y ∈ [449.62, 450.01] mm`, `Z ∈ [-6.80, -6.32] mm`) lie inside that same 0.5 mm box.
+- **All 229 of 229** faces in cfMesh's `invalidFaces` (`X ∈ [109.59, 110.16] mm`, `Y ∈ [449.62, 450.03] mm`, `Z ∈ [-6.84, -6.30] mm`), **all 68 of 68** `lowWeightFaces` (`X ∈ [108.73, 110.16] mm`, `Y ∈ [449.54, 450.23] mm`, `Z ∈ [-7.19, -6.32] mm`, a 1.43 × 0.69 × 0.87 mm region), and **all 30 of 30** wing faces under 10 layers (`table.md`, `Y ∈ [449.41, 450.00] mm`) lie near that trailing-edge tip corner; **the 0.5 mm box leaves out some faces of low weight** (as well as some `invalidFaces` and short-layer faces).
+- Of the 2,630 `nonOrthoFaces`, split at `Y = 449 mm`: **2,266 (86.2%)** lie at the trailing-edge tip corner (`Y ≥ 449 mm`, `X ≥ 108 mm`), **362 (13.8%)** along the mid-span trailing edge (`Y ∈ [72.66, 439.85] mm`), and **2 (0.1%)** elsewhere on the tip (`Y ≥ 449 mm`, `X ∈ [97.75, 98.12] mm`).
+- **Expansion ratio p95 = 6.051 (against the 1.2 limit) does not establish spatial spread.** In `PolyMeshProbe.cs:134`, `ExpansionRatioP95` leaves out columns with fewer than two layers, and the row does not record the included column count or where the high-ratio columns sit; p95 alone therefore cannot establish how many columns exceed 6.05× or where they sit relative to the tip.
 
 ## Run 1 void
 
@@ -51,7 +52,7 @@ Run 1 (`53302876359`, 2 January 2027) is void (`incomplete`, both rows `unmeshed
 
 ## Expectation
 
-Before the run (`cfmesh-protocol.md`), C1 was expected to fail on base resolution, `ExpansionRatioP95 > 1.2`, and inverted TE cells; that held. C2 was marked uncertain with main failure risks named as `ExpansionRatioP95 > 1.2`, a compressed first layer (~4.5 µm predicted vs 2.87 µm measured), and non-orthogonality, skewness > 4, or negative volumes at the 90° tip and trailing-edge corners; all three appeared. C2's TE boxes cleared layer loss along the entire mid-span trailing edge and isolated every inverted, skew, and low-weight face to the single 0.5 mm tip-TE corner, but did not fix the wing-wide expansion jump (6.051 vs 1.2) or the corner inversion. C2 also grew to 7.87 M cells and 10.61 GB (`checkMesh` peak RSS) against the 4.5–5.7 M cell and 6–8 GB estimate (2.27 GB below the 12.0 GiB cap).
+Before the run (`cfmesh-protocol.md`), C1 was expected to fail on base resolution, `ExpansionRatioP95 > 1.2`, and inverted TE cells; that held. C2 was marked uncertain with main failure risks named as `ExpansionRatioP95 > 1.2`, a compressed first layer (~4.5 µm predicted vs 2.87 µm measured), and non-orthogonality, skewness > 4, or negative volumes at the 90° tip and trailing-edge corners; all three appeared. C2's TE boxes cleared layer loss along the entire mid-span trailing edge and isolated every inverted and skew face to a 0.5 mm box at the tip-TE corner (the 0.5 mm box leaves out some of the 68 low-weight faces, which span 1.43 × 0.69 × 0.87 mm near that corner), but did not fix the expansion ratio p95 jump (6.051 vs 1.2) or the corner inversion. C2 also grew to 7.87 M cells and 10.61 GB (`checkMesh` peak RSS) against the 4.5–5.7 M cell and 6–8 GB estimate (2.27 GB below the 12.0 GiB cap).
 
 ## Not shown
 
