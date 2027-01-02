@@ -2028,6 +2028,17 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2074 | Every point converged on the meshed shape, not the design. The mesh passed its checks. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: the Studio's solve gate over 0.3 mm) |
 | COPY-2075 | Comparing the meshed tip with your design… — proposed — ms-r3, 2026-12-31 (FR-200: the Run area's progress line and the Studio's setup card for the few seconds of the measure) |
 | COPY-2076 | The project no longer holds the wing this case was made for, so it was not solved. Choose Run again. — proposed — ms-r3, 2026-12-31 (FR-200: a run solves the revision its case was made of, and that revision is gone) |
+| COPY-2080 | convergence not judged · forces compared with nothing · mesh not proven — proposed — m3-slice3, 2027-01-01 (SU2 harvest, Run and Results) |
+| COPY-2081 | SU2 has no 2D section case here. Use OpenFOAM for a section. — proposed — m3-slice3, 2027-01-01 (SU2 emit and harvest) |
+| COPY-2082 | SU2 history.csv exceeds 16 MiB. — proposed — m3-slice3, 2027-01-01 (history size) |
+| COPY-2083 | SU2 history.csv repeats a column. — proposed — m3-slice3, 2027-01-01 (ambiguous history) |
+| COPY-2084 | Force statistics are not finite. — proposed — m3-slice3, 2027-01-01 (force window overflow) |
+| COPY-2085 | The change in residuals is not finite. — proposed — m3-slice3, 2027-01-01 (residual overflow) |
+| COPY-2086 | SST has not been tested here with SU2. Use Spalart-Allmaras. — proposed — m3-slice3, 2027-01-01 (SU2 emit and harvest) |
+| COPY-2087 | Convergence not judged — proposed — m3-slice3, 2027-01-01 (Run badge) |
+| COPY-2088 | Mesh not proven — proposed — m3-slice3, 2027-01-01 (Run and guided check) |
+| COPY-2089 | SU2 excluded — proposed — m3-slice3, 2027-01-01 (OpenFOAM chart badge) |
+| COPY-2090 | SU2 excluded from the OpenFOAM curve. — proposed — m3-slice3, 2027-01-01 (empty chart, with COPY-2080) |
 | COPY-1980 | Thickness at `<station>` — proposed — st-r2b, 2026-12-30 (Ruling 390: the edited station's thickness field; `SectionThickness.Label`) |
 | COPY-1981 | % chord · mm; All stations · This station (All stations at the start) — proposed — st-r2b, 2026-12-30 (the field's unit switch, and the choice of Ruling 420; `SectionThickness.Unit`, `SectionThickness.Scope`) |
 | COPY-1982 | Thicken 0.5 (button) · Thicken by 0.5 % chord · Thicken by 0.5 mm · Thicken all stations by 0.5 % chord · Thicken all stations by 0.5 mm at `<station>` (its tooltip, Section ▾, the Section menu, the palette) — proposed — st-r2b, 2026-12-30 (`SectionThickness.StepTitle`) |

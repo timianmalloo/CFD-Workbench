@@ -100,7 +100,11 @@ public sealed record ResidualSummary(
     // How far Cl and Cd still are from the value they are settling to, with its margin (FR-075). Null: not settling, too short a
     // history, or a record saved before the check (one that met its criterion; its label says so).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ClDriftToCome = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CdDriftToCome = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CdDriftToCome = null)
+{
+    // Manual harvest passes a detached summary to CriterionShortfall. Saved runs already carry BackendPin.
+    [JsonIgnore] public bool Su2Unjudged { get; init; }
+}
 
 public sealed record CfdRunResources(
     long? Cells,
@@ -157,6 +161,10 @@ public sealed record CfdRunRecord(
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
     public CfdRunState CurrentState => Events[^1].State;
+
+    // Old records can carry passing flags. The backend survives reopening even when the transient summary flag does not.
+    [JsonIgnore]
+    public bool IsSu2 => BackendPin.Backend == "su2";
 }
 
 public sealed record FieldRangeRecord(

@@ -14,6 +14,8 @@ public static class ResultsPerformanceChartBuilder
 {
     public const string TierCfd3d = "cfd";
     public const string TierLocal = "local";
+    private const string Su2Excluded = "SU2 excluded"; // COPY-2089
+    private const string Su2Only = "SU2 excluded from the OpenFOAM curve. " + CfdRunStateMachine.Su2ResultLimits; // COPY-2090
 
     public static SweepChartData BuildForSession(
         AuthoringSession session,
@@ -49,13 +51,14 @@ public static class ResultsPerformanceChartBuilder
         var matching = samples
             .Where(s => string.Equals(s.SourceKind, wantedKind, StringComparison.OrdinalIgnoreCase))
             .ToList();
+        bool excludedSu2 = wantedKind == TierCfd3d && matching.RemoveAll(s => s.IsSu2) > 0;
 
         if (matching.Count == 0)
         {
             return EmptyChart(
                 wantedKind == TierCfd3d ? "OpenFOAM 3D RANS" : Labels.VlmChip,
                 unitPreferences,
-                wantedKind == TierCfd3d
+                excludedSu2 ? Su2Only : wantedKind == TierCfd3d
                     ? "No 3D CFD runs recorded yet. Queue a velocity sweep in Run or Studio to plot 3D RANS Lift & Drag curves."
                     : "No local runs recorded yet. Run an experiment sweep or Evaluate to plot Lift & Drag curves.");
         }
@@ -153,6 +156,7 @@ public static class ResultsPerformanceChartBuilder
         string badge = wantedKind == TierCfd3d
             ? forSurface[^1].MethodTierAndVersion
             : Labels.VlmChip;
+        if (excludedSu2) badge += " · " + Su2Excluded;
 
         return SweepProjection.BuildLiftAndDragChart(
             rows,
@@ -177,13 +181,15 @@ public static class ResultsPerformanceChartBuilder
         var wingRuns = cfdLedger.Runs
             .Where(r => r.Run.Section is null)
             .ToList();
+        // Before surface selection and deduplication, so a newer SU2 point cannot displace OpenFOAM.
+        bool excludedSu2 = wingRuns.RemoveAll(r => r.Run.IsSu2) > 0;
 
         if (wingRuns.Count == 0)
         {
             return EmptyChart(
                 "OpenFOAM 3D RANS",
                 unitPreferences,
-                "No 3D OpenFOAM wing runs recorded yet. Run a 3D CFD velocity sweep to plot Total Lift & Drag across speed.");
+                excludedSu2 ? Su2Only : "No 3D OpenFOAM wing runs recorded yet. Run a 3D CFD velocity sweep to plot Total Lift & Drag across speed.");
         }
 
         string chosenSurface = wingRuns.Any(r => r.Run.Inputs.SurfaceHash == preferredSurfaceHash)
@@ -216,7 +222,7 @@ public static class ResultsPerformanceChartBuilder
 
             if (!admitted)
             {
-                string reason = !intact ? Labels.CfdPayloadFailed : CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
+                string reason = !intact ? Labels.CfdPayloadFailed : CfdRun.CfdRunProjection.StateDisplay(run);
                 rows.Add(new SweepCaseRow(
                     CaseIndex: i,
                     CaseKey: run.RunKey,
@@ -295,6 +301,7 @@ public static class ResultsPerformanceChartBuilder
         string badge = $"{latestPin.Backend} {latestPin.Version} · 3D RANS";
         if (chosenSurface != currentSurfaceHash)
             badge += " (Historical revision)";
+        if (excludedSu2) badge += " · " + Su2Excluded;
 
         return SweepProjection.BuildLiftAndDragChart(
             rows,

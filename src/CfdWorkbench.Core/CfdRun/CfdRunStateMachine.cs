@@ -54,6 +54,8 @@ public static class CfdRunStateMachine
 
     public const string SingleMeshUncertaintyClause = "grid uncertainty not quantified (single mesh)";
 
+    public const string Su2ResultLimits = "convergence not judged · forces compared with nothing · mesh not proven"; // COPY-2080
+
     public static bool IsTerminal(CfdRunState state) => state is
         CfdRunState.Unsupported or
         CfdRunState.Completed or
@@ -185,6 +187,7 @@ public static class CfdRunStateMachine
             if (!double.IsFinite(first) || !double.IsFinite(final) || first <= 0.0 || final < 0.0)
                 throw new ContractError("CFD-RESIDUAL-INVALID", "Non-finite or non-positive initial residual encountered.");
             double ratio = final / first;
+            Guard.Require(double.IsFinite(ratio), "CFD-RESIDUAL-INVALID");
             if (ratio > maxRatio) maxRatio = ratio;
         }
 
@@ -233,7 +236,7 @@ public static class CfdRunStateMachine
     {
         ArgumentNullException.ThrowIfNull(series);
         Guard.Require(window >= 1 && double.IsFinite(cap) && cap > 0, "CFD-RESIDUAL-INVALID");
-        if (series.Count < DriftWindows * window) return null;
+        if (series.Count / DriftWindows < window) return null;
         double[] means = [.. Enumerable.Range(0, DriftWindows).Select(back => WindowStats(series, window, back).Mean)];
         return GeometricRest(means[2], means[1], means[0], cap) is { } now && GeometricRest(means[3], means[2], means[1], cap) is { } before
             ? Math.Max(now, before)
@@ -244,10 +247,17 @@ public static class CfdRunStateMachine
     {
         double earlier = middle - first, step = last - middle;
         double ratio = earlier != 0.0 ? step / earlier : 0.0;
+        Guard.Require(double.IsFinite(earlier) && double.IsFinite(step) && double.IsFinite(ratio), "CFD-RESIDUAL-INVALID");
         // A step under a thousandth of the cap would need a thousand more windows to cross it; its ratio is rounding (a zero lift).
         // A step that turned back (ratio at or below 0) has no geometric rest: the step itself is the estimate.
-        if (Math.Abs(step) <= 1e-3 * cap || ratio <= 0.0) return DriftMargin * Math.Abs(step);
-        return ratio < 0.9 ? DriftMargin * Math.Abs(step) * ratio / (1.0 - ratio) : null;
+        double rest = DriftMargin * Math.Abs(step);
+        if (Math.Abs(step) > 1e-3 * cap && ratio > 0.0)
+        {
+            if (ratio >= 0.9) return null;
+            rest = rest * ratio / (1.0 - ratio);
+        }
+        Guard.Require(double.IsFinite(rest), "CFD-RESIDUAL-INVALID");
+        return rest;
     }
 
     /// <summary>
@@ -257,6 +267,7 @@ public static class CfdRunStateMachine
     public static string? CriterionShortfall(ResidualSummary summary, int? solverLogReadTo = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
+        if (summary.Su2Unjudged) return Su2ResultLimits;
         if (summary.CriterionMet) return null;
         if (summary.TurbulenceBoundingCountInWindow is null)
             return solverLogReadTo is { } last
@@ -280,7 +291,7 @@ public static class CfdRunStateMachine
     public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete, MeshGateResult? meshGate, CfdShapeDeviation? shape = null)
     {
         if (meshGate is not { Passed: true, IsScreenOnly: false }) return null;
-        if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit || summary.TurbulenceBoundingCountInWindow is null) return null;
+        if (!outputsComplete || summary is null || summary.Su2Unjudged || !summary.CriterionMet || summary.RanToIterationLimit || summary.TurbulenceBoundingCountInWindow is null) return null;
         if (!double.IsFinite(summary.MaxInitialResidualRatio)) return null;
         // Only a record saved before the drift check can meet its criterion without an estimate; its label says what was not checked.
         string drift = summary.ClDriftToCome is null || summary.CdDriftToCome is null ? DriftNotCheckedClause + " · " : "";
@@ -305,7 +316,10 @@ public static class CfdRunStateMachine
             if (v > max) max = v;
             sum += v;
         }
-        return (sum / window, 0.5 * (max - min));
+        double halfBand = 0.5 * (max - min);
+        if (!double.IsFinite(sum) || !double.IsFinite(halfBand))
+            throw new ContractError("CFD-RESIDUAL-INVALID", "Force statistics are not finite."); // COPY-2084
+        return (sum / window, halfBand);
     }
 }
 

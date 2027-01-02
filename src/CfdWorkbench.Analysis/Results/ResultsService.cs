@@ -356,9 +356,10 @@ public static class ResultsService
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
         string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
         string? converged = CfdRun.CfdRunProjection.ConvergedLabel(run, intact, shape);
-        string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
+        string stateDisplay = CfdRun.CfdRunProjection.StateDisplay(run);
+        string? limits = run.IsSu2 ? CfdRunStateMachine.Su2ResultLimits : null;
         string evidenceLabel = !intact
-            ? Labels.CfdPayloadFailed
+            ? limits is null ? Labels.CfdPayloadFailed : Labels.CfdPayloadFailed + " · " + limits
             : converged ?? stateDisplay;
 
         var surfaceEv = runEvidence.FirstOrDefault(e => e.Kind == "surface");
@@ -414,12 +415,12 @@ public static class ResultsService
             for (int i = 0; i < cpData.Values.Count; i++)
             {
                 string loc = cpData.Locations is { } locs && i < locs.Count ? locs[i] : $"face {i}";
-                tableEntries.Add((loc, cpData.Values[i], null, "OK"));
+                tableEntries.Add((loc, cpData.Values[i], null, limits ?? "OK"));
             }
         }
         else if (admitted && run.ResidualSummary is { } rs2)
         {
-            string flag = converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet");
+            string flag = limits ?? converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet");
             var (cl, cd, cm) = run.Section is null ? ("wing CL", "wing CD", "wing CM") : ("section Cl", "section Cd", "section Cm");
             tableEntries.Add((cl, rs2.ClWindowMean, null, flag));
             tableEntries.Add((cd, rs2.CdWindowMean, null, flag));
@@ -465,6 +466,7 @@ public static class ResultsService
             SurfaceCpData: cpData,
             SurfaceCfData: cfData)
         {
+            IsSu2 = run.IsSu2,
             HRefMeters = run.Op.HRef
         };
     }
