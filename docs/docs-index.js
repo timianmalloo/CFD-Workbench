@@ -26464,6 +26464,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "30cbcec80cd77f0567b3ae77842a2f48c2908a55bcba30840465806608f095c6"
     },
     {
+      "id": "proof-join-hosted",
+      "path": "docs/proof/join-hosted/join-hosted.md",
+      "title": "A join takes ten checks by name from the hosted run of its exact tree: each is red there on a fault of its own",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@join-short",
+      "phase": "coordination",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Ruling 480: the ten commands of join-hosted.json are green in one Linux run; a fault planted in what each of them checks is red there; a fault that only Windows shows is caught on the laptop.",
+      "tags": [
+        "join",
+        "ci",
+        "readiness",
+        "proof"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "207d0d6618453f96652b3cd030ab36fb291a9ef26c645e8d18e615b22cfc99bd"
+    },
+    {
       "id": "proof-legacy-gate-retarget",
       "path": "docs/proof/legacy-gate-retarget.md",
       "title": "Legacy gate retarget — the adapters gate's applied-contrast step moves from the pre-shell window to the shell matrix",
@@ -40209,5 +40235,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ffc50be89f1a2dd0bc586f0cb463bce8b691f21f954925dddac08da15b90d258"
+  "graphSha256": "f2c45a5f7e74c167623885b709d7d5e1a1e7d171840496d778a1e4c73e9ca57b"
 };

@@ -1,0 +1,26 @@
+{
+  "what": "The commands of join.json that a join may take from the hosted run of its exact tree (Ruling 480 D1). One row is one command and the name of its step in the job `docs` of .github/workflows/tests.yml. Nothing else is ever taken. `programs` are the files whose change can make the command end otherwise on Windows than on Linux: the command itself, and each program and list that it starts or copies; a folder stands for all files in it. A merge that changes one of them runs the command here. tools/join_hosted.py holds the rules.",
+  "rows": [
+    {"command": ["python3", "tools/check-docs.py"], "step": "Documentation graph and repository checks",
+     "programs": ["tools", "docs/ai-forward-pack/scripts", "cases/tools"]},
+    {"command": ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py", "--skip", "verify-application-core.py", "verify-application-adapters.py"], "step": "The gates of the join",
+     "programs": ["docs/ai-forward-pack/scripts", "tools/verify-*.py", "tools/xmsg.py"]},
+    {"command": ["tools/readiness-ring.sh", "--self-test"], "step": "Readiness-ring step self-test (Ruling 297)",
+     "programs": ["tools/*.sh", "tools/hooks", "tools/check-push-range.py", "tools/check-proof-pii.py", "tools/push-range-allow.txt", "tools/merge-defect-register.py",
+                  "docs/ai-forward-pack/scripts/coord_rulings.py", "tests/readiness-known-failures.txt"]},
+    {"command": ["python3", "docs/ai-forward-pack/scripts/conductor-join.py", "--self-test"], "step": "Join tool self-test",
+     "programs": ["docs/ai-forward-pack/scripts", "tools/join_repeat.py"]},
+    {"command": ["tools/join-ring.sh", "--self-test"], "step": "Join-ring step self-test",
+     "programs": ["tools/*.sh"]},
+    {"command": ["tools/laptop-checks.sh", "--self-test"], "step": "Laptop checks self-test",
+     "programs": ["tools/*.sh"]},
+    {"command": ["tools/desktop-daily.sh", "--self-test"], "step": "Daily run self-test",
+     "programs": ["tools/*.sh", "tools/join_hosted.py", "tools/check-hosted-run.py", "tools/ci_whole_run.py", "tools/ci_desktop.py"]},
+    {"command": ["python3", "tools/join_repeat.py", "--self-test"], "step": "Join repeat self-test",
+     "programs": ["tools/join_repeat.py", "tests/laptop-checks.txt"]},
+    {"command": ["python3", "docs/ai-forward-pack/scripts/xaml-token-lint.py", "--root", ".", "src/CfdWorkbench.Desktop"], "step": "XAML token lint",
+     "programs": ["docs/ai-forward-pack/scripts/xaml-token-lint.py"]},
+    {"command": ["python3", "tools/check-event-subscribers.py"], "step": "Event subscribers",
+     "programs": ["tools/check-event-subscribers.py"]}
+  ]
+}

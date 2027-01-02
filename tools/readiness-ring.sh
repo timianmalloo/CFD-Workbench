@@ -13,6 +13,9 @@
 #   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every join and push; its output
 #                                        says how long it took: 91 to 112 s beside other work on the ARM64 laptop)
 #
+#   tools/readiness-ring.sh --kill-part  the one part of the self-test that Windows has for itself (readiness_kill_tree), about 5 s: a
+#                                        join that takes the self-test from its hosted run still runs this here (tools/join_hosted.py)
+#
 # The last line gives the wall time and the counts of each harness. tests/test_harness_modes.py fails when a harness has a
 # readiness mode that is not named here.
 #
@@ -187,6 +190,27 @@ readiness_run_bounded() {
     sleep 1
   done
   wait "$pid"
+}
+
+# A hung program that started a program of its own: both must be dead after the limit. The inner one is out of reach of the process
+# group on Windows, so there only taskkill ends it.
+readiness_kill_part() {
+  local dir py inner alive=0
+  py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "KILL-PART red: $py"; return 1; }
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-kill.XXXXXX") || return 1
+  printf '%s\n' 'import subprocess, sys, time' 'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])' \
+    'open("inner", "w").write(str(child.pid))' 'time.sleep(60)' > "$dir/hang.py"
+  readiness_run_bounded 3 "$dir/log" "$dir" $py hang.py
+  inner=$(cat "$dir/inner" 2>/dev/null)
+  sleep 1
+  if [ -r /proc/self/winpid ]; then ps -W | awk -v pid="$inner" '{ sub(/^[A-Z] /, "") } $4 == pid { found = 1 } END { exit !found }' && alive=1
+  else kill -0 "$inner" 2>/dev/null && alive=1; fi
+  if [ "$alive" -eq 1 ] && [ -r /proc/self/winpid ]; then taskkill //F //PID "$inner" > /dev/null 2>&1; fi
+  rm -rf "$dir"
+  if [ "${READINESS_TIMED_OUT:-0}" -ne 1 ] || [ -z "$inner" ] || [ "$alive" -eq 1 ]; then
+    echo "KILL-PART red: limit reached ${READINESS_TIMED_OUT:-0}, the inner program ${inner:-was not started}, alive $alive"; return 1
+  fi
+  echo "KILL-PART a hung program and the one that it started are dead after the limit"
 }
 
 # root. The join ends in a push: red unless git runs the committed pre-push hook in this clone (PUSH-RANGE).
@@ -425,6 +449,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     "$(bash "$READINESS_HERE/ensure-python.sh" --check)" "$READINESS_HERE/check-push-range.py" --self-test
   expect "the merge driver of the defect register gets a Python that runs (tools/install-merge-drivers.sh)" 0 "4 rows, 0 red" \
     bash "$READINESS_HERE/install-merge-drivers.sh" --self-test
+  expect "a hung program of Windows is ended with the one that it started" 0 "KILL-PART a hung program" bash "${BASH_SOURCE[0]}" --kill-part
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
@@ -513,12 +538,13 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 48 ]; then echo "SELFTEST FAIL $total of 48 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 49 ]; then echo "SELFTEST FAIL $total of 49 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   if [ "${1:-}" = "--self-test" ]; then join_ring_step readiness_self_test; exit $?; fi
+  if [ "${1:-}" = "--kill-part" ]; then readiness_kill_part; exit $?; fi
   readiness_main; exit $?
 fi

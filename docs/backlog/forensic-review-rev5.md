@@ -92,3 +92,4 @@ Do these as **one round** with one owner. They share `StudioWorkspaceView.Wing.c
 ## Close these older rows
 
 Read in the source and fixed: FR-200, FR-204, FR-210, FR-212, FR-222, FR-226, FR-319, FR-321, FR-322, FR-323, FR-332. The others that are done by their join text are in the continuation plan and need one look each.
+| FR-9999 | done today | P1 | planted | x |

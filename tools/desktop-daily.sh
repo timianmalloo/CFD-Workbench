@@ -2,14 +2,39 @@
 # One whole Desktop harness on the laptop, on main, after the last join of each day that has one (Ruling 436): the hosted runs
 # have no GPU for the windows and 100 % scale only.
 #
-#   tools/desktop-daily.sh              builds and runs Release of main in a detached worktree (~7 min, alone) and records it
-#   tools/desktop-daily.sh --remind     says whether the last day with joins has its run; the join prints this, and it stops nothing
+# After it, in the same worktree, each thing that a join takes from its hosted run (docs/coordination/join-hosted.json; Ruling 480),
+# because the machine that showed it there is not this laptop.
+#
+#   tools/desktop-daily.sh              builds and runs Release of main in a detached worktree (~7 min and ~12 min, alone) and records it
+#   tools/desktop-daily.sh --remind     says what the last day with joins has of it. The joins read the same records (tools/join_hosted.py):
+#                                       without them a join takes nothing from a hosted run, and what was red must be green in the join
 #   tools/desktop-daily.sh --self-test  scratch repositories (every join; a few seconds)
 #
-# The record: <primary>/.tmp-readiness/desktop-daily.tsv, one line a run: time, commit, exit, passed, failed. Not in git.
+# It refuses to start while a join or a solve has the laptop, and while the laptop is loaded.
+# The records, not in git: <primary>/.tmp-readiness/desktop-daily.tsv, one line a run: time, commit, exit, passed, failed; and
+# join-hosted-daily.tsv beside it, one line for each thing: time, commit, command, exit, seconds.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$here/join-ring.sh"
+
+daily_python() { bash "$here/ensure-python.sh" --check; }
+daily_load() { "$(daily_python)" "$here/dispatch-gate.py" --running 0 | tail -1; }
+daily_pause() { sleep 10; }
+daily_hosted() { (cd "$1" && "$(daily_python)" tools/join_hosted.py --daily "$2"); }   # worktree, folder of the records
+
+# primary. A daily run beside other work would judge the other work.
+daily_quiet() {
+  local busy load try
+  for busy in JOIN-PENDING SOLVER-BUSY; do
+    if [ -e "$1/.tmp-cfd/$busy" ]; then echo "DAILY-REFUSED $busy: $(head -1 "$1/.tmp-cfd/$busy" | cut -c1-120)"; return 1; fi
+  done
+  for try in 1 2 3 4 5 6; do
+    load=$(daily_load)
+    case "$load" in "GO "*) echo "DAILY-LOAD $load"; return 0;; esac
+    [ "$try" -eq 6 ] || daily_pause
+  done
+  echo "DAILY-REFUSED the laptop is loaded, six looks: ${load:-no answer}"; return 1
+}
 
 daily_build() { (cd "$1" && dotnet build tests/CfdWorkbench.Desktop.Tests/CfdWorkbench.Desktop.Tests.csproj -c Release -nologo -v q); }
 
@@ -32,6 +57,7 @@ daily_run() {  # repo
   primary=$(join_ring_primary "$root") || { echo "DAILY-FAIL git cannot name the primary checkout"; return 1; }
   unset CFD_TEST_ONLY CFD_HOSTED_RUN CFD_TEST_CHILD_WRAPPER CFDW_JOIN_RUN
   join_ring_may_start "$root" || return 1
+  daily_quiet "$primary" || return 1
   head=$(git -C "$primary" rev-parse --verify -q 'refs/heads/main^{commit}' 2>/dev/null) || { echo "DAILY-FAIL git cannot name HEAD of main"; return 1; }
   mkdir -p "$primary/.tmp-readiness"
   pid="${BASHPID:-$$}"; lock="$primary/.tmp-readiness/desktop-daily.lock"; wt="$primary/.tmp-readiness/daily-${head:0:12}-$pid"
@@ -51,31 +77,17 @@ daily_run() {  # repo
   if [ "$rc" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "DAILY-FAIL Desktop harness exited 0 with zero PASS lines; nothing recorded"; return 1; fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%FT%T%z)" "$head" "$rc" "$passed" "$failed" >> "$primary/.tmp-readiness/desktop-daily.tsv"
   tail -1 "$primary/.tmp-readiness/desktop-daily.tsv"; grep '^FAIL ' "$log" | cut -c1-300 || true
+  [ "$failed" -eq 0 ] || [ "$rc" -ne 0 ] || rc=1
+  daily_hosted "$wt" "$primary/.tmp-readiness" || rc=1
   return "$rc"
 }
 
-# repo, today (YYYY-MM-DD). The last day before today with a join on main, and whether a green whole run holds its last join.
-daily_remind() {
-  local root="$1" today="$2" primary day last record commit rc passed failed
-  primary=$(join_ring_primary "$root") || { echo "DAILY-DESKTOP unknown: git cannot name the primary checkout"; return 0; }
-  record="$primary/.tmp-readiness/desktop-daily.tsv"
-  read -r last day < <(git -C "$root" log --first-parent --grep='^chore(join):' --date=format-local:%Y-%m-%d --format='%H %cd' main 2>/dev/null |
-    awk -v today="$today" '$2 < today { print; exit }')
-  if [ -z "${last:-}" ]; then echo "DAILY-DESKTOP no join before $today"; return 0; fi
-  if [ -f "$record" ]; then
-    while IFS=$'\t' read -r _ commit rc passed failed; do
-      if [ "$rc" = 0 ] && [ "$failed" = 0 ] && [ "${passed:-0}" -gt 0 ] 2>/dev/null &&
-        git -C "$root" merge-base --is-ancestor "$last" "$commit" 2>/dev/null; then
-        echo "DAILY-DESKTOP $day has its whole Desktop run on the laptop (${commit:0:12})"; return 0
-      fi
-    done < "$record"
-  fi
-  echo "DAILY-DESKTOP MISSING: $day had joins (the last is ${last:0:12}), and no green whole Desktop run on this machine holds them. Run tools/desktop-daily.sh"
-}
+# repo, today (YYYY-MM-DD). One reader of the records for the reminder and for the join: tools/join_hosted.py.
+daily_remind() { "$(daily_python)" "$here/join_hosted.py" --remind "$@"; }
 
 daily_self_test() {
   join_ring_own_environment
-  local dir repo fails=0 rows=0 out first head_now tsv rc before after tab=$'\t' build_log stub_exe started_file lock
+  local busy dir repo fails=0 rows=0 out first head_now tsv rc before after tab=$'\t' build_log stub_exe started_file lock
   dir=$(mktemp -d "${TMPDIR:-/tmp}/desktop-daily.XXXXXX") || return 1; repo="$dir/repo"; tsv="$repo/.tmp-readiness/desktop-daily.tsv"
   check() { rows=$((rows + 1)); if [ "$2" -eq 0 ]; then echo "SELFTEST PASS $1"; else echo "SELFTEST FAIL $1: $3"; fails=$((fails + 1)); fi; }
   row() { out=$(daily_remind "$repo" 2030-01-03); case "$out" in *"$2"*) check "$1" 0 "";; *) check "$1" 1 "wanted \"$2\", got $out";; esac; }
@@ -83,13 +95,16 @@ daily_self_test() {
   git init -q -b main "$repo"; git -C "$repo" config user.name t; git -C "$repo" config user.email t@example.invalid; git -C "$repo" config commit.gpgsign false; git -C "$repo" config core.autocrlf false
   commit 2030-01-01 base; row "no join yet" "no join before"
   commit 2030-01-02 "chore(join): one"; first=$(git -C "$repo" rev-parse HEAD); row "a day with a join and no run" "MISSING: 2030-01-02"
-  mkdir -p "$repo/.tmp-readiness"; printf 't\t%s\t1\t9\t1\n' "$first" > "$tsv"; row "a red run does not count" "MISSING"
-  printf 't\t%s\t0\t0\t0\n' "$first" >> "$tsv"; row "a zero-pass run does not count" "MISSING"
+  mkdir -p "$repo/.tmp-readiness"; printf 't\t%s\t1\t9\t1\n' "$first" > "$tsv"; row "a red run is red" "DAILY-DESKTOP RED"
+  printf 't\t%s\t0\t0\t0\n' "$first" >> "$tsv"; row "a zero-pass run is red" "DAILY-DESKTOP RED"
   printf 't\t%s\t0\t9\t0\n' "$first" >> "$tsv"; row "a green run of the last join" "2030-01-02 has its whole Desktop run"
   commit 2030-01-02 "chore(join): two"; row "a later join of that day" "MISSING"
   commit 2030-01-03 "chore(join): today"; printf 't\t%s\t0\t9\t0\n' "$(git -C "$repo" rev-parse HEAD)" >> "$tsv"
   row "a run that holds a later commit" "2030-01-02 has its whole Desktop run"
 
+  # The machine and the second half are stubs here; the rows below change them.
+  daily_load() { echo "${LOAD:-GO load=1}"; }; daily_pause() { :; }
+  daily_hosted() { echo "$1 $2" > "$dir/hosted-ran"; return "${HOSTED_RC:-0}"; }
   # FR-367: detached worktree build/run of main, lock folder, cleanup on pass and failure.
   mkdir -p "$repo/src" "$dir/bin"; echo 'class A {}' > "$repo/src/A.cs"
   git -C "$repo" add src/A.cs; GIT_COMMITTER_DATE="2030-01-03T12:05:00" git -C "$repo" commit -q -m "add source"
@@ -117,6 +132,10 @@ daily_self_test() {
   mkdir -p "$repo/.tmp-cfd"; echo "runner-1 join-1 2030-01-03T12:00:00Z" > "$repo/.tmp-cfd/JOIN-HOLD"
   run_refused "JOIN-HOLD refuses build and run, writes no record" "RUN-REFUSED join-hold:" no no; rm -f "$repo/.tmp-cfd/JOIN-HOLD"
   BUILD_FAIL=1 run_refused "failed build is red, never starts exe, writes no record, removes worktree" "DAILY-FAIL Release build" no yes
+  LOAD="WAIT load=9" run_refused "a loaded laptop: no build, no run, no record" "DAILY-REFUSED the laptop is loaded" no no
+  for busy in JOIN-PENDING SOLVER-BUSY; do
+    echo "someone" > "$repo/.tmp-cfd/$busy"; run_refused "$busy refuses the daily run" "DAILY-REFUSED $busy: someone" no no; rm -f "$repo/.tmp-cfd/$busy"
+  done
   plant_exe 'exit 0'; run_refused "zero PASS lines is red, writes no record, removes worktree" "zero PASS lines" yes yes
 
   rm -f "$tsv" "$build_log" "$started_file"; plant_exe 'echo "PASS A"' 'echo "PASS B"'; out=$(call_daily "$repo" 2>&1); rc=$?
@@ -124,6 +143,13 @@ daily_self_test() {
     grep -qF "daily-${head_now:0:12}-" "$build_log" && grep -qF "build tests/CfdWorkbench.Desktop.Tests/CfdWorkbench.Desktop.Tests.csproj -c Release" "$build_log" &&
     grep -qF "daily-${head_now:0:12}-" "$started_file"
   check "a good run builds and runs in a detached worktree, records main HEAD, and removes it" $? "rc=$rc build=$(cat "$build_log" 2>/dev/null) tsv=$(cat "$tsv" 2>/dev/null) out=$(printf '%s' "$out" | tr '\n' ' ')"
+
+  grep -q "/daily-${head_now:0:12}-[0-9]* .*/.tmp-readiness$" "$dir/hosted-ran"
+  check "the things of the hosted run follow in the same worktree" $? "$(cat "$dir/hosted-ran" 2>/dev/null)"
+  HOSTED_RC=1 call_daily "$repo" > /dev/null 2>&1; rc=$?; check "a red one of them makes the daily run red" $((rc == 1 ? 0 : 1)) "rc=$rc"
+  rm -f "$dir/hosted-ran"; plant_exe 'echo "PASS A"' 'echo "FAIL B x"' 'exit 1'; call_daily "$repo" > /dev/null 2>&1; rc=$?
+  [ "$rc" -eq 1 ] && [ -f "$dir/hosted-ran" ] && tail -1 "$tsv" | grep -q "${tab}1${tab}1${tab}1$"
+  check "a red Desktop run is recorded, and they follow all the same" $? "rc=$rc tsv=$(tail -1 "$tsv")"
 
   rm -f "$tsv" "$build_log" "$started_file"; echo 'class A { int dirty; }' > "$repo/src/A.cs"
   plant_exe 'echo "class A { int mid; }" > "$DAILY_PRIMARY/src/A.cs"' \
@@ -168,7 +194,7 @@ daily_self_test() {
   TARGET_REPO="$broken" run_refused "failed git worktree add leaves no half-made folder" "DAILY-FAIL git could not create worktree" no no
 
   rm -rf "$dir"
-  if [ "$rows" -ne 17 ]; then echo "SELFTEST FAIL $rows of 17 rows ran"; fails=$((fails + 1)); fi
+  if [ "$rows" -ne 23 ]; then echo "SELFTEST FAIL $rows of 23 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $rows rows, $fails red"
   [ "$fails" -eq 0 ]
 }

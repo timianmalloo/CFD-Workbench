@@ -15,6 +15,9 @@
 # With CFDW_HOSTED_RUN=<run id> the join rests on a hosted run of the exact merge (Rulings 433 and 436): the run is judged by
 # tools/check-hosted-run.py, and the laptop builds and runs tools/laptop-checks.sh alone. A refused run is a red; the whole ring
 # is not run in its place, so that nobody takes one for the other. The readiness ring follows in both cases.
+# When the last daily Desktop run was red (tools/desktop-daily.sh), such a join runs the whole Desktop harness here too (Ruling 480).
+# CFDW_QUIET_SINCE=<seconds of the epoch>: since when the join lets no step of an author start. The timed checks wait until 60 s have
+# passed since then; what the join does before them counts, so a join waits only for the rest.
 # Bash 3.2-safe. Exit: the ring's own exit status, 1 when the ring is refused, else 0.
 
 # stdin: changed paths, one per line. Prints the code paths (those that need the ring), none when docs-only.
@@ -213,14 +216,57 @@ join_ring_hosted_judge() { "$(bash tools/ensure-python.sh --check)" tools/check-
 join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
 join_ring_laptop() { bash tools/laptop-checks.sh; }
 join_ring_remind() { bash tools/desktop-daily.sh --remind; }
+join_ring_desktop_owed() { "$(bash tools/ensure-python.sh --check)" tools/join_hosted.py --desktop-owed .; }
+join_ring_sleep() { sleep "$1"; }
+
+# The whole Desktop harness, as the daily run has it. Its timed checks are in it.
+join_ring_desktop_whole() {
+  local exe=tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests log=.tmp-readiness/desktop-owed.log rc=0
+  [ -f "$exe.exe" ] && exe="$exe.exe"
+  CFD_DESKTOP_SLOTS_BASELINE=$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 )) "$exe" --harness < /dev/null > "$log" 2>&1 || rc=$?
+  grep '^FAIL ' "$log" | cut -c1-300
+  echo "DESKTOP-WHOLE $(grep -c '^PASS ' "$log") passed, $(grep -c '^FAIL ' "$log") failed, exit $rc"
+  [ "$rc" -eq 0 ] && grep -q '^PASS ' "$log" && ! grep -q '^FAIL ' "$log"
+}
+
+# The rest of the 60 s of quiet before the timed checks.
+join_ring_settle() {
+  local since="${CFDW_QUIET_SINCE:-}" now rest=60
+  [ -n "$since" ] || return 0
+  now=$(date +%s)
+  case "$since" in *[!0-9]*) ;; *) [ "$since" -gt "$now" ] || rest=$((60 - (now - since)));; esac
+  if [ "$rest" -gt 0 ]; then echo "RING-SETTLE $rest s before the timed checks"; join_ring_sleep "$rest"; fi
+}
+
+# run id, what its judge said. What the audit entry says: the run, each thing that this join took from it by name (tools/join_hosted.py),
+# and the notes of the judge: a red attempt before this one, the slow suites. A line of another commit is of another join.
+join_ring_tell() {
+  local head took count note
+  mkdir -p .tmp-readiness
+  head=$(git rev-parse HEAD 2>/dev/null)
+  took=$(awk -v head="$head" -v run="$1" '$1 == head && $2 == run { $1 = ""; $2 = ""; sub(/^ +/, ""); print }' .tmp-readiness/hosted-took.txt 2>/dev/null | sort -u)
+  count=$(printf '%s\n' "$took" | grep -c .)
+  if [ "$count" -eq 0 ]; then echo "$1" > .tmp-readiness/hosted-run.txt
+  else echo "$1, which showed $count thing(s) that did not run here: $(printf '%s' "$took" | paste -sd';' - | sed 's/;/; /g')" > .tmp-readiness/hosted-run.txt; fi
+  note=$(printf '%s\n' "${2:-}" | tr -d '\r' | sed -n 's/^HOSTED-NOTE //p' | paste -sd'|' - | sed 's/|/; /g')
+  if [ -n "$note" ]; then echo "$(cat .tmp-readiness/hosted-run.txt). Of that run: $note" > .tmp-readiness/hosted-run.txt; fi
+}
 
 # run id, in the repo. The join that rests on a hosted run.
 join_ring_hosted() {
-  if ! join_ring_hosted_judge "$1"; then echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
-  mkdir -p .tmp-readiness; echo "$1" > .tmp-readiness/hosted-run.txt   # judged: conductor-join.py puts it into the audit entry
+  local owed told
+  if told=$(join_ring_hosted_judge "$1"); then printf '%s\n' "$told"; else printf '%s\n' "$told"; echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
+  join_ring_tell "$1" "$told"   # judged: conductor-join.py puts it into the audit entry
   unset CFDW_JOIN_RUN
   if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
+  join_ring_settle
   if ! join_ring_laptop; then echo "RING-RED a check of the laptop"; return 1; fi
+  owed=0; join_ring_desktop_owed || owed=$?
+  case "$owed" in
+    0) ;;
+    3) if ! join_ring_desktop_whole; then echo "RING-RED the whole Desktop harness, which was red in the last daily run"; return 1; fi;;
+    *) echo "RING-RED the daily Desktop record cannot be read"; return 1;;
+  esac
   echo "RING-GREEN on the hosted run $1 and the checks of the laptop"
 }
 
@@ -232,7 +278,10 @@ join_ring_main() {
   root="${JOIN_RING_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
-    skip*) join_ring_forget "$root"; echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
+    skip*) join_ring_forget "$root"
+      # A documents join takes its checks by name too, so its audit entry names them; the run was judged by each of them.
+      if [ -n "${CFDW_HOSTED_RUN:-}" ] && grep -q "^$(git -C "$root" rev-parse HEAD) $CFDW_HOSTED_RUN " "$root/.tmp-readiness/hosted-took.txt" 2>/dev/null; then (cd "$root" && join_ring_tell "$CFDW_HOSTED_RUN" "$(join_ring_hosted_judge "$CFDW_HOSTED_RUN")"); fi
+      echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
   esac
   if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
   cd "$root"
@@ -256,10 +305,10 @@ join_ring_main() {
 # 13 rows were red). So each self-test of a join sets these variables first and then clears them: without the clearing it is red
 # everywhere, and not first in a real join.
 join_ring_own_environment() {
-  export CFDW_HOSTED_RUN=7654321 CFDW_HOSTED_PROOF_READ=nobody CFDW_JOIN_RUN=1 CFD_HOSTED_RUN=1 CFD_REQUIRE_GPU=1 CFD_TEST_ONLY=none
+  export CFDW_HOSTED_RUN=7654321 CFDW_HOSTED_PROOF_READ=nobody CFDW_JOIN_RUN=1 CFDW_QUIET_SINCE=1 CFD_HOSTED_RUN=1 CFD_REQUIRE_GPU=1 CFD_TEST_ONLY=none
   join_ring_clear_environment
 }
-join_ring_clear_environment() { unset CFDW_HOSTED_RUN CFDW_HOSTED_PROOF_READ CFDW_JOIN_RUN CFD_HOSTED_RUN CFD_REQUIRE_GPU CFD_TEST_ONLY; }
+join_ring_clear_environment() { unset CFDW_HOSTED_RUN CFDW_HOSTED_PROOF_READ CFDW_JOIN_RUN CFDW_QUIET_SINCE CFD_HOSTED_RUN CFD_REQUIRE_GPU CFD_TEST_ONLY; }
 
 join_ring_self_test() {
   join_ring_own_environment
@@ -457,27 +506,55 @@ join_ring_self_test() {
     local out code said label wanted kept="$repo/.tmp-readiness"
     said="$work/said"; mkdir -p "$kept" "$repo/.tmp-tests"
     join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "$DECIDE"; }
-    join_ring_hosted_judge() { echo "judge $1" >> "$said"; [ "${RED:-}" != judge ]; }
+    join_ring_hosted_judge() { echo "judge $1" >> "$said"; printf '%s' "${NOTES:-}"; [ "${RED:-}" != judge ]; }
     join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
+    join_ring_desktop_owed() { case "${RED:-}" in owed|whole) return 3;; record) return 1;; esac; }
+    join_ring_desktop_whole() { echo whole >> "$said"; [ "$RED" != whole ]; }
+    join_ring_sleep() { echo "sleep $1" >> "$said"; }
     JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo \"tests gpu=[\${CFD_REQUIRE_GPU:-}] hosted=[\${CFD_HOSTED_RUN:-}]\" >> '$said'" \
       "printf '%s\\n' 'FIGURES A 1; 2; 3' 'FIGURES made 9' 'MEASURE plan held-drag 9; canvas 1' 'PASS A' > '$repo/.tmp-tests/Desktop-harness.log'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
     while IFS='|' read -r label DECIDE run RED code wanted; do
       : > "$said"; echo old > "$kept/laptop-figures.txt"; echo old > "$kept/hosted-run.txt"
-      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?
+      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; CFDW_QUIET_SINCE=unknown; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?
       echo "figures=[$(paste -sd+ "$kept/laptop-figures.txt" 2>/dev/null)] run=[$(cat "$kept/hosted-run.txt" 2>/dev/null)]" >> "$said"
       if [ "$got" -eq "$code" ] && [ "$(tr '\n' ' ' < "$said")" = "$wanted " ]; then result 0 "$label"
       else result 1 "$label" "expected exit $code and '$wanted', got exit $got and '$(tr '\n' ' ' < "$said")'"; fi
     done <<< "no hosted run: the whole ring, on the real GPU, no check left out|run x|||0|remind tests gpu=[1] hosted=[] figures=[FIGURES A 1; 2; 3+MEASURE plan held-drag 9] run=[]
-a hosted run that stands: the laptop's checks alone|run x|77||0|remind judge 77 build laptop join=[] figures=[] run=[77]
+a hosted run that stands: the laptop's checks alone|run x|77||0|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
 a refused hosted run is a red, and nothing runs|run x|77|judge|1|remind judge 77 figures=[] run=[]
 a red build|run x|77|build|1|remind judge 77 build figures=[] run=[77]
-a red check of the laptop|run x|77|laptop|1|remind judge 77 build laptop join=[] figures=[] run=[77]
+a red check of the laptop|run x|77|laptop|1|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
+a last daily Desktop run that was red: the whole harness here too|run x|77|owed|0|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
+and when it is red here the join stops|run x|77|whole|1|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
+a daily record that cannot be read|run x|77|record|1|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
 a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]"
+    # What the join took by name goes into its audit entry: of this commit and this run alone, each thing once.
+    local head; git -C "$repo" symbolic-ref HEAD "$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' refs/heads)"   # a branch of the planted histories
+    head=$(git -C "$repo" rev-parse HEAD)
+    printf '%s\n' "$head 77 a --x" "0000 77 old" "$head 78 of another run" "$head 77 b" "$head 77 a --x" > "$kept/hosted-took.txt"
+    for DECIDE in "run x" "skip docs/a.md"; do
+      RED="" CFDW_HOSTED_RUN=77 join_ring_main > /dev/null 2>&1
+      wanted="77, which showed 2 thing(s) that did not run here: a --x; b"
+      [ "$(cat "$kept/hosted-run.txt")" = "$wanted" ]; result $? "the things that were taken are named ($DECIDE)" "expected '$wanted', got '$(cat "$kept/hosted-run.txt")'"
+    done
+    NOTES=$'HOSTED-NOTE attempt 1 was not green: b failure\r\nHOSTED-NOTE SLOW --a 130 s\nHOSTED-RUN 77 x\n'; rm -f "$kept/hosted-took.txt"
+    DECIDE="run x" RED="" CFDW_HOSTED_RUN=77 join_ring_main > /dev/null 2>&1; NOTES=""
+    wanted="77. Of that run: attempt 1 was not green: b failure; SLOW --a 130 s"
+    [ "$(cat "$kept/hosted-run.txt")" = "$wanted" ]; result $? "a red attempt before, and the slow suites, are named" "expected '$wanted', got '$(cat "$kept/hosted-run.txt")'"
+    # The quiet before the timed checks: what has passed since no step of an author starts any more counts.
+    while IFS='|' read -r label since wanted; do
+      : > "$said"; CFDW_QUIET_SINCE="$since" join_ring_settle > /dev/null; got=$(paste -sd' ' "$said")
+      case "$got" in $wanted) result 0 "$label";; *) result 1 "$label" "expected '$wanted', got '$got'";; esac
+    done <<< "quiet since 20 s: the rest of the minute|$(($(date +%s) - 20))|sleep [34]?
+quiet since two minutes: no wait|$(($(date +%s) - 120))|
+a time that is no number: the whole minute|soon|sleep 60
+a time to come: the whole minute|$(($(date +%s) + 900))|sleep 60
+nobody said since when: no wait||"
   }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:6"
+  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:17"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)
