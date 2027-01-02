@@ -112,6 +112,32 @@ internal static class SectionsTests
         }
         Console.WriteLine($"MEASURE placer own={own} kept={kept}");
         Equal(true, kept > 0 && kept < own / 2);
+
+        var wings = WingFamily.All();
+        Equal(88, wings.Count);
+        double[] wingEtas = [0, 0.27, 0.55, 0.88, 1], wingXs = [0, 0.15, 0.5, 1];
+        foreach (var wing in wings)
+        {
+            byte[] wingSource = wing.Source();
+            var wingPlacer = new Placement.SectionPlacer(wingSource);
+            var direct = Placement.PlacedSections(wingSource, wingEtas, wingXs);
+            _ = wingPlacer.PlacedSections([0, 0.5, 1], [0, 0.3, 1], CancellationToken.None);
+            var cached = wingPlacer.PlacedSections(wingEtas, wingXs, CancellationToken.None);
+            for (int s = 0; s < wingEtas.Length; s++)
+            {
+                Equal(direct[s].Eta, cached[s].Eta);
+                Equal(direct[s].Assignment, cached[s].Assignment);
+                for (int i = 0; i < wingXs.Length; i++)
+                {
+                    SameBits(wing.Name + " uX", direct[s].Upper[i].X, cached[s].Upper[i].X);
+                    SameBits(wing.Name + " uY", direct[s].Upper[i].Y, cached[s].Upper[i].Y);
+                    SameBits(wing.Name + " uZ", direct[s].Upper[i].Z, cached[s].Upper[i].Z);
+                    SameBits(wing.Name + " lX", direct[s].Lower[i].X, cached[s].Lower[i].X);
+                    SameBits(wing.Name + " lY", direct[s].Lower[i].Y, cached[s].Lower[i].Y);
+                    SameBits(wing.Name + " lZ", direct[s].Lower[i].Z, cached[s].Lower[i].Z);
+                }
+            }
+        }
     }
 
     private static void SameMidline(string path, int stations, int chordSamples)
