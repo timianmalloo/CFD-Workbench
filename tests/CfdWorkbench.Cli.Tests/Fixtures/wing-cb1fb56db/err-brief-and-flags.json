@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "code": "WING-BRIEF-INVALID",
+  "reason": "Specify either --brief \u003Cfile.json\u003E or brief flags, not both."
+}

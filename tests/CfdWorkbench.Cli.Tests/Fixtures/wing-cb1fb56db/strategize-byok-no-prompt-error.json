@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "code": "WING-BYOK-INVALID",
+  "reason": "Option --prompt \u003Ctext\u003E is required when --byok is enabled."
+}

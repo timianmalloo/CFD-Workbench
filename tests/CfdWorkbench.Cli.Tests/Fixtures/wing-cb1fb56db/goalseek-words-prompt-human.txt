@@ -1,0 +1,6 @@
+WING GOAL-SEEK | downwind | ITTC salt water at 15 C (default) | Seed: 42 | Status: Tier2UnverifiedFor3dRans
+Rank | Archetype            | Sections (R/M/T)               | DragN [N2..N4]   | V_crit | Guard
+  #1 | Elliptical Gull Glide | cfdw-glide-root-115/cfdw-surf-105/cfdw-tip-ramp-084 | 37.82 [37.82..35.21] | 21.3kn | OK
+  #2 | Reflex Surf-Hybrid Glide | cfdw-surf-118/cfdw-surf-105/cfdw-tip-ramp-084 | 38.75 [38.75..36.36] | 24.2kn | OK
+Each wing is a recipe for your brief, measured. Workbench did not search for a better one.
+Note: Low-order Tier-2 screening output (Tier2UnverifiedFor3dRans) — 3D RANS verification required.

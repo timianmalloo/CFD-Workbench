@@ -540,7 +540,8 @@ internal static class WingCouncilCliTests
         string file = Path.Combine(dir, "stored.json");
         var brief = JsonNode.Parse(await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--json"]))!;
         await File.WriteAllTextAsync(file, brief.ToJsonString());
-        await InvokeAsync(2, null, "wing", "strategize", "--brief", file, "--prompt", "fresh water at 22 °C");
+        string replaced = await InvokeAsync(0, null, "wing", "strategize", "--brief", file, "--prompt", "fresh water at 22 °C");
+        Require(replaced.Contains("fresh water at 22 C") && replaced.Contains("replaces 15 C of the saved brief"), replaced);
         brief["water"]!["temperatureC"] = 22;
         await File.WriteAllTextAsync(file, brief.ToJsonString());
         await InvokeAsync(2, null, "wing", "strategize", "--brief", file);

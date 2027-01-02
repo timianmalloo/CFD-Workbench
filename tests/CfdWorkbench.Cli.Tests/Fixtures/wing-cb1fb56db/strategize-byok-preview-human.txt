@@ -1,0 +1,4 @@
+BYOK AI-04 Preview (zero network calls) | PayloadSha256: c18174b5f560624991c7aa10f4e47eacda892e3174e0938cfbaaf52597282550
+ITTC salt water at 15 C (default)
+Gate status: ASSISTANT-UNEVALUATED — Unevaluated on this model
+Pass --confirm-payload-sha256 <hex> to send.

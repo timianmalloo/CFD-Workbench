@@ -1,0 +1,5 @@
+WING STRATEGY | downwind | ITTC salt water at 15 C (default) | Mode: offline-deterministic (T1) | Seed: 42
+  [elliptical-gull-glide] Elliptical Gull Glide | Elliptical / Gull (-4 deg) | root:cfdw-glide-root-115 / 55%:cfdw-surf-105 / tip:cfdw-tip-ramp-084
+    Summary: Elliptical downwind gull arch pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.
+  [reflex-surf-hybrid-glide] Reflex Surf-Hybrid Glide | ReflexHighAspect / Anhedral (-3.5 deg) | root:cfdw-surf-118 / 55%:cfdw-surf-105 / tip:cfdw-tip-ramp-084
+    Summary: High-aspect reflex outline with mild anhedral, cambered mid-section and gentle tip recovery.

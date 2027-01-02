@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "code": "WING-BRIEF-INVALID",
+  "reason": "Option --discipline \u003Cid\u003E is required."
+}

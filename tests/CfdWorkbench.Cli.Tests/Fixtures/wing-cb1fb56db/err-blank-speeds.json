@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "code": "WING-BRIEF-INVALID",
+  "reason": "Option --speeds-kn \u003Cv1,v2[,v3]\u003E is required."
+}

@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "code": "WING-BRIEF-INVALID",
+  "reason": "Specify either --load-n or --mass-kg, not both."
+}
