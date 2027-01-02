@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:24:30Z",
+  "generated": "2027-01-02T03:05:18Z",
   "audit": [
     {
       "actor": null,
@@ -63198,6 +63198,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-02T01:39:40Z",
       "duration_seconds": 2689.0
+    },
+    {
+      "id": "al-01MBA5QN7VC9JF1Q3RE29PMDAF",
+      "shortname": "foil classes, the reader's block and Ruling 457",
+      "datetime": "2027-01-02T03:05:17Z",
+      "session": "m1-classes",
+      "prompt": "Mend the four blocking points of the reader on docs/design/foil-classes.md, prepare three closing-tip meshes without running them, and take in Ruling 457.",
+      "summary": "Exact limits, cover rule, cards by how far the attempt came, 27 gate reasons worded, winglet hold as a stop, pass rule for three trials written before any mesh. Nothing meshed.",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The page passes the reader and carries the Owner's five answers",
+      "done_when": "The four points and the five answers stand in the page, and the script proves the exact limits, the cover rule and the distinct classes",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T02:39:31Z",
+      "duration_seconds": 1546.0
     }
   ],
   "changes": [
