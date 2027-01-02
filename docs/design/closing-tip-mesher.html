@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Closing Tip Mesher</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from closing-tip-mesher.md</div><h1>The closing-tip mesher in the product</h1>
+<p><strong>Outcome.</strong> The sheared ellipse, plain and with its gull, is meshed as drawn. Edges are rounded by 0.04 mm in the mesh and the run says so. The foil is never changed. <strong>This replaces the rule in [first-slice.md](../proof/closing-tip-mesh/first-slice.md)</strong>, which changed the mesher by itself when the first one missed.</p>
+<h2>Who picks</h2>
+<ul><li><strong>The class picks, before meshing</strong> (M1, <code>FoilClassRule.ProvenMesher</code>): a closing tip that one shown wing covers in every measure takes this mesher. The line before the run names it.</li><li><strong>No other class takes it by itself, and no failure changes the mesher.</strong> A closing tip that no shown wing covers gets no recommendation.</li><li><strong>After a failure the card recommends and the person presses.</strong> That starts a new run with <code>priorRunId</code> and <code>chosenBy: person</code>. If today&#x27;s mesher failed on a covered tip, the card offers</li></ul>
+<p>this one. If this one failed, the next step is one section in 2D. The squared tip stays &quot;also possible&quot;, with its consent in mm.</p>
+<ul><li><strong>New: a shown wing counts only down to the first cell it was made at.</strong> M1&#x27;s list has no first cell, and the edited Swept fails at the two thin ones. So the class picks by foil <em>and</em></li></ul>
+<p>first cell. Above those speeds Swept gets no recommendation. The product&#x27;s gate refuses such a mesh in any case.</p>
+<table><thead><tr><th>Shown</th><th>Tip face, at most</th><th>Turn, at least</th><th>Made here at 3 degrees</th></tr></thead><tbody><tr><td>Sheared ellipse</td><td>4.4 % of the chord</td><td>3.20 mm</td><td>1.40, 1.25, 1.15, 1.00 um: all pass</td></tr><tr><td>The same with a 5 % gull</td><td>4.4 %</td><td>3.20 mm</td><td>the same four: all pass</td></tr><tr><td>Swept, tip chord 10 mm, Round tip</td><td>5.4 %</td><td>5.27 mm</td><td>1.40, 1.25 pass. <strong>1.15 and 1.00 fail</strong> (1 and 6 bad face tets at the tip)</td></tr></tbody></table>
+<p>Those are the product&#x27;s four first cells; the thin ones belong to the higher speeds. &quot;Pass&quot; is the proof program&#x27;s checks and the gate&#x27;s own layer count (<a href="../proof/closing-tip-mesh/shown-wings.txt">shown-wings.txt</a>); <code>checkMesh</code> read the solved one. Wakes tried: -4 and 10 degrees, on the ellipse at 1.40 and the gull at 1.15 um: pass. <strong>One wing was solved, at 7 m/s and 3 degrees.</strong> Elsewhere the run says &quot;no solve on this kind of mesh is known here&quot;.</p>
+<h2>What becomes product code</h2>
+<table><thead><tr><th>Proof file (lines)</th><th>In <code>Core/CfdRun</code></th></tr></thead><tbody><tr><td><code>Wing.cs</code> (113), <code>Surface.cs</code> (454), <code>Layers.cs</code> (103), <code>Volume.cs</code> (414)</td><td><code>ClosingTip*</code>, the same arithmetic</td></tr><tr><td><code>Mesh.cs</code>, faces and order (about 140 of 339)</td><td><code>ClosingTipMesh.Build</code>. Returns <code>StructuredWingMeshData</code>; <code>StructuredWingMesh.Write</code> writes it unchanged</td></tr><tr><td><code>Measure.cs</code>, <code>Nearest.cs</code>, <code>Compare.cs</code>, <code>Draw.cs</code>, <code>Program.cs</code>, the scripts</td><td>Stay proof. The gate and <code>WingShapeDeviation</code> measure in the product</td></tr></tbody></table>
+<p>Where the spike throws an untyped error, the product says <code>CFD-MESH-TIP</code> with a reason.</p>
+<h2>What the gate says of this mesh</h2>
+<p>The unchanged gate (evaluator 5) <strong>passes the solved case, before and after the solve</strong> (<a href="../proof/closing-tip-mesh/first-solve/README.md">record</a>).</p>
+<table><thead><tr><th>Measure</th><th>Here</th><th>Limit</th></tr></thead><tbody><tr><td><strong>Layer growth, p95</strong></td><td><strong>1.197; 1.181 to 1.199 on the 16 meshes above</strong></td><td>1.2</td></tr><tr><td>Largest angle</td><td>52.8 degrees</td><td>70</td></tr><tr><td>20 layers / 10 layers</td><td>96.9 % / 100 %, least 13</td><td>95 % / 100 %</td></tr><tr><td>Face weight, skewness</td><td>0.147, 2.02</td><td>0.05, 4</td></tr><tr><td>Area, box</td><td>0.02 %, 0.001 mm</td><td>1 %, 0.3 mm</td></tr><tr><td>y+ p95, largest</td><td>0.549, 1.81</td><td>1, 2</td></tr><tr><td>Small determinant</td><td>1,584,084 cells: shown, not judged</td><td>none</td></tr></tbody></table>
+<p><strong>The growth margin is thin.</strong> The stack grows by 1.18; the gate also counts the step into the block above. A wing may fail on that line alone. It is then refused, with a card. <strong>The cells lean past both warnings</strong> (40 and 52 degrees; 35 and 30). M1&#x27;s line says so beside each result.</p>
+<h2>The record</h2>
+<table><thead><tr><th>Fact</th><th>Field</th></tr></thead><tbody><tr><td>Mesher, revision, distance by region</td><td><code>CfdShapeDeviation</code>, filled from this wall: <code>closing-tip</code>, 1</td></tr><tr><td>Rounding</td><td>New and optional there: <code>EdgeRadiusMeters</code>. Words: &quot;edges rounded 0.04 mm, influence not measured&quot;</td></tr><tr><td>Class, who chose, lean</td><td>M1&#x27;s fields</td></tr><tr><td>Wake angle</td><td>In the case dictionary <strong>and in the mesh hash, for this mesher only</strong></td></tr></tbody></table>
+<ul><li><strong>The wake angle needs care.</strong> This mesh turns its wake to the flow. Today&#x27;s does not, and the mesh hash leaves the angle out on purpose</li></ul>
+<p>(<a href="../../src/CfdWorkbench.Core/CfdRun/TypedCaseModel.cs#L168">TypedCaseModel.cs:168</a>). Without the change two different meshes would share one identity.</p>
+<ul><li><strong>Old runs</strong> keep record, hash and words. No number of today&#x27;s mesher moves.</li><li>Two runs by different meshers read &quot;Not compared&quot; (<a href="../../src/CfdWorkbench.Core/CfdRun/WingShapeRule.cs#L85">WingShapeRule.cs:85</a>), which exists.</li></ul>
+<h2>Told before the start</h2>
+<table><thead><tr><th></th><th>Closing tip</th><th>Source</th></tr></thead><tbody><tr><td>Time</td><td>&quot;about 5 hours or more on 16 cores; measured once, beside other work&quot;</td><td>First solve: 5.0 h of process time, 10 h 24 min by the clock with pauses. Alone: not measured</td></tr><tr><td>Mesh</td><td>half a minute, 3 to 6 GB of memory</td><td>The meshes above, this computer</td></tr><tr><td>Solver memory</td><td>&quot;not recorded&quot;</td><td>The start did not measure it. The next solve must</td></tr><tr><td>Disk</td><td>5.1 GB a run</td><td>The folder. Today&#x27;s sweep check allows 3.8 or 4.8</td></tr></tbody></table>
+<h2>Who assumes today&#x27;s mesh</h2>
+<p>Every consumer, with file and line: <a href="closing-tip-mesher-consumers.md">the table</a>. Nine must change:</p>
+<ul><li><strong>Case:</strong> the dictionary reader (refuses a wake at 0 or below), the solver schemes, the tests for <code>Structured</code> in the pipeline, the distance measure.</li><li><strong>Choice:</strong> retry and the tip question, Studio&#x27;s plan and sweep, M3&#x27;s guard.</li><li><strong>Result:</strong> the time told, and Studio&#x27;s pin &quot;Wall-shear reversal&quot;. On the solved case that pin reports a separation along the whole span and suggests washout. All of it lies within</li></ul>
+<p>0.4 mm of the rounded edge.</p>
+<p>Patch names, gate, harvest, section view, resume and SU2&#x27;s conversion take this mesh as it is.</p>
+<h2>Words of a result</h2>
+<p>&quot;Cl 0.460, Cd 0.0189; fully turbulent, no water surface; edges rounded 0.04 mm, influence not measured; grid error not quantified.&quot; Never validated, &quot;accurate to&quot;, a bare &quot;Converged&quot;, transition, cavitation, or a ranking against the other mesher. Strings need rows in <code>DESIGN.md</code>.</p>
+<h2>Proof plan: the solves that must follow</h2>
+<p>On Azure when it is cleared, each with its price first. From the CFD lens.</p>
+<table><thead><tr><th>#</th><th>Solve</th><th>Shows</th></tr></thead><tbody><tr><td>1</td><td>Three grids. First the same point with every spacing 1.5 times larger, about 2 M cells</td><td>Grid error</td></tr><tr><td>2</td><td>Edge radius 0.03 and 0.04 mm</td><td>Influence of the rounding</td></tr><tr><td>3</td><td>A second angle; the gull</td><td>That it is no single lucky case</td></tr><tr><td>4</td><td>SU2 on this very mesh (M3)</td><td>The solver&#x27;s setup. Both share the mesh&#x27;s error, so agreement validates nothing</td></tr><tr><td>5</td><td>Unchanged hashes of today&#x27;s mesher (no solve)</td><td>That nothing else moved</td></tr></tbody></table>
+<p><strong>Trouble seen ahead:</strong> 1.5 times larger spacings grow by 1.18^1.5 = 1.28 a layer and leave about 13 layers. The gate refuses both (1.2; 20 layers). So this grid is solved as a proof case outside the product and can never become a product run.</p>
+<h2>Questions for the Owner</h2>
+<ol><li><strong>When may the class start to pick it?</strong> Recommended: after the last slice, with &quot;grid error not quantified&quot; beside each result. The three grids change that sentence, not the choice. The</li></ol>
+<p>other way is to wait for them, and the human&#x27;s two wings stay without a mesh until then. Reversible: one line in <code>ProvenMesher</code>.</p>
+<ol><li><strong>May the coarse grid be solved outside the gate?</strong> Recommended: yes, as a proof case only. The other way is two finer grids, about 23 M cells for the first.</li></ol>
+<p>The steps: <a href="closing-tip-mesher-slices.md">six slices</a>.</p></main></body></html>

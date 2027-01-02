@@ -4833,6 +4833,104 @@ window.DOCS_INDEX = {
       "sourceSha256": "eb2069171cafbce1b74866d1bb869b2968c425536e8cefd65feae84ef03831b3"
     },
     {
+      "id": "design-closing-tip-mesher",
+      "path": "docs/design/closing-tip-mesher.md",
+      "title": "The closing-tip mesher in the product",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the design",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A second mesher in Core for tips that close. The class of the foil picks it before anything is meshed; after a failure a card recommends and the person chooses. The mesh gate is unchanged. Names what each consumer of today's mesh assumes, and the solves that must follow.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "mesh-gate",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-first-solve",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8f998a2d4837f1d6353eaa3668ce7349407cf8f550fe039aa7c5c5415536420c"
+    },
+    {
+      "id": "design-closing-tip-mesher-consumers",
+      "path": "docs/design/closing-tip-mesher-consumers.md",
+      "title": "The closing-tip mesher: who assumes today's mesh",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the consumers",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Each reader of a wing mesh in the product, with file and line, and whether it takes the closing-tip mesh as it is.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "220f00c2328e2ce55810bd5086217f11cccdb46c7b7988d1f2a4d0dee0a40422"
+    },
+    {
+      "id": "design-closing-tip-mesher-slices",
+      "path": "docs/design/closing-tip-mesher-slices.md",
+      "title": "The closing-tip mesher: six slices",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the slice plan",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. Nothing is picked by class before the fifth, and nothing is offered in a window before the sixth.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "02e5d7c884d7b94cfcd0520052e57195b7aa1ada63239d6aa2fa011995735f0f"
+    },
+    {
       "id": "design-compatible-fit",
       "path": "docs/design/compatible-fit.md",
       "title": "Design: the Ruling 73 compatible fit, sized for a build (mixed spacing, cfdw-cv/3, R3 promotion)",
@@ -23996,14 +24094,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2af8f3f11a98fa5a0bad496aa27037896af10c6ddb68124de281e865e99ed7c1"
+      "sourceSha256": "b71ade8c0218f793e465ca975e61ef7368f40a8531fb90f890d2060d9386e067"
     },
     {
       "id": "proof-closing-tip-mesh-first-slice",
       "path": "docs/proof/closing-tip-mesh/first-slice.md",
       "title": "The closing-tip mesher in the product: the first slice",
       "type": "proof-pack",
-      "status": "draft",
+      "status": "superseded",
       "owner": "@ms-r4",
       "phase": "Eight waves rev3, MS r4, step 6",
       "reviewBy": "2027-03-31",
@@ -24026,7 +24124,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b23300518f371a029a77d8170900a66f714413a1d28112d5f6ef34dd85c5e61"
+      "sourceSha256": "c243324f4cfc3d1d02e48c80b00e61fd4c1480211bfb9df3888062bd93f2d134"
     },
     {
       "id": "proof-closing-tip-mesh-plan",
@@ -37887,6 +37985,30 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-start-record"
     },
     {
+      "id": "surface-design-closing-tip-mesher",
+      "path": "docs/design/closing-tip-mesher.html",
+      "title": "Closing Tip Mesher",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher"
+    },
+    {
+      "id": "surface-design-closing-tip-mesher-consumers",
+      "path": "docs/design/closing-tip-mesher-consumers.html",
+      "title": "Closing Tip Mesher Consumers",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher-consumers"
+    },
+    {
+      "id": "surface-design-closing-tip-mesher-slices",
+      "path": "docs/design/closing-tip-mesher-slices.html",
+      "title": "Closing Tip Mesher Slices",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher-slices"
+    },
+    {
       "id": "surface-design-council-native-design",
       "path": "docs/design/council-native-design.html",
       "title": "Council Native Design",
@@ -39752,5 +39874,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "07acef5f73a88e061880e8294504265493c1dfa153d9133094f4f2f73f583631"
+  "graphSha256": "4f8ed0e070b88ce06ccde69f6e37bb9e5b99bdc987980517ab1f4715ba26b64c"
 };

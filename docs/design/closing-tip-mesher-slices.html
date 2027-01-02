@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Closing Tip Mesher Slices</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from closing-tip-mesher-slices.md</div><h1>The closing-tip mesher: six slices</h1>
+<p>Each slice starts with its red test and leaves the product whole. In every slice the pins and hashes of today&#x27;s mesher stay as they are, and each planted fault is seen red.</p>
+<table><thead><tr><th>#</th><th>Needs</th><th>After it</th></tr></thead><tbody><tr><td>1</td><td>Nothing open</td><td>The mesher is in Core. Nothing calls it</td></tr><tr><td>2</td><td>1</td><td>Its distance from the drawing is measured and recorded</td></tr><tr><td>3</td><td>2, M3 slice 1 joined (same files)</td><td><code>cfd-run run --mesher closing-tip</code>, by name only</td></tr><tr><td>4</td><td>3</td><td>Pictures, time, disk, retry and resume are right for such a run</td></tr><tr><td>5</td><td>4, M1 joined, the Owner&#x27;s answer 1</td><td>The class picks it, the card offers it</td></tr><tr><td>6</td><td>5</td><td>Window, Studio, console and sweep offer the same</td></tr></tbody></table>
+<h2>1. The mesher in Core</h2>
+<ul><li><strong>Red first</strong>, <code>ClosingTipMeshTests.cs</code>: <code>ClosingTip_IsTheMeshThatWasSolved</code>. The sheared ellipse at 1.40 um and 3 degrees gives 6,692,612 cells, and its five files have the SHA-256 of the</li></ul>
+<p><a href="../proof/closing-tip-mesh/first-solve/sha256.txt">solved mesh</a>. Red: there is no such class.</p>
+<ul><li>On x64 the last digits may differ, as they do for today&#x27;s mesher, so there the counts and the coordinates within 1e-12 m are held. <code>assume:</code> the five hashes repeat on ARM64 from product code;</li></ul>
+<p>the first run of the test shows it. If they do not, the same tolerance holds there.</p>
+<ul><li>Also red first: the outline of Bell ends in <code>CFD-MESH-TIP</code>, never in a mesh with inverted cells; a cancel ends it within seconds.</li><li>Plants: one node moved by 0.01 mm; two layers exchanged.</li><li>Cost: half a minute and 3 to 6 GB. One whole mesh in the suite, in a part of its own; the rest on the surface alone.</li><li><strong>Files:</strong> new <code>ClosingTipWing.cs</code>, <code>ClosingTipSurface.cs</code>, <code>ClosingTipLayers.cs</code>, <code>ClosingTipVolume.cs</code>, <code>ClosingTipMesh.cs</code>; <code>StructuredWingMesh.cs</code> only where its record requires columns.</li></ul>
+<h2>2. Distance and rounding</h2>
+<ul><li><strong>Red first</strong>, <code>StructuredWingMeshTests.cs</code>, where the distance is checked today: the wall of slice 1 measures 0.0386 mm within 0.005 mm, at the trailing edge, both ways. Red: <code>Between</code> takes sections only.</li><li>A node moved by 0.3 mm at the tip is found and flagged. An old record without <code>EdgeRadiusMeters</code> keeps its content hash; a radius that is no finite positive number is refused by the store.</li><li><strong>Files:</strong> <code>WingShapeDeviation.cs</code>, <code>CfdRunRecords.cs</code>, <code>AppRecordCodes.cs</code>.</li></ul>
+<h2>3. A case of its own, started by name</h2>
+<ul><li><strong>Red first</strong>, <code>MeshHashInvarianceTests.cs</code>: two angles on this mesher give two mesh hashes, and on today&#x27;s mesher one. Red: both share one.</li><li><code>CaseRevisionTests.cs</code>: wakes at -2, 0 and 3 degrees survive the dictionary; the schemes say <code>corrected</code>. Red: 0 and -2 are refused, the schemes are capped.</li><li><code>CfdRunPipelineTests.cs</code> on the fake substrate: foil staged, distance recorded, core count checked, wall law as for today&#x27;s mesher, <code>CFD-MESH-TIP</code> carried to the end.</li><li>One test for &quot;the product&#x27;s own wing mesher&quot; replaces the six comparisons with <code>Structured</code>, in one place.</li><li><strong>Files:</strong> <code>TypedCaseModel.cs</code>, <code>StructuredCase.cs</code>, <code>OpenFoamCaseEmitter.cs</code>, <code>CfdCaseModels.cs</code>, <code>CfdCasePipelineService.cs</code>, <code>ICfdRunSubstrate.cs</code>, <code>CfdRunVerb.cs</code>.</li><li><strong>Live proof, by the Coordinator:</strong> the mesh step and the gate in WSL, no solve.</li></ul>
+<h2>4. What reads the run</h2>
+<ul><li><strong>Red first</strong>, <code>TruthfulValuesTests.cs</code>: samples within 0.4 mm of a rounded edge that run forward give no pin; the same 5 mm ahead of it do. Red: the pin appears along the whole span. The band is</li></ul>
+<p>ten radii of the recorded edge, and without a recorded radius nothing changes.</p>
+<ul><li>Retry and resume of such a run keep its mesher; another wake angle is refused. Red: <code>CFD-RETRY-CHANGED</code>.</li><li>Time, disk and the tip question come from the run&#x27;s mesher. Red: 2 hours, 3.8 GB, 8.8 mm.</li><li><strong>Files:</strong> <code>FlowArtifactExtractor.cs</code>, <code>StudioOrchestrator.cs</code>, <code>LiveSlice2DSynthesizer.cs</code>, <code>CfdCaseRun.cs</code>, <code>SolveTimeEstimate.cs</code>, <code>StudioStudy.cs</code>, <code>DifferenceFlood.cs</code> (words).</li></ul>
+<h2>5. The class picks, the card offers</h2>
+<ul><li><strong>Red first</strong>, <code>FoilClassTests.cs</code> and <code>MeshCardTests.cs</code>: the ellipse, the gull and the edited Swept take this mesher before anything is meshed, and the edited Swept only at 1.25 um or more; the other 86 family wings keep theirs. Red: no mesher.</li><li><strong>No silent switch, in the pipeline:</strong> with either mesher failing at each of its stages, exactly one mesher is called and one run is written. Plant: a second call after the failure.</li><li>The card&#x27;s choice gives a new run with <code>priorRunId</code> and <code>chosenBy: person</code>. A covered tip after today&#x27;s failure offers this mesher; a tip with the share of one shown wing and the turn of another does not.</li><li><strong>Seam with M1:</strong> its list of shown wings gets one more column, the least first cell, and with it a new <code>RuleVersion</code>.</li><li><strong>Files:</strong> <code>FoilClassRule.cs</code>, <code>MeshCard.cs</code>, <code>CfdRunClass.cs</code>, <code>CfdCasePipelineService.cs</code>, <code>DESIGN.md</code>.</li></ul>
+<h2>6. The same at every entry</h2>
+<ul><li><strong>Red first</strong>, <code>StudioSolvePlanTests.cs</code>, <code>StudioSolveCliTests.cs</code>, <code>RunFromProductTests.cs</code>: Run area, <code>/solve confirm</code>, <code>/solve sweep</code>, <code>/solve resume</code> and <code>cfd-run</code> name the same mesher, rounding, time</li></ul>
+<p>and disk for one wing. Red: the Studio setup refuses every mesher but <code>structured</code>.</p>
+<ul><li>A sweep writes its mesher once and keeps it over pause and resume, also when the class rules change meanwhile.</li><li>A run of each mesher on one wing refuses the comparison. A result shows the edges and &quot;grid error not quantified&quot; in the window, on the command line and in an export.</li><li><strong>Files:</strong> <code>SimReqParser.cs</code>, <code>StudioSolvePlan.cs</code>, <code>StudioSweepQueue.cs</code>, <code>StudioStudy.cs</code>, <code>StudioSolveConsole.cs</code>, <code>WorkbenchController.cs</code>, <code>RunWorkspaceView.axaml.cs</code>, <code>StudioWorkspaceView*.cs</code>, <code>RunCopy.cs</code>,</li></ul>
+<p><code>StudioCopy.cs</code>, <code>DESIGN.md</code>.</p>
+<p><strong>After it:</strong> the solves of the <a href="closing-tip-mesher.md">proof plan</a>. They wait for no slice: the proof program makes the same mesh.</p></main></body></html>

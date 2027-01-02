@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T07:30:16Z",
+  "generated": "2027-01-02T07:43:39Z",
   "audit": [
     {
       "actor": null,
@@ -63577,6 +63577,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-02T07:19:54Z",
       "duration_seconds": 622.0
+    },
+    {
+      "id": "al-01MBANNB9EKR7QF0MD3QDD7KJ9",
+      "shortname": "m2-design",
+      "datetime": "2027-01-02T07:43:39Z",
+      "session": "m2-closing",
+      "prompt": "M2 round 1, part 2: the design page of the closing-tip mesher in the product, the table of consumers and at most six slices; the class picks, a card recommends after a failure, the person chooses; then stop.",
+      "summary": "The class picks the mesher, no switch after a failure. Found: the mesh hash leaves out the wake angle; the edited Swept fails at 1.15 and 1.00 um, so a shown wing needs a least first cell; layer growth passes by 0.001 to 0.02; Studio's reversal pin fires on the rounded edge; a 1.5 times coarser grid cannot pass the gate.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/closing-tip-mesher.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A page and a slice plan that a reader and the Owner can judge before any product code",
+      "done_when": "Design, consumers and slices committed; first slice rests on nothing open",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [
