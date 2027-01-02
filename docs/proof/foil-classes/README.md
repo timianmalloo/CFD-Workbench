@@ -1,0 +1,47 @@
+---
+id: proof-foil-classes
+title: "The class of each of the 88 family wings"
+type: proof-pack
+status: active
+owner: "@m1-classes"
+phase: "Wave 9, step M1, round 1"
+tags: [openfoam, 3d-wing, mesh-gate, fr-374]
+links:
+  - { to: design-foil-classes, rel: relates-to }
+  - { to: proof-wing-family, rel: depends-on }
+review-by: "2027-03-31"
+summary: >-
+  A small program measures the geometry of the 88 family wings, without a mesh, and a script gives each its class by the rules of
+  docs/design/foil-classes.md. Each wing has one class, and the 57 that are kept as drawn today are in the two classes that keep today's mesher.
+---
+
+# The class of each of the 88 family wings
+
+**Result:** 88 wings, 88 classes, 57 of 57 kept wings in a class that keeps today's mesher.
+
+| Class | Wings | Pass the gate at 1.40 um | Kept as drawn |
+|---|---|---|---|
+| Corner in the front view | 0 | 0 | 0 |
+| Closing tip | 2 | 0 | 0 |
+| Cornered tip | 16 | 10 | 0 |
+| Rounded cap | 3 | 3 | 0 |
+| Steep winglet | 2 | 0 | 0 |
+| Thin section | 3 | 0 | 0 |
+| Thick section | 1 | 0 | 0 |
+| Winglet | 2 | 2 | 2 |
+| Plain open tip | 59 | 55 | 55 |
+| **Sum** | 88 | 70 | 57 |
+
+| File | What it is |
+|---|---|
+| `run.sh` | Does all of it again: about five minutes, no mesh, no WSL. `HEAVY` may hold the command that takes a slot, `PYTHON` the interpreter |
+| `measure/` | The measures, from the product's own placement. It reads the wings of `WingFamily.cs`, and not the held-back ones |
+| `geometry.tsv` | Its output: the 88 wings, and edited copies and probes that the cards name. `refused` is an edit that the product does not allow |
+| `classify.py` | The rules. It takes each limit off the measured wing that sets it, and the results from `../wing-family/table.tsv`. `check` is red when `classes.tsv` is not what the rules give |
+| `classes.tsv` | One row for each wing: its class, the other rules that hold, the measures |
+
+**What this does not prove.** Most limits are read off the 57 kept wings, so those limits cannot lose one of them. That the 57 stay is a real finding only for the slope, the cap and the
+order of the rules. The other finding is that no wing outside the 57 had to be let in by a wider limit: four plain survey wings fail the gate, and the rules do not see why.
+
+**Seen red:** with the slope limit at 0.54 the script names `slope-le0.545` and `slope-te0.545` as wings that would lose their mesher, and exits 1. With the last rule taken out it stops at
+the first wing without a class.
