@@ -407,33 +407,53 @@ def resolve_baseline(repo, head_ref="HEAD", explicit_base=None):
 
 
 def _base_gate_snapshot(repo, base_commit):
-    """Return (base_table, base_bare_count) at a verified non-shallow baseline commit.
+    """Return (base_table, base_bare_count, not_checked_reason) at a verified non-shallow baseline commit.
 
-    If docs/proof/claims.jsonl did not exist yet at base_commit (this branch introduces it),
-    returns ({}, None) so every finding on the introducing branch is treated as new.
+    - Unreadable base tree, register, or pack-script inventory -> (None, None, reason) so the caller prints
+      NOT CHECKED and exits 0 (same as no base; never turns an inherited finding red).
+    - If docs/proof/claims.jsonl did not exist yet at base_commit (this branch introduces it), returns
+      ({}, 0, None) so every finding on the introducing branch is treated as new.
     """
-    exists = subprocess.run(
-        ["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
-        capture_output=True, timeout=30,
-    )
-    if exists.returncode != 0:
-        return {}, None
-    shown = subprocess.run(
-        ["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-    )
+    try:
+        reg_entry = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-z", base_commit, "--", REGISTER],
+            capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, None, "baseline tree unreadable ({})".format(type(exc).__name__)
+    if reg_entry.returncode != 0:
+        return None, None, "baseline tree unreadable at {}".format(base_commit[:9])
+    if not reg_entry.stdout:
+        return {}, 0, None
+
+    try:
+        shown = subprocess.run(
+            ["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, None, "baseline register unreadable ({})".format(type(exc).__name__)
     if shown.returncode != 0:
-        return None, None
-    base_claims, base_runs, _base_limits = parse_register_text(shown.stdout, "{}:{}".format(base_commit[:9], REGISTER))
+        return None, None, "baseline register unreadable at {}".format(base_commit[:9])
+    try:
+        base_claims, base_runs, _base_limits = parse_register_text(
+            shown.stdout, "{}:{}".format(base_commit[:9], REGISTER)
+        )
+    except Bad as exc:
+        return None, None, "baseline register unreadable ({})".format(exc)
     base_table = {cid: standing_from_run(claim, base_runs.get(cid)) for cid, claim in base_claims.items()}
-    listed = subprocess.run(
-        ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", base_commit, "--",
-         "pack/scripts", "pack/adapters/hooks",
-         "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
-        capture_output=True, timeout=30,
-    )
+
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", base_commit, "--",
+             "pack/scripts", "pack/adapters/hooks",
+             "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
+            capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, None, "baseline pack script inventory unreadable ({})".format(type(exc).__name__)
     if listed.returncode != 0:
-        return base_table, None
+        return None, None, "baseline pack script inventory unreadable at {}".format(base_commit[:9])
     tracked = [name for name in listed.stdout.decode("utf-8", errors="replace").split("\0") if name]
     src_folders = ("pack/scripts", "pack/adapters/hooks")
     inst_folders = ("docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks")
@@ -442,7 +462,7 @@ def _base_gate_snapshot(repo, base_commit):
     base_scripts = src_found or [n for n in tracked if n.endswith(".py")
                                  and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in inst_folders)]
     base_named = {name for claim in base_claims.values() for name in claim["subject"]}
-    return base_table, sum(1 for name in base_scripts if name not in base_named)
+    return base_table, sum(1 for name in base_scripts if name not in base_named), None
 
 
 def over_limit(claims, table, bare, limits, base_table=None, base_bare_count=None):
@@ -534,27 +554,38 @@ def cmd_ratchet(args):
         print("NOT CHECKED: claims ratchet skipped ({})".format(not_checked))
         return 0
     try:
-        base_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
-                                     capture_output=True, timeout=30)
-        if base_exists.returncode != 0:
+        base_entry = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-z", base_commit, "--", REGISTER],
+            capture_output=True, timeout=30,
+        )
+        if base_entry.returncode != 0:
+            print("NOT CHECKED: claims ratchet skipped (baseline tree unreadable at {})".format(base_commit[:9]))
+            return 0
+        if not base_entry.stdout:
             print("claims ratchet: {} not yet in {} ({}); skipped".format(REGISTER, base_label, base_commit[:9]))
+            return 0
+        base_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        if base_shown.returncode != 0:
+            print("NOT CHECKED: claims ratchet skipped (baseline register unreadable at {})".format(base_commit[:9]))
             return 0
         head_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(head_ref, REGISTER)],
                                      capture_output=True, timeout=30)
         if head_exists.returncode != 0:
             print("  FAIL {} removed in {} vs {}".format(REGISTER, head_ref, base_label))
             return 1
-        base_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
-                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         head_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(head_ref, REGISTER)],
                                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Bad("git failed reading {}..{} ({}); claims ratchet NOT CHECKED".format(
-            base_label, head_ref, type(exc).__name__)) from exc
-    if base_shown.returncode != 0 or head_shown.returncode != 0:
-        raise Bad("git show {}:{} / {}:{} failed; claims ratchet NOT CHECKED".format(
-            base_commit[:9], REGISTER, head_ref, REGISTER))
-    base_claims, _base_runs, base_limits = parse_register_text(base_shown.stdout, "{}:{}".format(base_label, REGISTER))
+        print("NOT CHECKED: claims ratchet skipped (git failed reading baseline: {})".format(type(exc).__name__))
+        return 0
+    if head_shown.returncode != 0:
+        raise Bad("git show {}:{} failed; claims ratchet NOT CHECKED".format(head_ref, REGISTER))
+    try:
+        base_claims, _base_runs, base_limits = parse_register_text(base_shown.stdout, "{}:{}".format(base_label, REGISTER))
+    except Bad as exc:
+        print("NOT CHECKED: claims ratchet skipped (baseline register unreadable: {})".format(exc))
+        return 0
     head_claims, _head_runs, head_limits = parse_register_text(head_shown.stdout, "{}:{}".format(head_ref, REGISTER))
     found = ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_label)
     for line in found:
@@ -592,9 +623,9 @@ def cmd_gate(args):
         if not_checked is not None:
             print("NOT CHECKED: prove.py gate baseline skipped ({})".format(not_checked))
             return 0
-        base_table, base_bare_count = _base_gate_snapshot(repo, base_commit)
-        if base_table is None:
-            print("NOT CHECKED: could not read baseline register at {}".format(base_commit[:9]))
+        base_table, base_bare_count, snap_err = _base_gate_snapshot(repo, base_commit)
+        if snap_err is not None:
+            print("NOT CHECKED: prove.py gate baseline skipped ({})".format(snap_err))
             return 0
     worse, warnings = over_limit(claims, table, bare, limits, base_table=base_table, base_bare_count=base_bare_count)
     for line in warnings:

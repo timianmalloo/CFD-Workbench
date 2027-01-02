@@ -515,6 +515,29 @@ class RepoGateTests(unittest.TestCase):
             inh_rat = run_prove(work, "ratchet")
             self.assertEqual(0, inh_rat.returncode, inh_rat.stdout + inh_rat.stderr)
 
+            # 2b. Planted unreadable baseline inventory (Sol round-6): base commit M0 IS resolved
+            #     (HEAD is feat/clean ahead of origin/main), but git ls-tree for the base pack-script
+            #     inventory fails -> NOT CHECKED, exit 0 (never turns inherited over-cap count red).
+            import types
+            prove_mod = runpy.run_path(prove_script)
+            real_run = subprocess.run
+
+            def _fail_base_ls_tree(argv, *a, **kw):
+                if isinstance(argv, (list, tuple)) and "ls-tree" in argv and "pack/scripts" in argv:
+                    return subprocess.CompletedProcess(argv, 128, stdout=b"", stderr=b"fatal: simulated unreadable tree")
+                return real_run(argv, *a, **kw)
+
+            out_buf = StringIO()
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(work)
+                with patch.object(subprocess, "run", side_effect=_fail_base_ls_tree), redirect_stdout(out_buf):
+                    rc = prove_mod["cmd_gate"](types.SimpleNamespace(all=False, base=None))
+            finally:
+                os.chdir(old_cwd)
+            self.assertEqual(0, rc, out_buf.getvalue())
+            self.assertIn("NOT CHECKED", out_buf.getvalue())
+
             # 3. Exact 2-parent merge commit (detached HEAD, as hosted CI checks out): inherited faults warn (exit 0).
             git(work, "checkout", "-q", "main")
             git(work, "merge", "-q", "--no-ff", "feat/clean", "-m", "chore(join): clean")
