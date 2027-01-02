@@ -565,17 +565,6 @@ public partial class StudioWorkspaceView
             ? StudioCopy.WingRunBeside(chosen.CandidateSlug, winner.CandidateSlug) : null;
     }
 
-    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape.</summary>
-    // simplify: the format names neither the sheared ellipse nor the crested gull. Upgrade: when it does, this goes.
-    private static string? ShapeTheCouncilLacks(WingDesignBrief brief, CouncilBatchConsent consent) => consent.UsesSourceReplies ? null
-        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt)) switch
-        {
-            (true, true) => "a sheared ellipse or a gull with its crest inside the half span",
-            (true, false) => "a sheared ellipse",
-            (false, true) => "a gull with its crest inside the half span",
-            _ => null
-        };
-
     private StudioCommandOutcome ExecuteWingHelp(string rawCommand, Stopwatch sw)
     {
         string receipt = $"{LocalScreening}\n{StudioCopy.WingHelpText}\nStart a brief and add your load and speeds.";
@@ -1724,7 +1713,7 @@ public partial class StudioWorkspaceView
         foreach (var note in wing.SpeedNotes ?? [])
             if (note.State == WingSpeedState.NotMet) yield return StudioCopy.WingSpeedNotMet($"{N(note.SpeedKn)} kn", note.NeededCl!.Value, note.GivenCl!.Value);
         var slow = (wing.SpeedNotes ?? []).Where(n => n.State == WingSpeedState.NoDragBelowData).ToArray();
-        if (slow.Any(n => n.SlowTip is { LiftStands: false })) yield return StudioCopy.WingLowestNotAssessed;
+        if (slow.FirstOrDefault(n => n.SlowTip is { LiftStands: false }) is { } unheld) yield return StudioCopy.WingLowestNotAssessed(unheld.SlowTip!);
         else
         {
             // The speed at 10 degrees stands only where it was measured in the place of a stated one. The lowest speed is that of every surface (Ruling 438).
@@ -2037,7 +2026,7 @@ public partial class StudioWorkspaceView
             AutoPromoteWinner: autoPromoteWinner);
 
         // A consent for the session does not cover this: nobody pays to learn that their shape is not among the answers.
-        string? lacks = ShapeTheCouncilLacks(brief, consent);
+        string? lacks = CouncilDesignReview.ShapeNotHeld(brief, consent.Mode);
         if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled && lacks is null)
         {
             AppendStreamEntry("slash-command", rawCommand, StudioCopy.CouncilAutoApproveSessionNotice);
@@ -2375,7 +2364,7 @@ public partial class StudioWorkspaceView
         if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
-            if (winner is not null && ShapeTheCouncilLacks(pending.Brief, pending.Consent) is { } shape)
+            if (winner is not null && CouncilDesignReview.ShapeNotHeld(pending.Brief, pending.Consent.Mode) is { } shape)
             {
                 string held = StudioCopy.CouncilPickHasAnotherShape(shape);
                 AppendStreamEntry("slash-command", pending.RawCommand, held);

@@ -456,6 +456,13 @@ internal static class WingRecipeSizeTests
         StripLoad[] two = [.. new[] { 0.5, 0.9, 0.99 }.SelectMany((eta, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * eta, side * eta, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
         foreach (bool swept in new[] { false, true })
             Equal(!swept, WingSourceEvaluator.SlowTipOf(two, s => s.J == 2, s => s.J == 0 ? 0.96 : 0.02, 0.75, s => swept && s.J == 1)!.LiftStands, "2 % slow and 2 % swept, swept " + swept);
+        // The sentence names the reason that applied: the area, the lift, or the others with it.
+        foreach (var (tip, says) in new[]
+        {
+            (new WingSlowTip(0.1, 0.04) { UnjudgedShare = 0.05, LiftShare = 0.04 }, "more than 3 % of the area is below Reynolds 50,000"), (new WingSlowTip(0.1, 0.02) { UnjudgedShare = 0.04, LiftShare = 0.04 }, "carries more than 3 % of the lift"),
+            (new WingSlowTip(0.1, 0.02) { UnjudgedShare = 0.04, LiftShare = 0.01 }, "or for another reason, hold together more than 3 %"), (new WingSlowTip(0.1, 0.04), "more than 3 % of the area is below Reynolds 50,000")
+        })
+            Equal(true, !tip.LiftStands && tip.WhyNotAssessed.Contains(says, StringComparison.Ordinal), tip + ": " + tip.WhyNotAssessed);
         Equal((true, true, false), (new WingSlowTip(0.1, 0.01).LiftStands, new WingSlowTip(0.1, 0.03).LiftStands, new WingSlowTip(0.1, 0.0301).LiftStands), "the lift stands up to 3 % of the area");
     }
 
@@ -568,7 +575,7 @@ internal static class WingRecipeSizeTests
         {
             ("the back edge is nearly straight while the front edge curves all the way around to it", "E"), ("the trailing edge is straight", "E"), ("the trailing edge should be nearly straight", "E"), ("a straight back edge", "E"),
             ("more rake on the leading edge", "E"), ("a sheared ellipse", "E"), ("trailing edge should be straighter than the leading edge", "E"), ("leading edge should have more rake and curve than the trailing edge", "E"),
-            ("trailing edge can taper in from root then inflect to be straighter to tip", ""), ("an elliptical outline", ""), ("no straight trailing edge", ""), ("I do not want a sheared ellipse", ""),
+            ("trailing edge can taper in from root then inflect to be straighter to tip", ""), ("no straight trailing edge", ""), ("I do not want a sheared ellipse", ""),
             ("I do not really want any kind of sheared ellipse", ""), ("a sheared ellipse is not what I want", ""), ("sheared ellipse? no", ""), ("anything but a sheared ellipse", ""), ("less of a sheared ellipse", ""),
             ("the old wing was a sheared ellipse and I hated it", ""), ("trailing edge should not be straighter", ""),
             ("to avoid ventilation use a gull wing", "G"), ("not winglets but a true gull wing", "G"), ("no anhedral but a gull wing", "G"), ("no winglets, a gull wing", "G"), ("I want a polyhedral or gull wing spanwise bend to minimize effects of ventilation during tip breaches", "G"),
@@ -582,11 +589,24 @@ internal static class WingRecipeSizeTests
             ("drop the sheared ellipse", ""), ("a gull wing would be too much", ""), ("forget the gull wing", ""), ("I am done with gull wings", ""), ("a gull wing is out of the question", ""), ("the trailing edge of my board is straight", ""),
             ("no winglets and no gull wing", ""), ("no winglets or gull wing", ""), ("no swept tips and gull wing", ""),
             ("no gull", ""), ("a flat wing, never a gull", ""), ("I ride at Gullane", ""), ("seagulls fly over my spot", ""), ("my car has gull-wing doors", ""), ("a gull wing door", ""),
-            ("a sheared ellipse with a gull wing", "EG"), ("a sheared ellipse, no gull wing", "E")
+            ("a sheared ellipse with a gull wing", "EG"), ("a sheared ellipse, no gull wing", "E"),
+            // The plain word, and where it is none of a wing: a lift, a load, or the name of a product.
+            ("ellipse", "E"), ("an ellipse", "E"), ("I want an ellipse", "E"), ("an elliptical outline", "E"), ("elliptical planform", "E"), ("an elliptical wing", "E"), ("elliptic planform", "E"), ("an elliptical front wing", "E"), ("make it elliptical", "E"), ("the lift should be elliptical", ""),
+            ("an ellipse and a gull wing", "EG"), ("more lift and an ellipse", "E"), ("an ellipse with a span of 900 mm", "E"), ("gull wing 900 mm", "G"), ("a gull wing 10 to 20 kn", "G"), ("gull 800 cm2", "G"),
+            ("no ellipse", ""), ("anything but an ellipse", ""), ("an elliptical wing is not what I want", ""), ("an ellipse, no gull", "E"),
+            ("elliptical lift", ""), ("an elliptical lift distribution", ""), ("elliptical loading", ""), ("elliptical distribution", ""), ("elliptical wing loading", ""), ("the lift spread as an ellipse", ""), ("load distribution close to an ellipse", ""), ("an ellipse of lift", ""),
+            ("my board is called Gull", ""), ("my wing is named \"Gull\"", ""), ("my board is called Ellipse", ""), ("I ride a Gull 900", ""), ("Gull 900", ""), ("Gull 1200 is too slow for me", ""), ("my board is called Gull, I want an ellipse", "E")
         })
         {
             string read = (WingOutlineWords.AsksForShearedEllipse(words) ? "E" : "") + (WingArch.AsksForGull(words) ? "G" : "");
             if (read != expected) wrong.Add($"\"{words}\": \"{read}\", expected \"{expected}\"");
+            // The recipes of the Studio and of the command line, and the line of a council with the fixed format on both, go by the same reading.
+            var brief = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\n" + words);
+            string? lacks = CouncilDesignReview.ShapeNotHeld(brief, CouncilMode.StructuredOnly);
+            string told = (lacks?.Contains("ellipse", StringComparison.Ordinal) == true ? "E" : "") + (lacks?.Contains("gull", StringComparison.Ordinal) == true ? "G" : "");
+            var drawn = new OfflineWingStrategist().Strategize(brief).Candidates;
+            string made = (drawn[0].PlanformOutline == PlanformOutline.ShearedEllipse ? "E" : "") + (drawn.Any(c => c.ArchFamily == ArchFamily.CrestedGull) ? "G" : "");
+            if (told != expected || made != expected || CouncilDesignReview.ShapeNotHeld(brief, CouncilMode.NativeSource) is not null) wrong.Add($"\"{words}\": council \"{told}\", recipes \"{made}\", expected \"{expected}\"");
         }
         if (wrong.Count > 0) throw new InvalidOperationException($"{wrong.Count} texts are read in another way:\n  " + string.Join("\n  ", wrong));
     }
@@ -596,7 +616,7 @@ internal static class WingRecipeSizeTests
         foreach (var (words, asked) in new[]
         {
             ("consider sheered elliptical as a starting point", true), ("a sheared ellipse", true), ("swept elliptical outline", true), ("trailing edge should be straighter than the leading edge", true), ("a straight trailing edge", true),
-            ("leading edge should have more rake and curve than the trailing edge", true), ("elliptical outline", false), ("no sheared ellipse", false), ("not a swept ellipse, tapered", false), ("trailing edge should not be straighter", false),
+            ("leading edge should have more rake and curve than the trailing edge", true), ("elliptical outline", true), ("no sheared ellipse", false), ("not a swept ellipse, tapered", false), ("trailing edge should not be straighter", false),
             ("leading edge radius should be more robust", false), ("rounded tips", false), ("the shop says \"take a sheared ellipse, area 900 cm2\"", false)
         })
         {

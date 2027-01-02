@@ -17,6 +17,14 @@ internal static partial class ShapeWish
     [GeneratedRegex(@"^[^.,;\n]{0,40}?(?:\b(?:is|was|are|were)(?:\s+not|n['’]?t)\s+(?:what|for\s+me|wanted|needed|my)\b|\blooks?\s+(?:\w+\s+)?(?:goofy|bad|wrong|ugly|silly|awful|terrible|stupid)\b|\bhate[ds]?\b|\bdislike[ds]?\b|\bno\s+thanks?\b|[?:]\s*no\b|\bmistake\b|\btoo\s+much\b|\bout\s+of\s+the\s+question\b)|^\s+on\s+my\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RefusalBehind();
 
+    /// <summary>What makes the word the name of a product: "my board is called Gull".</summary>
+    [GeneratedRegex(@"\b(?:called|named|nicknamed|name\s+is|brand\s+is|model\s+is)\s+(?:the\s+)?[""'“‘]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NameBefore();
+
+    /// <summary>The same by a size behind it without a unit: "Gull 900". "A gull wing 900 mm wide" and "gull, 10 to 20 kn" are none.</summary>
+    [GeneratedRegex(@"^[\s-]+\d{3,4}(?!\d|[.,]\d|\s*(?:%|percent\b|per\s+cent\b|[cm]?m[²2]?\b|sq|square|kn\b|kt|knots?\b|k?g\b|in\b|inch|to\s+\d|[-–]\s*\d))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NameBehind();
+
     /// <summary>True when one of the places that <paramref name="names"/> finds is asked for.</summary>
     internal static bool IsAskedFor(string words, Regex names) => AskedFor(words, names).Any();
 
@@ -26,6 +34,7 @@ internal static partial class ShapeWish
         // "The trailing edge should not be straighter": the name itself holds the refusal.
         if (Refusal().IsMatch(m.Value)) return false;
         string before = words[..m.Index];
+        if (NameBefore().IsMatch(before) || NameBehind().IsMatch(words[(m.Index + m.Length)..])) return false;
         before = before[(before.LastIndexOfAny(['.', ',', ';', ':', '!', '?', '\n']) + 1)..];
         if (Refusal().Matches(before).LastOrDefault() is { } refusal && !Request().IsMatch(before[(refusal.Index + refusal.Length)..])) return false;
         return !RefusalBehind().IsMatch(words[(m.Index + m.Length)..]);

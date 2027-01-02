@@ -332,6 +332,32 @@ internal static class WingGoalSeekVerbTests
                 finally { Directory.Delete(dir, recursive: true); }
             });
 
+        // The same words, typed or from a stored brief, give the same wing to the byte, with the sizes that they state.
+        await RunCheck("Cli_WingBriefFile_GivesTheWingOfItsWords", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-brief-file-");
+            try
+            {
+                string[] said = ["--discipline", "surf", "--prompt", "surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, area 800 cm2, span under 890 mm, rounded tips. An ellipse."];
+                async Task<byte[]> Wing(string folder, params string[] args)
+                {
+                    var w = new StringWriter();
+                    int exit = await Cli.RunAsync(["wing", "goal-seek", "--out-dir", Path.Combine(dir, folder), .. args], w);
+                    string file = Path.Combine(dir, folder, "sheared-ellipse-carve.foil");
+                    if (exit != 0 || !File.Exists(file)) throw new Exception($"{folder}: no ellipse ({exit}): {w}");
+                    var size = WingEstimates.From(await File.ReadAllBytesAsync(file), "check", 0);
+                    if (Math.Abs(size.AreaSquareMeters * 1e4 - 800) >= 0.5 || !(size.OverallSpanMeters < 0.89)) throw new Exception($"{folder}: {size.AreaSquareMeters * 1e4:0.0} cm2, {size.OverallSpanMeters * 1000:0.0} mm");
+                    return await File.ReadAllBytesAsync(file);
+                }
+                string brief = Path.Combine(dir, "brief.json");
+                var made = new StringWriter();
+                if (await Cli.RunAsync(["wing", "brief", "--out", brief, .. said], made) != 0) throw new Exception($"no brief: {made}");
+                byte[] typed = await Wing("typed", said), stored = await Wing("stored", "--brief", brief);
+                if (!typed.AsSpan().SequenceEqual(stored)) throw new Exception("The stored brief gives another wing than its words.");
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
+
         await RunCheck("Cli_WingGoalSeek_UnfreezeThickness_RequiresAndEnforcesStiffness", async () =>
         {
             var w = new StringWriter();

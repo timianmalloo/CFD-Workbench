@@ -396,7 +396,8 @@ public sealed class WingSourceEvaluator
         if (outer.Min(s => Math.Abs(s.Eta)) <= outermostScreen) return null;
         var unjudged = strips.Where(s => slow(s) || s.Provisional || swept(s)).ToArray();
         double Area(StripLoad s) => s.Chord * width(s);
-        return new(ShareOf(outer, strips, width), ShareOf(outer, strips, Area)) { UnjudgedShare = Math.Max(ShareOf(unjudged, strips, Area), ShareOf(unjudged, strips, s => Math.Abs(s.ClLocal) * Area(s))) };
+        double Lift(StripLoad s) => Math.Abs(s.ClLocal) * Area(s);
+        return new(ShareOf(outer, strips, width), ShareOf(outer, strips, Area)) { LiftShare = ShareOf(outer, strips, Lift), UnjudgedShare = Math.Max(ShareOf(unjudged, strips, Area), ShareOf(unjudged, strips, Lift)) };
     }
 
     /// <summary>True when the drag is missing for one cause alone: a Reynolds number above the section data.</summary>

@@ -587,11 +587,11 @@ public static class StudioBriefWalkTests
             StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
             {
                 string said = Wait(studio.ExecuteCommandAsync($"/wing brief surf, 90 kg rider, 10 to 20 kn, span under 950 mm, area 800 cm2, {words}")).ReceiptLine;
-                Require(said.Contains("The middle rises by 5 % of the half span, and the tips stand 8 % below the root. Ventilation is not computed.", StringComparison.Ordinal) == told, $"{words}: {said}");
+                Require(said.Contains("The leading edge rises to 5 % of the half span above the root, and the tips stand 8 % below it. These heights are Workbench's own choice and can change. Ventilation is not computed.", StringComparison.Ordinal) == told, $"{words}: {said}");
                 Require(said.Contains("Trailing edge: at least 0.50 mm is asked for; the drawing is sharp.", StringComparison.Ordinal) && !said.Contains("TE floor", StringComparison.Ordinal), said);
                 Require(said.Contains("Used, in the corners of the tip: rounded tips.", StringComparison.Ordinal) == (words == "rounded tips") && !said.Contains("The recipe does not use them: rounded tips", StringComparison.Ordinal), said);
                 string offered = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
-                Require(offered.Contains("Gull: the highest point stands ", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
+                Require(offered.Contains("Gull: the leading edge stands highest ", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
                 Require(offered.Contains("is the projected one, as you state it", StringComparison.Ordinal) == told, offered);
             });
     }

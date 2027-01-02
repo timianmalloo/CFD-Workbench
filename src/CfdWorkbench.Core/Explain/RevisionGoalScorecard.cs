@@ -358,7 +358,7 @@ public static class RevisionGoalScorecard
         // 4. Taper & root thickness
         rows.Add(BuildRow(
             metricId: "taper",
-            label: "Taper ratio (c_tip / c_root)",
+            label: "Taper ratio (c_tip / c_root, before the tip is rounded)",
             explainTopicId: "cad.taper-ratio",
             targetDisplay: targets.Taper is not { Quantity: { } taper } ? NoTarget
                 : targets.Taper.Comparator is "<=" or "<" ? $"<= {Fmt(taper.Value, "0.00")}"

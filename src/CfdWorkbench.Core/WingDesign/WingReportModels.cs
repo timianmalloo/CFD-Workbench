@@ -71,6 +71,12 @@ public sealed record WingSlowTip(double SpanShare, double AreaShare)
 {
     /// <summary>The larger share, of the area or the lift, of these strips and every other that is not judged. Null in a report of an earlier build.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? UnjudgedShare { get; init; }
+    /// <summary>The share of the lift that the slow strips alone carry. Null in a report of an earlier build.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? LiftShare { get; init; }
+    /// <summary>The reason that takes the lift away, in words: the slow strips alone by their area, by their lift, or only together with the others.</summary>
+    [JsonIgnore] public string WhyNotAssessed => AreaShare > WingTipStrips.MostShare ? "more than 3 % of the area is below Reynolds 50,000 there"
+        : LiftShare > WingTipStrips.MostShare ? "the part below Reynolds 50,000 there carries more than 3 % of the lift"
+        : "the strips that are not judged there, below Reynolds 50,000 or for another reason, hold together more than 3 % of the area or of the lift";
     [JsonIgnore] public bool LiftStands => (UnjudgedShare ?? AreaShare) <= WingTipStrips.MostShare;
 }
 

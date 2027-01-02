@@ -206,6 +206,31 @@ internal static class WingGoalSeekVerb
         private IReadOnlyList<WingRequestSpeed>? speeds;
         private WingSpeedRange? range;
 
+        /// <summary>
+        /// A stored brief with what its words state beside the stored sizes and speeds: the limits, the corners, and whose the speeds are. A brief does not
+        /// write them, and without them its wings had other sizes than those of the same words. Where a stored value is not the one of the words, a flag
+        /// had replaced it, and the words say nothing about it.
+        /// </summary>
+        public static WingDesignBrief WithItsWords(WingDesignBrief stored)
+        {
+            var words = new BriefFlagAccumulator { RawUserPrompt = stored.RawUserPrompt };
+            // The words were read when the brief was made. Where this build cannot read them, the stored sizes stand alone.
+            try { words.ReadWords(); }
+            catch (ContractError) { return stored with { StatedLimits = [] }; }
+            bool Replaced(double? said, double value) => said is { } own && Math.Abs(own / value - 1) > 1e-9;
+            bool span = Replaced(words.MaxSpanM, stored.MaxSpanM), area = Replaced(words.AreaCm2 / 1e4, stored.TargetAreaM2), taper = Replaced(words.Taper, stored.EstimatedTaper);
+            var speeds = words.speeds is { } read && read.Select(s => s.SpeedKn).Order().SequenceEqual(stored.OperatingTargets.Select(t => t.SpeedKn).Order()) ? read : null;
+            return stored with
+            {
+                StatedLimits = (words.limits ?? []).Where(l => !(span && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
+                    !(area && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(taper && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray(),
+                StatedRounding = words.rounding,
+                StatedSpeedRangeKn = speeds is null ? null : words.range,
+                StatedSpeedsKn = speeds?.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray(),
+                RequiredSpeedsKn = speeds?.Where(s => s.Required).Select(s => s.SpeedKn).ToArray()
+            };
+        }
+
         public void ReadWater(string? prompt, WingDesignBrief? saved = null)
         {
             if (saved != null)
@@ -273,7 +298,7 @@ internal static class WingGoalSeekVerb
                 RawUserPrompt: RawUserPrompt,
                 Water: WaterTable.At(TemperatureC ?? OperatingPoints.DefaultTemperatureC,
                     WaterKind == "fresh" ? 0 : OperatingPoints.SaltSalinityGPerKg))
-                { StatedLimits = limits, StatedRounding = rounding, StatedSpeedRangeKn = range,
+                { StatedLimits = limits ?? [], StatedRounding = rounding, StatedSpeedRangeKn = range,
                     StatedSpeedsKn = speeds?.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray(), RequiredSpeedsKn = speeds?.Where(s => s.Required).Select(s => s.SpeedKn).ToArray() }) with
             {
                 WaterKindDefaulted = WaterKind is null,
@@ -298,6 +323,7 @@ internal static class WingGoalSeekVerb
             throw new ContractError("WING-BRIEF-INVALID", $"Unknown option '{flag}'.");
         }
 
+        flags.ReadWords();
         flags.ReadWater(flags.RawUserPrompt);
         var brief = flags.CompileBrief();
         await flags.WriteTemperatureNoticeAsync(output, asJson);
@@ -732,7 +758,9 @@ internal static class WingGoalSeekVerb
         string? typed = brief.RawUserPrompt;
         string? words = CouncilDesignReview.OutgoingWords(consent);
         bool edited = words != null && words != typed;
-        var disclosures = CouncilDesignReview.Disclosures(consent);
+        IReadOnlyList<string> disclosures = CouncilDesignReview.ShapeNotHeld(brief, consent.Mode) is { } shape
+            ? [CouncilDesignReview.ShapeNotHeldLine(shape) + " wing strategize and then wing goal-seek give you your shape, without a model.", .. CouncilDesignReview.Disclosures(consent)]
+            : CouncilDesignReview.Disclosures(consent);
         int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var seats = consent.Seats.Select(s => new
         {
@@ -1014,9 +1042,9 @@ internal static class WingGoalSeekVerb
             }
             var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
             briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt, loadedBrief);
-            return !string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
+            return BriefFlagAccumulator.WithItsWords(!string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
                 ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt }
-                : loadedBrief;
+                : loadedBrief);
         }
 
         briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt);
@@ -1209,7 +1237,7 @@ internal static class WingGoalSeekVerb
         WingSpeedState.NotMet => string.Create(CultureInfo.InvariantCulture, $"The stated {note.SpeedKn:0.##} kn is not met: it needs a lift coefficient of {note.NeededCl:0.00}, and this wing gives {note.GivenCl:0.00} at 10 degrees."),
         WingSpeedState.LowestSteady => string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {note.SpeedKn:0.##} kn, at 10 degrees. Stall is not modelled; the real lowest speed may be higher.") + (note.BeyondMethod ? " The pressure screen is not passed there. The wing is beyond the lift method, so it is a screen, not a prediction." : ""),
         WingSpeedState.Added => string.Create(CultureInfo.InvariantCulture, $"{note.SpeedKn:0.##} kn is added by Workbench."),
-        WingSpeedState.NoDragBelowData => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the outer {100 * note.SlowTip!.SpanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins.") + (note.SlowTip.LiftStands ? string.Create(CultureInfo.InvariantCulture, $" At {note.SpeedKn:0.##} kn the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early.") : " The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."),
+        WingSpeedState.NoDragBelowData => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the outer {100 * note.SlowTip!.SpanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins.") + (note.SlowTip.LiftStands ? string.Create(CultureInfo.InvariantCulture, $" At {note.SpeedKn:0.##} kn the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early.") : $" The lowest speed is not assessed: {note.SlowTip.WhyNotAssessed}."),
         WingSpeedState.NoDragBeyondMethod => string.Create(CultureInfo.InvariantCulture, $"Drag at {note.SpeedKn:0.##} kn is not assessed: part of the wing is beyond the lift method at this speed."),
         _ => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the wing passes Reynolds 1,000,000 there, where the checked section data ends. The mean drag is over {string.Join(" and ", (dragSpeeds ?? []).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)))} kn.")
     };

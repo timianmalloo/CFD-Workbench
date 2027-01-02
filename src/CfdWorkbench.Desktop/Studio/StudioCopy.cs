@@ -1,5 +1,6 @@
 using System.Globalization;
 using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -625,7 +626,7 @@ public static class StudioCopy
     public static string WingNoDragBelow(string speed, double spanShare) => string.Create(CultureInfo.InvariantCulture, $"No drag at {speed}: the outer {100 * spanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins."); // COPY-2641
     public static string WingSlowTipLift(string speed) => $"At {speed} the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early."; // COPY-2642
     public static string WingNoPlace(string speed) => $"Not ranked: no drag at {speed}, the lowest speed you state."; // COPY-2643
-    public const string WingLowestNotAssessed = "The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."; // COPY-2644
+    public static string WingLowestNotAssessed(WingSlowTip tip) => $"The lowest speed is not assessed: {tip.WhyNotAssessed}."; // COPY-2644
     public static string WingBriefGullUsed(IEnumerable<string> words) => string.Create(CultureInfo.InvariantCulture, $"Used, in the arch of the wings with drooped tips: {string.Join("; ", words)}. The leading edge rises to {100 * WingArch.GullCrest:0.#} % of the half span above the root, and the tips stand {100 * WingArch.GullTipDrop:0.#} % below it. These heights are Workbench's own choice and can change. Ventilation is not computed."); // COPY-2461
     public const string WingBriefGullHeight = "used: the gull rises to this share of the half span, measured at the leading edge. Each wing names its height in millimetres."; // COPY-2658
     public static string WingBriefOtherGullHeight => string.Create(CultureInfo.InvariantCulture, $"not used: Workbench draws one gull, which rises to {100 * WingArch.GullCrest:0.#} % of the half span at the leading edge. Another height cannot be set yet."); // COPY-2659
@@ -703,7 +704,7 @@ public static class StudioCopy
     public const string CouncilNotDecidedLabel = "Not decided"; // COPY-1920
     public const string CouncilNotDecidedReason = "The council did not decide on this wing, so it cannot be promoted."; // COPY-1921
     private const string WingOwnShape = "/wing strategize --structured-only and then /wing goal-seek give you your shape, without a model.";
-    public static string CouncilLacksShape(string shape) => $"This council answers in a fixed format that cannot hold {shape} yet. Its wings will have another shape. {WingOwnShape}"; // COPY-2656
+    public static string CouncilLacksShape(string shape) => $"{CouncilDesignReview.ShapeNotHeldLine(shape)} {WingOwnShape}"; // COPY-2656
     public static string CouncilPickHasAnotherShape(string shape) => $"Nothing is promoted for you: your words ask for {shape}, and this council cannot draw it yet. The button on its card takes the council's pick, which has another shape. {WingOwnShape}"; // COPY-2657
     public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
     public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
