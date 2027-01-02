@@ -1,14 +1,16 @@
+using Avalonia.Controls;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
 /// <summary>
 /// The whole question that off-UI old-run tip measurement answers (FR-366, following <c>StudioVerdictQuestion</c>):
 /// the open project session and the ordered identity of its CFD runs. Each result carries the question it was worked out for,
-/// and a surface applies a result only while that question still stands and the area is still open.
+/// and a surface applies a result only while that question still stands and the area is still effectively visible.
 /// </summary>
 internal sealed record CfdRunShapeQuestion(AuthoringSession Session, string RunsFingerprint)
 {
@@ -22,12 +24,8 @@ internal sealed record CfdRunShapeQuestion(AuthoringSession Session, string Runs
 }
 
 /// <summary>
-/// Runs old-3D-run tip-deviation measurements off the UI thread for one view (Run or Results), following the question/cancellation
-/// pattern of <c>StudioWorkspaceView.Verdict.cs</c>:
-/// - Same question already running keeps going (two openings in a row do not restart or duplicate work).
-/// - Newer question, another project, deleted run, or closed area cancels the older run and drops any late result.
-/// - Each distinct pending mesh is measured once and remembered in <see cref="CfdRunShape"/> under its mesh-and-surface identity.
-/// - A failure of one run is recorded at that run's mesh for the current question and never stops measuring other runs.
+/// Coordinates off-UI tip-deviation updates for one view (Run or Results) through <see cref="CfdRunShape.MeasureAsync"/>'s
+/// shared process-wide single-flight queue, dropping stale results and logging failures only after verifying the question still stands.
 /// </summary>
 internal sealed class CfdRunShapeWork
 {
@@ -42,22 +40,16 @@ internal sealed class CfdRunShapeWork
     private CfdRunShapeQuestion? questionNow;
     private readonly Dictionary<CfdRunShapeKey, string> failed = new();
 
-    /// <summary>The measurement function; checks replace it with a gated or failing stub, as with <c>StudioWorkspaceView.WorkVerdict</c>.</summary>
-    internal Func<CfdRunRecord, byte[], CancellationToken, CfdShapeDeviation?> WorkShape { get; set; } = CfdRunShape.MeasureAndCache;
-
-    /// <summary>True while off-UI tip measurement is running for the current question.</summary>
     internal bool IsWorking => activeRun is not null;
-
-    /// <summary>Ends when the current off-UI run finishes or is cancelled; completed when idle.</summary>
     internal Task WorkTask => activeRun?.Ended.Task ?? Task.CompletedTask;
 
-    /// <summary>Sets the current question before synchronous projection so failures from an older question never bleed through.</summary>
-    public void PrepareQuestion(CfdRunShapeQuestion? question)
+    public CfdRunShapeQuestion? Prepare(AuthoringSession? session, IReadOnlyList<StoredCfdRun> runs)
     {
+        var question = session is not null ? CfdRunShapeQuestion.Of(session, runs) : null;
         if (question is null)
         {
             Forget();
-            return;
+            return null;
         }
         if (questionNow != question)
         {
@@ -65,9 +57,9 @@ internal sealed class CfdRunShapeWork
             failed.Clear();
             questionNow = question;
         }
+        return question;
     }
 
-    /// <summary>Non-blocking lookup for the current question: known now, failed for this question, or pending off-UI measurement.</summary>
     public CfdRunShapeLookup Lookup(CfdRunRecord run, AuthoringSession? session)
     {
         var known = CfdRunShape.KnownOf(run, session);
@@ -77,27 +69,27 @@ internal sealed class CfdRunShapeWork
         return known;
     }
 
-    /// <summary>
-    /// Starts or keeps off-UI tip measurement for <paramref name="question"/> when <paramref name="areaOpen"/> is true.
-    /// Measures each distinct pending mesh once (prioritizing <paramref name="preferredRunId"/> first) and invokes
-    /// <paramref name="onItemReady"/> on the UI thread for each finished or failed mesh while the question still stands.
-    /// </summary>
-    public void StartIfPending(
+    public void StartFor(
+        Control view,
+        WorkbenchController controller,
+        string auditArea,
         CfdRunShapeQuestion? question,
         IReadOnlyList<StoredCfdRun> runs,
         string? preferredRunId,
-        bool areaOpen,
-        Func<bool> isStillOpen,
-        Action<CfdRunShapeKey> onItemReady,
-        Action<string>? recordAudit = null)
+        Action<CfdRunShapeKey> onItemReady)
     {
-        if (question is null || !areaOpen)
+        if (question is null || !view.IsEffectivelyVisible)
         {
             Forget();
             return;
         }
 
-        PrepareQuestion(question);
+        if (questionNow != question)
+        {
+            Stop();
+            failed.Clear();
+            questionNow = question;
+        }
 
         var items = CollectPending(question.Session, runs, preferredRunId);
         if (items.Count == 0)
@@ -110,11 +102,16 @@ internal sealed class CfdRunShapeWork
             return;
 
         Stop();
+        var session = question.Session;
         var run = activeRun = new ShapeRun(question, new CancellationTokenSource());
-        _ = RunAsync(run, items, isStillOpen, onItemReady, recordAudit);
+        _ = RunAsync(
+            run,
+            items,
+            isStillOpen: () => view.IsEffectivelyVisible && controller.Inspection is not null && ReferenceEquals(controller.ActiveSession, session),
+            onItemReady,
+            recordAudit: detail => controller.RecordAudit(auditArea, "cfd.tip_shape", "failed", WorkbenchAuditLogStore.ScrubSensitiveText(detail), persistInProjectSession: false));
     }
 
-    /// <summary>Cancels any in-flight run without forgetting the current question.</summary>
     public void Stop()
     {
         if (activeRun is not { } run) return;
@@ -123,7 +120,6 @@ internal sealed class CfdRunShapeWork
         catch (ObjectDisposedException) { }
     }
 
-    /// <summary>Cancels any in-flight run and clears the current question and per-question failures (closed area or switched project).</summary>
     public void Forget()
     {
         Stop();
@@ -173,20 +169,17 @@ internal sealed class CfdRunShapeWork
         Action<string>? recordAudit)
     {
         var stop = run.Stop.Token;
-        var measure = WorkShape;
         try
         {
             foreach (var item in items)
             {
                 if (stop.IsCancellationRequested) return;
 
-                CfdShapeDeviation? shape = null;
                 string? failureReason = null;
-                bool succeeded = false;
+                string? auditDetail = null;
                 try
                 {
-                    shape = await Task.Run(() => measure(item.Run, item.Source, stop), stop).ConfigureAwait(false);
-                    succeeded = true;
+                    await CfdRunShape.MeasureAsync(item.Run, item.Source, stop).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested)
                 {
@@ -194,7 +187,7 @@ internal sealed class CfdRunShapeWork
                 }
                 catch (Exception error)
                 {
-                    recordAudit?.Invoke($"{error.GetType().Name}: {error.Message}");
+                    auditDetail = $"{error.GetType().Name}: {error.Message}";
                     failureReason = WingShapeCopy.ComparisonFailed((error as ContractError)?.Reason);
                 }
 
@@ -203,14 +196,14 @@ internal sealed class CfdRunShapeWork
                     if (stop.IsCancellationRequested || !ReferenceEquals(activeRun, run) || questionNow != run.Question || !isStillOpen())
                         return false;
 
-                    if (succeeded)
+                    if (failureReason is null)
                     {
-                        CfdRunShape.Remember(item.Key, shape);
                         failed.Remove(item.Key);
                     }
                     else
                     {
-                        failed[item.Key] = failureReason!;
+                        recordAudit?.Invoke(auditDetail!);
+                        failed[item.Key] = failureReason;
                     }
 
                     onItemReady(item.Key);

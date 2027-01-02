@@ -51,28 +51,56 @@ public static class WingShapeDeviation
     private sealed record Net(Vec[][] Rows, double[] Eta, double[] Chord, bool IsCap);
 
     // What was measured, by all that a wall is made of: the foil's bytes, the first cell and the mesher's options. A view, the run and the Results area ask
-    // for the same one, and each measure takes seconds. A cancelled one leaves nothing here.
+    // for the same one, and each measure takes seconds. One measure runs at a time across the process; a cancelled one leaves nothing here.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), CfdShapeDeviation> measured = new();
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), object> asked = new();
+    private static readonly SemaphoreSlim measureGate = new(1, 1);
     private static int measures;
+    private static int activeSolves;
     private const int KeptMeasures = 32;
 
     /// <summary>How often a wall was worked out in this process, for a check.</summary>
     internal static int Measures => Volatile.Read(ref measures);
 
+    /// <summary>True while a CFD solve of ours is running; tip measurement caps its Parallel.For to at most a quarter of the processors.</summary>
+    public static bool SolveRunning => Volatile.Read(ref activeSolves) > 0;
+
+    /// <summary>Marks one running solve of ours for the lifetime of the returned scope.</summary>
+    public static IDisposable TrackActiveSolve()
+    {
+        Interlocked.Increment(ref activeSolves);
+        return new ActiveSolveScope();
+    }
+
+    private sealed class ActiveSolveScope : IDisposable
+    {
+        private int disposed;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+                Interlocked.Decrement(ref activeSolves);
+        }
+    }
+
+    /// <summary>Degree of parallelism for <see cref="Between"/>: at most a quarter of the processors while a solve runs, unbounded otherwise.</summary>
+    public static int MaxParallelismFor(int processorCount, bool solveRunning) =>
+        solveRunning ? Math.Max(1, processorCount / 4) : -1;
+
     public static CfdShapeDeviation Measure(byte[] source, double firstLayerHeightMeters, StructuredWingMesh.Options? options = null, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         var made = (Identity.Blake3(source), firstLayerHeightMeters, options ?? new StructuredWingMesh.Options());
-        // One measure at a time of one wall: who asks for it meanwhile waits for that answer and does not work it out again.
-        lock (asked.GetOrAdd(made, _ => new object()))
+        if (measured.TryGetValue(made, out var known)) return known;
+        // One measure at a time across the whole process: who asks for the same wall meanwhile waits and reads the cached answer.
+        measureGate.Wait(cancellation);
+        try
         {
-            if (measured.TryGetValue(made, out var known)) return known;
+            if (measured.TryGetValue(made, out known)) return known;
             Interlocked.Increment(ref measures);
-            if (measured.Count >= KeptMeasures) { measured.Clear(); asked.Clear(); }   // who already waits for one of them measures it again
+            if (measured.Count >= KeptMeasures) measured.Clear();
             var (y, sections, adapted) = StructuredWingMesh.Wall(source, firstLayerHeightMeters, options, cancellation);
             return measured[made] = Between(source, y, sections, adapted, cancellation);
         }
+        finally { measureGate.Release(); }
     }
 
     /// <summary>
@@ -170,7 +198,7 @@ public static class WingShapeDeviation
             {
                 var net = from[n];
                 var row = new (double Distance, int At)[net.Rows.Length][];
-                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
+                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = MaxParallelismFor(Environment.ProcessorCount, SolveRunning) }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
                 // A gap under the resolution is the facets' own. Of a level place its first sample stands for all.
                 bool Peak(int r, int i)
                 {

@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
+using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Results;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.CfdRun;
 using CfdWorkbench.Desktop.Results;
 using CfdWorkbench.Desktop.Shell;
@@ -20,15 +23,16 @@ namespace CfdWorkbench.Desktop.Tests;
 /// </summary>
 public static class OldRunTipShapeTests
 {
-    private const double WindowTurnLimitMs = 50.0;
     private const int OldRunCount = 7;
 
     public static void Run()
     {
         DesktopChecks.Check("OldRunTipShape_OpeningRunAndResults_WithSevenOld3dRuns_MeasuresNothingOnUiThread", CheckOpeningWithSevenOldRuns);
         DesktopChecks.Check("OldRunTipShape_MeasuredOncePerMesh_SharedAcrossRunAndResults", CheckMeasuredOncePerMesh);
-        DesktopChecks.Check("OldRunTipShape_StaleResultsDropped_AnotherProject_DeletedRun_ClosedArea_TwoOpenings", CheckStaleness);
+        DesktopChecks.Check("OldRunTipShape_OverlappingRunAndResults_OneComputation_BothGetWord", CheckOverlappingRunAndResults);
+        DesktopChecks.Check("OldRunTipShape_StaleResultsDropped_AnotherProject_SameSessionRemoval_HiddenArea_TwoOpenings", CheckStaleness);
         DesktopChecks.Check("OldRunTipShape_OneBrokenRun_ShowsAtThatRun_AndStopsNoOther", CheckOneBrokenRun);
+        DesktopChecks.Check("OldRunTipShape_ArrivalUpdatesLabelsOnly_PreservesReplayAndDifference", CheckArrivalPreservesReplayAndDifference);
     }
 
     private static void CheckOpeningWithSevenOldRuns()
@@ -51,24 +55,13 @@ public static class OldRunTipShapeTests
             window.Show();
             Settle(window);
 
-            // Warm Avalonia XAML templates and JIT for empty Run/Results once before timing 7 old 3D runs.
-            controller.EnterRun();
-            Dispatcher.UIThread.RunJobs();
-            controller.EnterResults();
-            Dispatcher.UIThread.RunJobs();
-            controller.EnterCad();
-            Dispatcher.UIThread.RunJobs();
-
             SeedSevenRealOld3dRuns(controller);
             Settle(window);
 
-            // 1. Cold opening of Run with 7 real old 3D runs (real CfdRunShape.MeasureAndCache, no stub).
+            // 1. Cold opening of Run with 7 real old 3D runs (real CfdRunShape, no stub).
             CfdRunShape.ForgetComputed();
             var runView = host.ModelView.RunView;
-            var swRun = Stopwatch.StartNew();
             controller.EnterRun();
-            double runEnterMs = swRun.Elapsed.TotalMilliseconds;
-            // Assert immediately after EnterRun (before RunJobs can drain a fast background completion).
             Require(Volatile.Read(ref uiThreadComputes) == 0, $"Opening Run measured {uiThreadComputes} tip(s) on the UI thread.");
             Require(Need<ListBox>(runView, "RunQueueList").ItemCount == OldRunCount, "Run queue must show all 7 runs immediately.");
             Require(Need<TextBlock>(runView, "ShapeLineText") is { IsVisible: true, Text: WingShapeCopy.Measuring },
@@ -76,10 +69,7 @@ public static class OldRunTipShapeTests
             Require(Text(runView, "ConvergedLabelText").StartsWith(WingShapeCopy.ConvergedDeviationUnknown, StringComparison.Ordinal),
                 $"Run must show honest converged text while measuring, got '{Text(runView, "ConvergedLabelText")}'.");
             Dispatcher.UIThread.RunJobs();
-            swRun.Stop();
-            double runOpenMs = swRun.Elapsed.TotalMilliseconds;
 
-            // Wait for the selected run (prioritized first) to receive its real computed tip word.
             PumpUntil(() => !Need<TextBlock>(runView, "ShapeLineText").IsVisible || Text(runView, "ShapeLineText") != WingShapeCopy.Measuring,
                 TimeSpan.FromSeconds(45), "selected old run tip word did not arrive in Run");
             Require(!Need<TextBlock>(runView, "ShapeLineText").IsVisible,
@@ -87,32 +77,25 @@ public static class OldRunTipShapeTests
             Require(Text(runView, "ConvergedLabelText").StartsWith("Converged: residuals", StringComparison.Ordinal),
                 $"Converged label did not update after measurement: '{Text(runView, "ConvergedLabelText")}'.");
 
-            // Leave Run (cancels remaining background runs), wait for cancellation to unwind, and reset cache for cold Results opening.
             var remainingRunTask = runView.TipShapeWork;
             controller.EnterCad();
             Dispatcher.UIThread.RunJobs();
             PumpUntil(() => remainingRunTask.IsCompleted, TimeSpan.FromSeconds(15), "remaining Run tip work did not stop on leave");
             CfdRunShape.ForgetComputed();
 
-            // 2. Cold opening of Results with the same 7 real old 3D runs (real CfdRunShape.MeasureAndCache, no stub).
+            // 2. Cold opening of Results with the same 7 real old 3D runs (real CfdRunShape, no stub).
             var resultsView = host.ModelView.ResultsView;
-            var swResults = Stopwatch.StartNew();
             controller.EnterResults();
-            double resultsEnterMs = swResults.Elapsed.TotalMilliseconds;
-            // Assert immediately after EnterResults (before RunJobs can drain a fast background completion).
             Require(Volatile.Read(ref uiThreadComputes) == 0, $"Opening Results measured {uiThreadComputes} tip(s) on the UI thread.");
             Require(Need<ComboBox>(resultsView, "SamplePicker").ItemCount == OldRunCount, "Results picker must show all 7 samples immediately.");
             Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
                 $"Results provenance must show measuring text at once, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
             Dispatcher.UIThread.RunJobs();
-            swResults.Stop();
-            double resultsOpenMs = swResults.Elapsed.TotalMilliseconds;
 
             PumpUntil(() => !Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
                 TimeSpan.FromSeconds(45), "selected old run tip word did not arrive in Results");
-            string resultsArrived = Text(resultsView, "ProvEvidenceLabelText");
-            Require(resultsArrived.Contains("Converged: residuals", StringComparison.Ordinal),
-                $"Results provenance did not update after measurement: '{resultsArrived}'.");
+            Require(Text(resultsView, "ProvEvidenceLabelText").Contains("Converged: residuals", StringComparison.Ordinal),
+                $"Results provenance did not update after measurement: '{Text(resultsView, "ProvEvidenceLabelText")}'.");
 
             var remainingResultsTask = resultsView.TipShapeWork;
             controller.EnterCad();
@@ -121,9 +104,6 @@ public static class OldRunTipShapeTests
 
             Require(Volatile.Read(ref uiThreadComputes) == 0, $"UI-thread computes must remain 0, got {uiThreadComputes}.");
             Require(Volatile.Read(ref offUiComputes) >= 2, $"Expected real off-UI computations for Run and Results, got {offUiComputes}.");
-
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"FR366-MEASURE what=7 old 3D wing runs (ShapeDeviation=null, 7 distinct real rev-5 mesh hashes, cold CfdRunShape cache, warm view templates) how=Stopwatch on UI thread around controller.EnterRun/EnterResults + Dispatcher.UIThread.RunJobs() + CfdRunShape.OnComputeStarted UI-thread counter RunEnterMs={runEnterMs:0.0} RunOpenMs={runOpenMs:0.0} ResultsEnterMs={resultsEnterMs:0.0} ResultsOpenMs={resultsOpenMs:0.0} UiThreadComputes={uiThreadComputes} OffUiComputes={offUiComputes} TargetMs={WindowTurnLimitMs:0.0}"));
         }
         finally
         {
@@ -143,13 +123,13 @@ public static class OldRunTipShapeTests
         var counts = new ConcurrentDictionary<CfdRunShapeKey, int>();
         int uiThreadCalls = 0;
 
-        CfdShapeDeviation? StubMeasure(CfdRunRecord run, byte[] source, CancellationToken ct)
+        CfdRunShape.ComputeOverride = (run, _, ct) =>
         {
             if (Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref uiThreadCalls);
             counts.AddOrUpdate(CfdRunShape.KeyOf(run)!.Value, 1, (_, n) => n + 1);
             gate.Wait(ct);
             return FakeSquaredTip(4.6e-3);
-        }
+        };
 
         try
         {
@@ -169,13 +149,14 @@ public static class OldRunTipShapeTests
 
             var runView = host.ModelView.RunView;
             var resultsView = host.ModelView.ResultsView;
-            runView.WorkTipShape = StubMeasure;
-            resultsView.WorkTipShape = StubMeasure;
 
             controller.EnterRun();
             Dispatcher.UIThread.RunJobs();
             Require(runView.IsMeasuringTipShapes, "Run should measure pending meshes off-UI.");
             Require(Text(runView, "ShapeLineText") == WingShapeCopy.Measuring, "Run should show measuring copy before release.");
+            string[] queueBefore = [.. Need<ListBox>(runView, "RunQueueList").ItemsSource!.Cast<string>()];
+            Require(queueBefore.All(row => row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
+                $"Run queue rows must show measuring copy while pending: {string.Join(" | ", queueBefore)}");
 
             // Duplicate RefreshFromController for the same question must not duplicate measurements.
             runView.RefreshFromController();
@@ -187,6 +168,9 @@ public static class OldRunTipShapeTests
             Require(uiThreadCalls == 0, $"Expected 0 UI-thread measurements, got {uiThreadCalls}.");
             Require(counts.Count == 2 && counts.Values.All(c => c == 1),
                 $"Expected each of the 2 meshes measured once, got {string.Join(", ", counts.Select(kv => $"{kv.Key.MeshHash[..6]}={kv.Value}"))}.");
+            string[] queueAfter = [.. Need<ListBox>(runView, "RunQueueList").ItemsSource!.Cast<string>()];
+            Require(queueAfter.All(row => !row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
+                $"Run queue rows must clear measuring copy after arrival: {string.Join(" | ", queueAfter)}");
 
             foreach (var run in new[] { runA1, runA2, runB })
             {
@@ -196,7 +180,7 @@ public static class OldRunTipShapeTests
                     $"Run {run.RunId} missing arrived tip word: '{Text(runView, "ShapeLineText")}'.");
             }
 
-            // Opening Results on the same project must reuse CfdRunShape's cache and perform 0 additional measurements.
+            // Opening Results on the same project reuses CfdRunShape's cache with 0 additional measurements.
             controller.EnterResults();
             Dispatcher.UIThread.RunJobs();
             Require(!resultsView.IsMeasuringTipShapes, "Results should not re-measure meshes already cached by CfdRunShape.");
@@ -207,6 +191,117 @@ public static class OldRunTipShapeTests
         finally
         {
             gate.Set();
+            CfdRunShape.ComputeOverride = null;
+            window.Close();
+            CfdRunShape.ForgetComputed();
+        }
+    }
+
+    private static void CheckOverlappingRunAndResults()
+    {
+        CfdRunShape.ForgetComputed();
+        using var controller = new WorkbenchController();
+        var runView = new RunWorkspaceView();
+        var resultsView = new ResultsWorkspaceView();
+        var panel = new Grid();
+        panel.Children.Add(runView);
+        panel.Children.Add(resultsView);
+        var window = new Window { Content = panel, Width = 1280, Height = 800 };
+        using var gate = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        var counts = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        int activeNow = 0;
+        int maxActive = 0;
+
+        CfdRunShape.ComputeOverride = (run, _, ct) =>
+        {
+            int cur = Interlocked.Increment(ref activeNow);
+            UpdateMax(ref maxActive, cur);
+            try
+            {
+                counts.AddOrUpdate(run.MeshHash!, 1, (_, n) => n + 1);
+                if (run.MeshHash == Hex64('a'))
+                {
+                    entered.Set();
+                    gate.Wait(ct);
+                }
+                return FakeSquaredTip(4.6e-3);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref activeNow);
+            }
+        };
+
+        try
+        {
+            window.Show();
+            Settle(window);
+
+            Pump(controller.OpenExampleAsync());
+            var snap = controller.ActiveSession.Snapshot();
+            var run1 = BuildSyntheticOld3dRun(snap, Hex64('a'), alphaDeg: 3.0, speedMs: 7.0);
+            var run2 = BuildSyntheticOld3dRun(snap, Hex64('b'), alphaDeg: 4.0, speedMs: 9.0);
+            controller.RecordCfdRun(run1);
+
+            runView.Bind(controller, isSolverReady: false);
+            Dispatcher.UIThread.RunJobs();
+            Require(entered.Wait(TimeSpan.FromSeconds(5)), "Run measurement never entered gate.");
+
+            // Open Results over Run while mesh A's measurement is held open by the gate, and also ask for mesh B synchronously on a worker.
+            resultsView.Bind(controller);
+            Dispatcher.UIThread.RunJobs();
+            var syncWorker = Task.Run(() => CfdRunShape.Of(run2, controller.ActiveSession));
+
+            string[] pickerBefore = [.. Need<ComboBox>(resultsView, "SamplePicker").ItemsSource!.Cast<string>()];
+            Require(pickerBefore.All(row => row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
+                $"Results picker rows must show measuring copy while held open: {string.Join(" | ", pickerBefore)}");
+            resultsView.SelectVisualizationPreset(FlowVisualizationPreset.SurfacePressureAndSeparation);
+            Dispatcher.UIThread.RunJobs();
+            Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
+                $"Preset provenance must show measuring copy while held open, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
+
+            // While gate holds mesh A, neither Results nor the sync worker may start a second concurrent measurement.
+            Require(Volatile.Read(ref maxActive) == 1 && counts.GetValueOrDefault(Hex64('a')) == 1 && !syncWorker.IsCompleted,
+                $"Expected 1 active measurement while gated, got maxActive={maxActive}, meshA={counts.GetValueOrDefault(Hex64('a'))}, syncDone={syncWorker.IsCompleted}.");
+
+            gate.Set();
+            PumpUntil(() => !runView.IsMeasuringTipShapes && !resultsView.IsMeasuringTipShapes && syncWorker.IsCompleted,
+                TimeSpan.FromSeconds(10), "Overlapping Run, Results, and sync worker measurements did not finish");
+
+            Require(counts.GetValueOrDefault(Hex64('a')) == 1,
+                $"Overlapping Run and Results must perform 1 computation for mesh A, got {counts.GetValueOrDefault(Hex64('a'))}.");
+            Require(counts.GetValueOrDefault(Hex64('b')) == 1,
+                $"Sync worker must perform 1 computation for mesh B, got {counts.GetValueOrDefault(Hex64('b'))}.");
+            Require(Volatile.Read(ref maxActive) == 1,
+                $"At most 1 measurement may run at a time across Run, Results, and sync workers, got peak {maxActive}.");
+            Require(Text(runView, "ShapeLineText") == "Solved on a squared tip, 4.6 mm from the design (computed after the run).",
+                $"Run did not receive arrived word: '{Text(runView, "ShapeLineText")}'.");
+            string[] pickerAfter = [.. Need<ComboBox>(resultsView, "SamplePicker").ItemsSource!.Cast<string>()];
+            Require(pickerAfter.All(row => !row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
+                $"Results picker rows must clear measuring copy after arrival: {string.Join(" | ", pickerAfter)}");
+            Require(!Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
+                $"Preset provenance must clear measuring copy after arrival, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
+
+            // While a solve of ours runs, WingShapeDeviation caps Parallel.For to at most a quarter of the processors.
+            Require(!WingShapeDeviation.SolveRunning, "No solve should be marked running initially.");
+            using (WingShapeDeviation.TrackActiveSolve())
+            {
+                Require(WingShapeDeviation.SolveRunning, "TrackActiveSolve must mark a solve as running.");
+                foreach (int cores in new[] { 1, 2, 4, 8, 12, 16 })
+                {
+                    int cap = WingShapeDeviation.MaxParallelismFor(cores, WingShapeDeviation.SolveRunning);
+                    Require(cap >= 1 && cap <= Math.Max(1, cores / 4),
+                        $"Expected quarter-core cap for {cores} processors, got {cap}.");
+                }
+            }
+            Require(!WingShapeDeviation.SolveRunning && WingShapeDeviation.MaxParallelismFor(16, false) == -1,
+                "Disposing TrackActiveSolve must restore unbounded parallelism.");
+        }
+        finally
+        {
+            gate.Set();
+            CfdRunShape.ComputeOverride = null;
             window.Close();
             CfdRunShape.ForgetComputed();
         }
@@ -220,7 +315,7 @@ public static class OldRunTipShapeTests
 
     private static void CheckStalenessForArea(bool isResults)
     {
-        // (a) Another project: slow result from project A arriving after switching to project B is dropped.
+        // (a) Another project: late failure from project A arriving after switching to project B is dropped and never attributed to project B.
         {
             CfdRunShape.ForgetComputed();
             using var controller = new WorkbenchController();
@@ -228,6 +323,7 @@ public static class OldRunTipShapeTests
             var window = new Window { Content = host, Width = 1280, Height = 800 };
             using var projectAGate = new ManualResetEventSlim(false);
             using var projectAEntered = new ManualResetEventSlim(false);
+            int activeNow = 0, maxActive = 0;
             try
             {
                 window.Show();
@@ -242,26 +338,31 @@ public static class OldRunTipShapeTests
                 var runView = host.ModelView.RunView;
                 var resultsView = host.ModelView.ResultsView;
 
-                CfdShapeDeviation? Stub(CfdRunRecord run, byte[] source, CancellationToken ct)
+                CfdRunShape.ComputeOverride = (run, _, _) =>
                 {
-                    if (run.MeshHash == meshA)
+                    int cur = Interlocked.Increment(ref activeNow);
+                    UpdateMax(ref maxActive, cur);
+                    try
                     {
-                        projectAEntered.Set();
-                        projectAGate.Wait(TimeSpan.FromSeconds(10)); // ignores cancellation on purpose
-                        return FakeSquaredTip(9.9e-3);
+                        if (run.MeshHash == meshA)
+                        {
+                            projectAEntered.Set();
+                            projectAGate.Wait(TimeSpan.FromSeconds(10)); // ignores cancellation on purpose
+                            throw new InvalidOperationException("late project A failure");
+                        }
+                        return FakeSquaredTip(4.2e-3);
                     }
-                    return FakeSquaredTip(4.2e-3);
-                }
-                runView.WorkTipShape = Stub;
-                resultsView.WorkTipShape = Stub;
+                    finally { Interlocked.Decrement(ref activeNow); }
+                };
 
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
                 Dispatcher.UIThread.RunJobs();
                 Require(projectAEntered.Wait(TimeSpan.FromSeconds(5)), "Project A measurement never started.");
                 var olderTask = isResults ? resultsView.TipShapeWork : runView.TipShapeWork;
 
-                // Switch to Project B (a brand-new AuthoringSession with its own old 3D run) and open the area.
+                // Switch to Project B and open the area; Project B waits behind the single queue while Project A unwinds.
                 Pump(controller.OpenExampleAsync());
+                string? projectBId = controller.ActiveSession.TryReadProjectId();
                 var snapB = controller.ActiveSession.Snapshot();
                 string meshB = Hex64('2');
                 var runB = BuildSyntheticOld3dRun(snapB, meshB, alphaDeg: 3.0, speedMs: 9.0);
@@ -270,12 +371,16 @@ public static class OldRunTipShapeTests
                     "Opening another project must cancel the prior project's tip measurement.");
 
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
-                PumpUntil(() => !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
-                    TimeSpan.FromSeconds(10), "Project B measurement did not finish");
+                Dispatcher.UIThread.RunJobs();
 
-                // Now let Project A's stale worker finish late.
+                // Release Project A's cancelled worker so it fails late, exits the single queue, and lets Project B run.
                 projectAGate.Set();
-                PumpUntil(() => olderTask.IsCompleted, TimeSpan.FromSeconds(10), "Project A old task did not complete");
+                PumpUntil(() => olderTask.IsCompleted && !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
+                    TimeSpan.FromSeconds(10), "Project A unwind and Project B measurement did not complete");
+
+                Require(Volatile.Read(ref maxActive) == 1, $"Cancelled Project A batch overlapped Project B: maxActive={maxActive}.");
+                Require(!controller.AuditLog.Query().Any(e => e.Action == "cfd.tip_shape" && e.ProjectId == projectBId),
+                    $"Project A's late failure was attributed to Project B ({projectBId}) in the audit log.");
 
                 if (isResults)
                 {
@@ -287,7 +392,6 @@ public static class OldRunTipShapeTests
                     Require(Text(runView, "ShapeLineText") == "Solved on a squared tip, 4.2 mm from the design (computed after the run).",
                         $"Project B Run shape polluted by stale Project A result: '{Text(runView, "ShapeLineText")}'.");
                 }
-                // Confirm runA's stale result was NOT cached in CfdRunShape.
                 var probeRunA = runA with { Inputs = runA.Inputs with { AcceptedId = snapB.AcceptedId, SurfaceHash = snapB.SurfaceHash } };
                 Require(CfdRunShape.KnownOf(probeRunA, controller.ActiveSession).State == CfdRunShapeState.Pending,
                     "Cancelled stale Project A measurement must not be remembered in CfdRunShape.");
@@ -295,12 +399,13 @@ public static class OldRunTipShapeTests
             finally
             {
                 projectAGate.Set();
+                CfdRunShape.ComputeOverride = null;
                 window.Close();
                 CfdRunShape.ForgetComputed();
             }
         }
 
-        // (b) Deleted run: a run disappears from the ledger while measuring -> its late result is dropped.
+        // (b) Same-session run removal: a run is removed from the SAME AuthoringSession while it is measured -> its late result is dropped.
         {
             CfdRunShape.ForgetComputed();
             using var controller = new WorkbenchController();
@@ -308,6 +413,7 @@ public static class OldRunTipShapeTests
             var window = new Window { Content = host, Width = 1280, Height = 800 };
             using var deletedGate = new ManualResetEventSlim(false);
             using var deletedEntered = new ManualResetEventSlim(false);
+            int activeNow = 0, maxActive = 0;
             try
             {
                 window.Show();
@@ -319,46 +425,60 @@ public static class OldRunTipShapeTests
                 string meshDeleted = Hex64('4');
                 var runKeep = BuildSyntheticOld3dRun(snap, meshKeep, alphaDeg: 2.0, speedMs: 7.0);
                 var runDeleted = BuildSyntheticOld3dRun(snap, meshDeleted, alphaDeg: 4.0, speedMs: 11.0);
-                controller.RecordCfdRun(runKeep);
-                controller.RecordCfdRun(runDeleted);
+                // Put runDeleted first in Results (selected index 0) or last in Run (selected last) so it is prioritized and measured first.
+                if (isResults)
+                {
+                    controller.RecordCfdRun(runDeleted);
+                    controller.RecordCfdRun(runKeep);
+                }
+                else
+                {
+                    controller.RecordCfdRun(runKeep);
+                    controller.RecordCfdRun(runDeleted);
+                }
 
                 var runView = host.ModelView.RunView;
                 var resultsView = host.ModelView.ResultsView;
 
-                CfdShapeDeviation? Stub(CfdRunRecord run, byte[] source, CancellationToken ct)
+                CfdRunShape.ComputeOverride = (run, _, _) =>
                 {
-                    if (run.MeshHash == meshDeleted)
+                    int cur = Interlocked.Increment(ref activeNow);
+                    UpdateMax(ref maxActive, cur);
+                    try
                     {
-                        deletedEntered.Set();
-                        deletedGate.Wait(TimeSpan.FromSeconds(10));
-                        return FakeSquaredTip(8.8e-3);
+                        if (run.MeshHash == meshDeleted)
+                        {
+                            deletedEntered.Set();
+                            deletedGate.Wait(TimeSpan.FromSeconds(10)); // ignores cancellation on purpose
+                            return FakeSquaredTip(8.8e-3);
+                        }
+                        return FakeSquaredTip(3.5e-3);
                     }
-                    return FakeSquaredTip(3.5e-3);
-                }
-                runView.WorkTipShape = Stub;
-                resultsView.WorkTipShape = Stub;
+                    finally { Interlocked.Decrement(ref activeNow); }
+                };
 
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
                 Dispatcher.UIThread.RunJobs();
                 Require(deletedEntered.Wait(TimeSpan.FromSeconds(5)), "Deleted run measurement never started.");
                 var olderTask = isResults ? resultsView.TipShapeWork : runView.TipShapeWork;
 
-                // Bind a controller whose ledger no longer contains runDeleted (only runKeep).
-                using var controllerWithoutDeleted = new WorkbenchController();
-                Pump(controllerWithoutDeleted.OpenExampleAsync());
-                var snapKeep = controllerWithoutDeleted.ActiveSession.Snapshot();
-                controllerWithoutDeleted.RecordCfdRun(BuildSyntheticOld3dRun(snapKeep, meshKeep, alphaDeg: 2.0, speedMs: 7.0));
-                if (isResults) resultsView.Bind(controllerWithoutDeleted); else runView.Bind(controllerWithoutDeleted, isSolverReady: false);
-                PumpUntil(() => !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
-                    TimeSpan.FromSeconds(10), "Remaining run did not finish measuring");
+                // Remove runDeleted from the SAME AuthoringSession while it is being measured and refresh the area.
+                var sameSession = controller.ActiveSession;
+                RemoveCfdRunFromSession(sameSession, runDeleted.RunId);
+                if (isResults) resultsView.RefreshFromController(); else runView.RefreshFromController();
+                Dispatcher.UIThread.RunJobs();
 
-                // Release late result for the deleted run.
+                // Release late result for the deleted run; it exits the single queue and lets runKeep measure.
                 deletedGate.Set();
-                PumpUntil(() => olderTask.IsCompleted, TimeSpan.FromSeconds(10), "Deleted run old task did not complete");
+                PumpUntil(() => olderTask.IsCompleted && !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
+                    TimeSpan.FromSeconds(10), "Deleted run unwind and kept run measurement did not finish");
 
+                Require(Volatile.Read(ref maxActive) == 1, $"Deleted run batch overlapped kept run: maxActive={maxActive}.");
                 if (isResults)
                 {
                     Require(Need<ComboBox>(resultsView, "SamplePicker").ItemCount == 1, "Deleted run must not reappear in Results.");
+                    Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal),
+                        $"Kept run Results evidence wrong: '{Text(resultsView, "ProvEvidenceLabelText")}'.");
                 }
                 else
                 {
@@ -366,19 +486,19 @@ public static class OldRunTipShapeTests
                     Require(Text(runView, "ShapeLineText") == "Solved on a squared tip, 3.5 mm from the design (computed after the run).",
                         $"Kept run text polluted by deleted run: '{Text(runView, "ShapeLineText")}'.");
                 }
-                var probeDeleted = runDeleted with { Inputs = runDeleted.Inputs with { AcceptedId = snapKeep.AcceptedId, SurfaceHash = snapKeep.SurfaceHash } };
-                Require(CfdRunShape.KnownOf(probeDeleted, controllerWithoutDeleted.ActiveSession).State == CfdRunShapeState.Pending,
+                Require(CfdRunShape.KnownOf(runDeleted, sameSession).State == CfdRunShapeState.Pending,
                     "Deleted run's stale result must not be remembered in CfdRunShape.");
             }
             finally
             {
                 deletedGate.Set();
+                CfdRunShape.ComputeOverride = null;
                 window.Close();
                 CfdRunShape.ForgetComputed();
             }
         }
 
-        // (c) Closed area (leaving to CAD): cancels work and drops late result.
+        // (c) Closed area (leaving to CAD) and hidden area (Studio mode): cancels work, drops late result, and starts no work while hidden.
         {
             CfdRunShape.ForgetComputed();
             using var controller = new WorkbenchController();
@@ -399,14 +519,12 @@ public static class OldRunTipShapeTests
                 var runView = host.ModelView.RunView;
                 var resultsView = host.ModelView.ResultsView;
 
-                CfdShapeDeviation? Stub(CfdRunRecord run, byte[] source, CancellationToken ct)
+                CfdRunShape.ComputeOverride = (_, _, _) =>
                 {
                     closeEntered.Set();
                     closeGate.Wait(TimeSpan.FromSeconds(10));
                     return FakeSquaredTip(7.7e-3);
-                }
-                runView.WorkTipShape = Stub;
-                resultsView.WorkTipShape = Stub;
+                };
 
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
                 Dispatcher.UIThread.RunJobs();
@@ -423,16 +541,33 @@ public static class OldRunTipShapeTests
 
                 Require(CfdRunShape.KnownOf(run1, controller.ActiveSession).State == CfdRunShapeState.Pending,
                     "Late result after closing area must be dropped and not cached.");
+
+                // Hidden area (Studio hides DockHost while RunWorkspace/ResultsWorkspace.IsVisible stays true): refresh starts NO work.
+                int hiddenCalls = 0;
+                CfdRunShape.ComputeOverride = (_, _, _) =>
+                {
+                    Interlocked.Increment(ref hiddenCalls);
+                    return FakeSquaredTip(4.1e-3);
+                };
+                host.SetStudioMode(true, announce: false);
+                Dispatcher.UIThread.RunJobs();
+                if (isResults) controller.EnterResults(); else controller.EnterRun();
+                Dispatcher.UIThread.RunJobs();
+                if (isResults) resultsView.RefreshFromController(); else runView.RefreshFromController();
+                Dispatcher.UIThread.RunJobs();
+                Require(!(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes) && Volatile.Read(ref hiddenCalls) == 0,
+                    $"A hidden area must start no tip measurement work, got calls={hiddenCalls}.");
             }
             finally
             {
                 closeGate.Set();
+                CfdRunShape.ComputeOverride = null;
                 window.Close();
                 CfdRunShape.ForgetComputed();
             }
         }
 
-        // (d) Two openings in a row (open -> close -> reopen): late result from opening #1 is dropped; opening #2 wins.
+        // (d) Two openings in a row (open -> close -> reopen): late result from opening #1 is dropped; opening #2 waits on the single queue and wins.
         {
             CfdRunShape.ForgetComputed();
             using var controller = new WorkbenchController();
@@ -440,7 +575,7 @@ public static class OldRunTipShapeTests
             var window = new Window { Content = host, Width = 1280, Height = 800 };
             using var firstGate = new ManualResetEventSlim(false);
             using var firstEntered = new ManualResetEventSlim(false);
-            int calls = 0;
+            int calls = 0, activeNow = 0, maxActive = 0;
             try
             {
                 window.Show();
@@ -453,36 +588,39 @@ public static class OldRunTipShapeTests
                 var runView = host.ModelView.RunView;
                 var resultsView = host.ModelView.ResultsView;
 
-                CfdShapeDeviation? Stub(CfdRunRecord run, byte[] source, CancellationToken ct)
+                CfdRunShape.ComputeOverride = (_, _, _) =>
                 {
-                    int n = Interlocked.Increment(ref calls);
-                    if (n == 1)
+                    int cur = Interlocked.Increment(ref activeNow);
+                    UpdateMax(ref maxActive, cur);
+                    try
                     {
-                        firstEntered.Set();
-                        firstGate.Wait(TimeSpan.FromSeconds(10)); // ignores cancellation; returns stale 9.9 mm
-                        return FakeSquaredTip(9.9e-3);
+                        int n = Interlocked.Increment(ref calls);
+                        if (n == 1)
+                        {
+                            firstEntered.Set();
+                            firstGate.Wait(TimeSpan.FromSeconds(10)); // ignores cancellation; returns stale 9.9 mm
+                            return FakeSquaredTip(9.9e-3);
+                        }
+                        return FakeSquaredTip(4.4e-3);
                     }
-                    return FakeSquaredTip(4.4e-3);
-                }
-                runView.WorkTipShape = Stub;
-                resultsView.WorkTipShape = Stub;
+                    finally { Interlocked.Decrement(ref activeNow); }
+                };
 
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
                 Dispatcher.UIThread.RunJobs();
                 Require(firstEntered.Wait(TimeSpan.FromSeconds(5)), "First opening never started.");
                 var firstTask = isResults ? resultsView.TipShapeWork : runView.TipShapeWork;
 
-                // Close and reopen immediately -> second opening runs and finishes first with 4.4 mm.
                 controller.EnterCad();
                 Dispatcher.UIThread.RunJobs();
                 if (isResults) controller.EnterResults(); else controller.EnterRun();
-                PumpUntil(() => !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
-                    TimeSpan.FromSeconds(10), "Second opening did not finish");
+                Dispatcher.UIThread.RunJobs();
 
-                // Now let first opening's stale 9.9 mm result return late.
                 firstGate.Set();
-                PumpUntil(() => firstTask.IsCompleted, TimeSpan.FromSeconds(10), "First opening task did not complete");
+                PumpUntil(() => firstTask.IsCompleted && !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
+                    TimeSpan.FromSeconds(10), "Two-openings tasks did not finish");
 
+                Require(Volatile.Read(ref maxActive) == 1, $"Two openings overlapped in flight: maxActive={maxActive}.");
                 if (isResults)
                 {
                     Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal),
@@ -497,6 +635,7 @@ public static class OldRunTipShapeTests
             finally
             {
                 firstGate.Set();
+                CfdRunShape.ComputeOverride = null;
                 window.Close();
                 CfdRunShape.ForgetComputed();
             }
@@ -521,6 +660,7 @@ public static class OldRunTipShapeTests
             Settle(window);
 
             Pump(controller.OpenExampleAsync());
+            string? projectId = controller.ActiveSession.TryReadProjectId();
             var snap = controller.ActiveSession.Snapshot();
             var run1 = BuildSyntheticOld3dRun(snap, Hex64('7'), alphaDeg: 2.0, speedMs: 7.0);
             var run2 = BuildSyntheticOld3dRun(snap, Hex64('8'), alphaDeg: 3.0, speedMs: 9.0);
@@ -532,20 +672,20 @@ public static class OldRunTipShapeTests
             var runView = host.ModelView.RunView;
             var resultsView = host.ModelView.ResultsView;
 
-            CfdShapeDeviation? Stub(CfdRunRecord run, byte[] source, CancellationToken ct)
+            CfdRunShape.ComputeOverride = (run, _, _) =>
             {
                 if (run.MeshHash == run2.MeshHash)
                     throw new InvalidOperationException("simulated corrupt mesh for run2");
                 return FakeSquaredTip(4.6e-3);
-            }
-            runView.WorkTipShape = Stub;
-            resultsView.WorkTipShape = Stub;
+            };
 
             if (isResults) controller.EnterResults(); else controller.EnterRun();
             PumpUntil(() => !(isResults ? resultsView.IsMeasuringTipShapes : runView.IsMeasuringTipShapes),
                 TimeSpan.FromSeconds(10), "Broken-run batch did not complete");
 
             string expectedFailure = WingShapeCopy.ComparisonFailed();
+            Require(controller.AuditLog.Query().Any(e => e.Action == "cfd.tip_shape" && e.ProjectId == projectId),
+                "Failure of the active project must be recorded against its own projectId in the audit log.");
 
             if (!isResults)
             {
@@ -586,15 +726,109 @@ public static class OldRunTipShapeTests
                     $"Results sample 3 after broken sample 2 must still be measured, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
             }
 
-            // Broken run must NOT be cached as null in CfdRunShape so a later retry can measure it.
             Require(CfdRunShape.KnownOf(run2, controller.ActiveSession).State == CfdRunShapeState.Pending,
                 "Failed run must not be permanently cached as known-null.");
         }
         finally
         {
+            CfdRunShape.ComputeOverride = null;
             window.Close();
             CfdRunShape.ForgetComputed();
         }
+    }
+
+    private static void CheckArrivalPreservesReplayAndDifference()
+    {
+        CfdRunShape.ForgetComputed();
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        using var gate = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+
+        CfdRunShape.ComputeOverride = (_, _, ct) =>
+        {
+            entered.Set();
+            gate.Wait(ct);
+            return FakeSquaredTip(4.6e-3);
+        };
+
+        try
+        {
+            window.Show();
+            Settle(window);
+
+            Pump(controller.OpenExampleAsync());
+            var snap = controller.ActiveSession.Snapshot();
+            string meshA = Hex64('a');
+            var run1 = BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 2.0, speedMs: 7.2);
+            var run2 = BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 4.0, speedMs: 7.2);
+            controller.RecordCfdRun(run1);
+            controller.RecordCfdRun(run2);
+            foreach (var r in new[] { run1, run2 })
+            {
+                controller.RecordFieldEvidence(CfdRunRecords.Seal(new FieldEvidenceRecord(
+                    Guid.NewGuid().ToString("D"), r.RunId, "", "surface", "postProcessing/wingSurface/500/wing.raw",
+                    Hex64('d'), meshA, ["Cp"], "face",
+                    [new FieldRangeRecord("Cp", "dimensionless", -1.6, 1.0, "sample-range")],
+                    "crameri-8.0", "cfdw-harvester", "1.0.0",
+                    HasWallShearStress: false, SeparationCriterion: null, HasTurbulentKineticEnergy: false, IsTransient: false, Timesteps: [])));
+            }
+
+            var resultsView = host.ModelView.ResultsView;
+
+            controller.EnterResults();
+            Dispatcher.UIThread.RunJobs();
+            Require(entered.Wait(TimeSpan.FromSeconds(5)), "Results measurement never entered gate.");
+
+            // Start Replay playback and unlock range while measurement is in flight.
+            resultsView.BuildReplayForSample(run1.RunId);
+            Dispatcher.UIThread.RunJobs();
+            Click(Need<Button>(resultsView, "ReplayPlayButton"));
+            Click(Need<ToggleButton>(resultsView, "ReplayLockRangeToggle"));
+            PumpUntil(() => controller.Gesture == GestureState.Idle && resultsView.ActiveReplay is { IsPlaying: true, RangeLocked: false, CurrentIndex: 0 },
+                TimeSpan.FromSeconds(5), "Replay must be playing and unlocked before arrival.");
+
+            // Also display a difference overlay before the word arrives.
+            resultsView.ComputeDifferenceBetween(run1.RunId, run2.RunId, "Cp");
+            Dispatcher.UIThread.RunJobs();
+            var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
+            Require(resultsView.ActiveDifference is { Available: true } && canvas.ActiveVariable == "ΔCp" && canvas.HasDifferenceOverlay,
+                $"Difference overlay should be active before arrival, got '{canvas.ActiveVariable}'.");
+
+            // Release gate so the word arrives.
+            gate.Set();
+            PumpUntil(() => !resultsView.IsMeasuringTipShapes, TimeSpan.FromSeconds(10), "Results tip measurement did not finish");
+
+            Require(resultsView.ActiveReplay is { IsPlaying: true, RangeLocked: false, CurrentIndex: 0 },
+                $"Replay state was reset when tip word arrived: IsPlaying={resultsView.ActiveReplay?.IsPlaying}, RangeLocked={resultsView.ActiveReplay?.RangeLocked}, Index={resultsView.ActiveReplay?.CurrentIndex}.");
+            Require(canvas.ActiveVariable == "ΔCp" && canvas.HasDifferenceOverlay,
+                $"Difference overlay was cleared when tip word arrived: ActiveVariable='{canvas.ActiveVariable}'.");
+            string[] pickerAfter = [.. Need<ComboBox>(resultsView, "SamplePicker").ItemsSource!.Cast<string>()];
+            Require(pickerAfter.All(row => !row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
+                $"Picker rows still show measuring after arrival: {string.Join(" | ", pickerAfter)}");
+        }
+        finally
+        {
+            gate.Set();
+            CfdRunShape.ComputeOverride = null;
+            window.Close();
+            CfdRunShape.ForgetComputed();
+        }
+    }
+
+    private static void RemoveCfdRunFromSession(AuthoringSession session, string runId)
+    {
+        var sync = typeof(AuthoringSession).GetField("sync", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
+        var runs = (List<CfdRunRecord>)typeof(AuthoringSession).GetField("cfdRuns", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
+        lock (sync) runs.RemoveAll(r => string.Equals(r.RunId, runId, StringComparison.Ordinal));
+    }
+
+    private static void UpdateMax(ref int target, int candidate)
+    {
+        int prev;
+        do { prev = Volatile.Read(ref target); }
+        while (candidate > prev && Interlocked.CompareExchange(ref target, candidate, prev) != prev);
     }
 
     private static IReadOnlyList<CfdRunRecord> SeedSevenRealOld3dRuns(WorkbenchController controller)
@@ -733,6 +967,9 @@ public static class OldRunTipShapeTests
             Thread.Sleep(5);
         }
     }
+
+    private static void Click(Button button) =>
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent, button));
 
     private static string Text(Control root, string name) => Need<TextBlock>(root, name).Text ?? "";
 

@@ -16,7 +16,6 @@ using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.CfdRun;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
-using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Results;
 
@@ -32,6 +31,7 @@ public partial class ResultsWorkspaceView : UserControl
     private WorkbenchController? controller;
     private ResultsWorkspaceModel? workspace;
     private IReadOnlyList<StoredCandidate> storedCandidates = [];
+    private IReadOnlyList<StoredCfdRun> storedCfdRuns = [];
     private string? selectedSampleId;
     private string? selectedCandidateId;
     private string activeVariable = "Cp";
@@ -67,20 +67,8 @@ public partial class ResultsWorkspaceView : UserControl
     public FlowArtifactBundle? ActiveFlowBundle => activeFlowBundle;
     public double SliceEta => sliceEta;
 
-    /// <summary>True while off-UI tip measurement for older 3D runs is running.</summary>
     internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
-
-    /// <summary>Completes when the active off-UI tip measurement batch finishes or is cancelled.</summary>
     internal Task TipShapeWork => shapeWork.WorkTask;
-
-    /// <summary>Seam for off-UI old-run tip measurement; checks inject a gated or failing stub.</summary>
-    internal Func<CfdRunRecord, byte[], CancellationToken, CfdShapeDeviation?> WorkTipShape
-    {
-        get => shapeWork.WorkShape;
-        set => shapeWork.WorkShape = value;
-    }
-
-    /// <summary>Cancels pending off-UI tip measurement when the Results area is hidden (for example switching to Studio).</summary>
     internal void StopPendingShapeWork() => shapeWork.Forget();
 
     public ResultsWorkspaceView()
@@ -431,6 +419,7 @@ public partial class ResultsWorkspaceView : UserControl
         if (controller.Inspection is null)
         {
             shapeWork.Forget();
+            storedCfdRuns = [];
             workspace = null;
             storedCandidates = [];
             ActiveReplay = null;
@@ -461,8 +450,8 @@ public partial class ResultsWorkspaceView : UserControl
         string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller.FlowRunsRoot;
         var session = controller.ActiveSession;
         var cfdLedger = controller.ReadCfdLedger();
-        var question = CfdRunShapeQuestion.Of(session, cfdLedger.Runs);
-        shapeWork.PrepareQuestion(question);
+        storedCfdRuns = cfdLedger.Runs;
+        var question = shapeWork.Prepare(session, storedCfdRuns);
         workspace = ResultsService.ProjectWorkspace(
             session,
             caseRootDirectory: effectiveCaseRoot,
@@ -485,11 +474,7 @@ public partial class ResultsWorkspaceView : UserControl
         syncing = true;
         try
         {
-            string speedUnit = Labels.SpeedUnit(prefs);
-            var sampleLabels = workspace.Samples
-                .Select(s => string.Create(CultureInfo.InvariantCulture,
-                    $"{s.Tier} · α {s.AlphaDeg:0.#}° · V {Labels.Speed(s.SpeedMs, prefs):0.##} {speedUnit} · {(s.Admitted ? "Admitted" : s.StatusLabel)}"))
-                .ToArray();
+            var sampleLabels = BuildSampleLabels(prefs, session);
             SamplePicker.ItemsSource = sampleLabels;
             DiffBasePicker.ItemsSource = sampleLabels;
             DiffTargetPicker.ItemsSource = sampleLabels;
@@ -520,67 +505,51 @@ public partial class ResultsWorkspaceView : UserControl
         RenderSelectedSample();
         RenderCandidateLadder();
         RefreshAssistantStatus();
-
-        shapeWork.StartIfPending(
-            question,
-            cfdLedger.Runs,
-            preferredRunId: selectedSampleId,
-            areaOpen: IsVisible,
-            isStillOpen: () => IsVisible && controller?.Inspection is not null && ReferenceEquals(controller.ActiveSession, session),
-            onItemReady: OnShapeItemReady,
-            recordAudit: detail => controller?.RecordAudit("results", "cfd.tip_shape", "failed", WorkbenchAuditLogStore.ScrubSensitiveText(detail), persistInProjectSession: false));
+        shapeWork.StartFor(this, controller, "results", question, storedCfdRuns, selectedSampleId, OnShapeItemReady);
     }
+
+    private string[] BuildSampleLabels(UnitPreferences prefs, AuthoringSession? session) =>
+        workspace!.Samples.Select(s =>
+        {
+            string row = string.Create(CultureInfo.InvariantCulture,
+                $"{s.Tier} · α {s.AlphaDeg:0.#}° · V {Labels.Speed(s.SpeedMs, prefs):0.##} {Labels.SpeedUnit(prefs)} · {(s.Admitted ? "Admitted" : s.StatusLabel)}");
+            return StoredCfdRunOf(s.RunId) is { } stored ? CfdRunShape.WithShapeStatus(row, stored.Run, shapeWork.Lookup(stored.Run, session)) : row;
+        }).ToArray();
+
+    private StoredCfdRun? StoredCfdRunOf(string? runId) =>
+        runId is null ? null : storedCfdRuns.FirstOrDefault(r => string.Equals(r.Run.RunId, runId, StringComparison.Ordinal));
 
     private void OnShapeItemReady(CfdRunShapeKey key)
     {
-        if (controller is null || controller.Inspection is null || workspace is null) return;
+        if (controller?.Inspection is null || workspace is null) return;
         var session = controller.ActiveSession;
-        var cfdLedger = controller.ReadCfdLedger();
-        var prefs = controller.UnitPreferences;
-        string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller.FlowRunsRoot;
-
-        var matchingRuns = cfdLedger.Runs
-            .Where(s => CfdRunShape.KeyOf(s.Run) == key)
-            .ToDictionary(s => s.Run.RunId, StringComparer.Ordinal);
-        if (matchingRuns.Count == 0) return;
-
-        var evidenceByRun = cfdLedger.FieldEvidence
-            .Where(e => e.Integrity == CfdRecordIntegrity.Intact && matchingRuns.ContainsKey(e.Evidence.RunId))
-            .GroupBy(e => e.Evidence.RunId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<FieldEvidenceRecord>)g.Select(x => x.Evidence).ToArray(), StringComparer.Ordinal);
-
         var updatedSamples = workspace.Samples.ToArray();
+        UnifiedResultSample? shownUpdated = null;
         bool anyChanged = false;
-        bool selectedChanged = false;
-
+        string? shownRunId = ActiveReplay is { } r && r.CurrentIndex < r.Frames.Count ? r.Frames[r.CurrentIndex].RunId : selectedSampleId;
         for (int i = 0; i < updatedSamples.Length; i++)
         {
             var existing = updatedSamples[i];
-            if (!string.Equals(existing.SourceKind, "cfd", StringComparison.Ordinal)) continue;
-            if (!matchingRuns.TryGetValue(existing.RunId, out var stored)) continue;
-            evidenceByRun.TryGetValue(existing.RunId, out var runEvidence);
-            updatedSamples[i] = ResultsService.ProjectCfdSample(
-                stored,
-                runEvidence ?? [],
-                effectiveCaseRoot,
-                shapeWork.Lookup(stored.Run, session),
-                prefs);
+            if (!string.Equals(existing.SourceKind, "cfd", StringComparison.Ordinal) || StoredCfdRunOf(existing.RunId) is not { } stored || CfdRunShape.KeyOf(stored.Run) != key) continue;
+            updatedSamples[i] = ResultsService.WithShape(existing, stored, shapeWork.Lookup(stored.Run, session));
             anyChanged = true;
-            if (string.Equals(existing.SampleId, selectedSampleId, StringComparison.Ordinal)
-                || (ActiveReplay is { } replay && replay.Frames.Any(f => string.Equals(f.RunId, existing.RunId, StringComparison.Ordinal))))
-            {
-                selectedChanged = true;
-            }
+            if (string.Equals(existing.RunId, shownRunId, StringComparison.Ordinal)) shownUpdated = updatedSamples[i];
         }
-
         if (!anyChanged) return;
-        workspace = workspace with
+        workspace = workspace with { Samples = updatedSamples };
+        syncing = true;
+        try
         {
-            Samples = updatedSamples,
-            SmallMultiples = ResultsProjection.BuildSmallMultiples(updatedSamples, prefs)
-        };
-        if (selectedChanged)
-            RenderSelectedSample();
+            int sel = SamplePicker.SelectedIndex, db = DiffBasePicker.SelectedIndex, dt = DiffTargetPicker.SelectedIndex;
+            var sampleLabels = BuildSampleLabels(controller.UnitPreferences, session);
+            SamplePicker.ItemsSource = DiffBasePicker.ItemsSource = DiffTargetPicker.ItemsSource = sampleLabels;
+            SamplePicker.SelectedIndex = sel; DiffBasePicker.SelectedIndex = db; DiffTargetPicker.SelectedIndex = dt;
+        }
+        finally { syncing = false; }
+        if (shownUpdated is not null && !(FieldCanvas.HasDifferenceOverlay && ActiveDifference is { Available: true }))
+            ProvEvidenceLabelText.Text = activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is not null
+                ? $"Evidence: {PresetEvidenceLabel(activeFlowBundle, shownUpdated.RunId, session)}"
+                : $"Evidence: {shownUpdated.EvidenceLabel}";
     }
 
     private void RenderLiftDragChart()
@@ -1090,11 +1059,8 @@ public partial class ResultsWorkspaceView : UserControl
             : bundle.IsLocalSynthesis
                 ? LocalFlowBundleSynthesizer.LocalSolverLabel
                 : $"3D OpenFOAM {prov.SolverVersion} ({prov.TurbulenceModel})";
-        string evidenceText = bundle.IsLiveGpuSimulation
-            ? LiveGpuProvenance.TierBadgeLabel
-            : bundle.IsLocalSynthesis
-                ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
-                : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
+        string? shownRunId = ActiveReplay is { } r && r.CurrentIndex < r.Frames.Count ? r.Frames[r.CurrentIndex].RunId : selectedSampleId;
+        string evidenceText = PresetEvidenceLabel(bundle, shownRunId, controller?.Inspection is not null ? controller.ActiveSession : null);
         string sampleLabel = ResultsProjection.FormatRunSampleLabel(prov.RunId, prov.AlphaDeg, prov.SpeedMps, prefs);
         if (bundle.IsLiveGpuSimulation)
             sampleLabel += " · live GPU, qualitative preview";
@@ -1114,6 +1080,18 @@ public partial class ResultsWorkspaceView : UserControl
             : bundle.IsLocalSynthesis
                 ? "Basis: steady local synthesis (3D VLM + 2D panel)"
                 : $"Basis: steady 3D RANS ({prov.TimeDirectory})";
+    }
+
+    private string PresetEvidenceLabel(FlowArtifactBundle bundle, string? runId, AuthoringSession? session)
+    {
+        string text = bundle.IsLiveGpuSimulation
+            ? LiveGpuProvenance.TierBadgeLabel
+            : bundle.IsLocalSynthesis
+                ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
+                : $"3D OpenFOAM field bundle ({bundle.Provenance.TimeDirectory})";
+        return StoredCfdRunOf(runId) is { } stored
+            ? CfdRunShape.WithShapeStatus(text, stored.Run, shapeWork.Lookup(stored.Run, session))
+            : text;
     }
 
     private void RenderSelectedSample()
