@@ -6112,10 +6112,10 @@ window.DOCS_INDEX = {
       "type": "design",
       "status": "proposed",
       "owner": "M3",
-      "phase": "Wave 9 · reader stop",
+      "phase": "Wave 9 · conditional review",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "FR-377 binds both solver records to the gated polyMesh and checks the SU2 derivative separately. Numerical review pending.",
+      "summary": "FR-377 needs an Owner ruling and three numerical checks before code. Only a product launch receipt ties SU2 results to the accepted mesh.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6136,6 +6136,10 @@ window.DOCS_INDEX = {
           "rel": "refines"
         },
         {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "relates-to"
+        },
+        {
           "to": "proposal-mesh-strategy-openfoam-su2",
           "rel": "depends-on"
         },
@@ -6149,7 +6153,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2de03dca7246beb2e52df75374d890313c716a09817b03d1d329de0a9364c66d"
+      "sourceSha256": "e74a3dab8fa4c8896f60ea3c4d7880c08e724191b724dc1144e65033f7c92498"
     },
     {
       "id": "design-next-cad-increment",
@@ -39485,5 +39489,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "7c0e98ea250ffc163d84e77d650baa0ff06982e6518969f03bfc5d5ffdaf0928"
+  "graphSha256": "801eb42867cef9a67c2067197ec90a6c9fd2df13fae83635241979e1d0f9cb1b"
 };
