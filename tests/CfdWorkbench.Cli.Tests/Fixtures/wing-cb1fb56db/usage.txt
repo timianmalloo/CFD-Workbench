@@ -4,7 +4,7 @@ Usage: cfd-workbench wing <subcommand> [options]
              [--water salt|fresh] [--water-temp <C>] (defaults: salt water at 15 C)
              [--allow-thin-te <reason>] [--taper <r>] [--prompt <text>] [--out <brief.json>] [--json]
   strategize (--brief <brief.json> | <brief flags>) [--candidates 2..4] [--stations 3|4] [--seed <k>]
-             [--byok --prompt <text> [--confirm-payload-sha256 <hex>] [--store <dir>]] [--out <file>] [--out-dir <dir>] [--json]
+             [--prompt <text>] [--byok --prompt <text> [--confirm-payload-sha256 <hex>] [--store <dir>]] [--out <file>] [--out-dir <dir>] [--json]
   goal-seek  (--strategy <strategy.json> | --brief <brief.json> | <brief flags>) [--candidates 2..4] [--max-evals <n>]
              [--wall-budget-s <sec>] [--seed <k>] [--unfreeze-thickness --max-deflection-pct <p> [--laminate <id>]]
              [--out <report.json>] [--out-dir <dir>] [--json]

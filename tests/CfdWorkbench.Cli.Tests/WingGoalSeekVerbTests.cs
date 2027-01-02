@@ -52,6 +52,7 @@ internal static class WingGoalSeekVerbTests
                 Notice(usedNums, "area 1100 cm2", true, "--prompt", "used as --area-cm2 1100");
                 Notice(usedNums, "tip chord 25 % of root", true, "--prompt", "used as --taper 0.25");
                 Notice(usedNums, "18 C", true, "--prompt", "used as --water-temp 18");
+                Notice(usedNums, "fresh water", true, "--prompt", "used as --water fresh");
 
                 string[] typed = ["--discipline", "downwind", "--mass-kg", "95", "--kit-kg", "10", "--speeds-kn", "11,15,19", "--depth-m", "0.6", "--max-span-m", "1.1", "--area-cm2", "1200", "--taper", "0.3", "--water", "salt", "--water-temp", "20", "--prompt", prompt];
                 using var fromFlags = await PromptJson(verb, typed);
@@ -251,7 +252,7 @@ internal static class WingGoalSeekVerbTests
                     Equal(22, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), prompt);
                     Equal(0, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), prompt);
                     var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-                    int expectedCount = prompt.StartsWith("aspect", StringComparison.Ordinal) ? 2 : 4;
+                    int expectedCount = prompt.StartsWith("aspect", StringComparison.Ordinal) ? 3 : 5;
                     if (nums.Length != expectedCount) throw new Exception($"{prompt}: expected {expectedCount} receipts, got {doc.RootElement.GetProperty("promptNumbers")}");
                     if (nums.Any(n => !n.GetProperty("words").GetString()!.Contains("22", StringComparison.Ordinal) &&
                         n.GetProperty("message").GetString()!.Contains("temperature", StringComparison.OrdinalIgnoreCase)))
@@ -313,6 +314,140 @@ internal static class WingGoalSeekVerbTests
                     throw new Exception("Usage lost '--byok --prompt <text>'");
             }
             finally { if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingPrompt_P10_WaterKindAndSalinityPrecedence", async () =>
+        {
+            foreach (string verb in new[] { "strategize", "goal-seek" })
+            {
+                using var conflictFlagWins = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "salt", "--prompt", "fresh water at 18 C; salt water"]);
+                var cw = conflictFlagWins.RootElement.GetProperty("brief").GetProperty("water");
+                Equal(18, cw.GetProperty("temperatureC").GetDouble(), "water temp kept");
+                Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, cw.GetProperty("salinityGPerKg").GetDouble(), "--water salt wins over conflicting prompt");
+                var cn = conflictFlagWins.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(cn, "18 C", true, "--prompt", "used as --water-temp 18");
+                Notice(cn, "fresh water", false, "--water", "not used: your --water counts");
+                Notice(cn, "salt water", false, "--water", "not used: your --water counts");
+
+                using var noNumsConflict = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "salt", "--prompt", "fresh water; salt water"]);
+                Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, noNumsConflict.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "--water salt wins without numbers");
+                var nn = noNumsConflict.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(nn, "fresh water", false, "--water", "not used: your --water counts");
+                Notice(nn, "salt water", false, "--water", "not used: your --water counts");
+
+                using var brackishFlagWins = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "fresh", "--prompt", "brackish water at 18 C"]);
+                Equal(18, brackishFlagWins.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), "brackish temp kept");
+                Equal(0, brackishFlagWins.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "--water fresh beats brackish");
+                var bn = brackishFlagWins.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(bn, "brackish water", false, "--water", "not used: your --water counts");
+                Notice(bn, "18 C", true, "--prompt", "used as --water-temp 18");
+
+                using var freshOnly = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", "fresh water"]);
+                Equal(0, freshOnly.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "prompt fresh water without numbers");
+                Notice(freshOnly.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray(), "fresh water", true, "--prompt", "used as --water fresh");
+
+                var errW = new StringWriter();
+                int errExit = await Cli.RunAsync(["wing", verb, "--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", "fresh water at 18 C; salt water", "--candidates", "2", "--seed", "42", "--json"], errW);
+                if (errExit != 2 || !errW.ToString().Contains("WING-BRIEF-INVALID", StringComparison.Ordinal))
+                    throw new Exception($"{verb} without --water must refuse conflicting water kinds: exit {errExit} {errW}");
+            }
+
+            string dir = TestTemp.NewDirectory("wing-p10-");
+            try
+            {
+                string briefPath = Path.Combine(dir, "brief.json");
+                var bw = new StringWriter();
+                if (await Cli.RunAsync(["wing", "brief", "--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "10,14,18", "--out", briefPath, "--json"], bw) != 0)
+                    throw new Exception("brief: " + bw);
+                using var rep = await PromptJson("strategize", ["--brief", briefPath, "--prompt", "fresh water"]);
+                Equal(0, rep.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "saved brief water replaced without numbers");
+                NoticeEnds(rep.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray(), "fresh water", true, "used as --water fresh", "replaces salt water of the saved brief");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingPrompt_P11_ByokUnusedReceiptNamesAssistant", async () =>
+        {
+            string storeDir = TestTemp.NewDirectory("wing-p11-store-");
+            try
+            {
+                const string prompt = "aspect ratio 9; area 1100 cm2; fresh water at 18 C; salt water";
+                string[] baseArgs = ["wing", "strategize", "--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "10,14,18", "--area-cm2", "1200", "--water", "salt", "--byok", "--prompt", prompt, "--store", storeDir];
+
+                var prevJson = new StringWriter();
+                if (await Cli.RunAsync([.. baseArgs, "--json"], prevJson) != 0) throw new Exception("byok preview json: " + prevJson);
+                using var prevDoc = JsonDocument.Parse(prevJson.ToString());
+                Equal(18, prevDoc.RootElement.GetProperty("water").GetProperty("temperatureC").GetDouble(), "byok preview temp");
+                Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, prevDoc.RootElement.GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "byok preview salt");
+                var pnums = prevDoc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(pnums, "18 C", true, "--prompt", "used as --water-temp 18");
+                Notice(pnums, "aspect ratio 9", false, null, "not used by this command; the assistant reads your words");
+                Notice(pnums, "area 1100 cm2", false, "--area-cm2", "not used by this command; the assistant reads your words");
+                Notice(pnums, "fresh water", false, "--water", "not used by this command; the assistant reads your words");
+                Notice(pnums, "salt water", false, "--water", "not used by this command; the assistant reads your words");
+
+                var prevHuman = new StringWriter();
+                if (await Cli.RunAsync(baseArgs, prevHuman) != 0) throw new Exception("byok preview human: " + prevHuman);
+                if (!prevHuman.ToString().Contains("not used by this command; the assistant reads your words", StringComparison.Ordinal))
+                    throw new Exception("byok human missing assistant notice: " + prevHuman);
+                var lint = Lab01CopyLint.CheckText(prevHuman.ToString());
+                if (!lint.Passed) throw new Exception("LAB-01 violation in byok receipt: " + lint.Violations[0].Snippet);
+
+                string sha = prevDoc.RootElement.GetProperty("payloadSha256").GetString()!;
+                var runJson = new StringWriter();
+                if (await Cli.RunAsync([.. baseArgs, "--candidates", "2", "--confirm-payload-sha256", sha, "--json"], runJson) != 0)
+                    throw new Exception("byok run json: " + runJson);
+                using var runDoc = JsonDocument.Parse(runJson.ToString());
+                var rnums = runDoc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(rnums, "aspect ratio 9", false, null, "not used by this command; the assistant reads your words");
+                Notice(rnums, "area 1100 cm2", false, "--area-cm2", "not used by this command; the assistant reads your words");
+            }
+            finally { if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingPrompt_P12_WordRangeEndsAndRoundTripExactness", async () =>
+        {
+            using var wordRange = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds ten to twenty knots"]);
+            var wn = wordRange.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+            if (wn.Length != 2) throw new Exception("Expected 2 receipts for word range: " + wordRange.RootElement.GetProperty("promptNumbers"));
+            if (wn[0].GetProperty("words").GetString() != "speeds ten" || wn[1].GetProperty("words").GetString() != "twenty knots")
+                throw new Exception($"Expected separate ends 'speeds ten' and 'twenty knots', got '{wn[0].GetProperty("words")}' and '{wn[1].GetProperty("words")}'");
+            Notice(wn, "speeds ten", true, "--prompt", "used as --speeds-kn 10");
+            Notice(wn, "twenty knots", true, "--prompt", "used as --speeds-kn 20");
+
+            using var exact = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds 10.1234567 kn; speeds 18.1234567 kn; water at 72 F"]);
+            double[] exSpeeds = [.. exact.RootElement.GetProperty("brief").GetProperty("operatingTargets").EnumerateArray().Select(p => p.GetProperty("speedKn").GetDouble())];
+            if (exSpeeds.Length != 2 || exSpeeds[0] != 10.1234567 || exSpeeds[1] != 18.1234567)
+                throw new Exception("Prompt speeds lost precision: " + string.Join(",", exSpeeds.Select(v => v.ToString("R"))));
+            var en = exact.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+            Notice(en, "10.1234567", true, "--prompt", "used as --speeds-kn 10.1234567");
+            Notice(en, "18.1234567", true, "--prompt", "used as --speeds-kn 18.1234567");
+            Notice(en, "72 F", true, "--prompt", "used as --water-temp " + (200.0 / 9).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+
+            string dir = TestTemp.NewDirectory("wing-p12-");
+            try
+            {
+                string briefPath = Path.Combine(dir, "brief.json");
+                var bw = new StringWriter();
+                if (await Cli.RunAsync(["wing", "brief", "--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "10.0000001,10.0000002,14.123456789", "--out", briefPath, "--json"], bw) != 0)
+                    throw new Exception("brief: " + bw);
+                using var kept = await PromptJson("strategize", ["--brief", briefPath, "--prompt", "rider 90 kg"]);
+                double[] keptSpeeds = [.. kept.RootElement.GetProperty("brief").GetProperty("operatingTargets").EnumerateArray().Select(p => p.GetProperty("speedKn").GetDouble())];
+                if (!keptSpeeds.SequenceEqual([10.0000001, 10.0000002, 14.123456789]))
+                    throw new Exception("Saved brief speeds were rewritten: " + string.Join(",", keptSpeeds.Select(v => v.ToString("R"))));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingPrompt_P13_UsageNamesOfflinePrompt", async () =>
+        {
+            var w = new StringWriter { NewLine = "\n" };
+            int exit = await Cli.RunAsync(["wing", "--help"], w);
+            if (exit != 2) throw new Exception($"Expected exit 2, got {exit}");
+            string[] lines = w.ToString().Split('\n');
+            string? stratOpts = lines.FirstOrDefault(l => l.Contains("--byok --prompt <text>", StringComparison.Ordinal));
+            if (stratOpts is null || !stratOpts.Contains("[--prompt <text>]", StringComparison.Ordinal))
+                throw new Exception("strategize help line does not name offline [--prompt <text>]: " + stratOpts);
         });
 
         await RunCheck("Cli_WingUsage_ReturnsExit2AndLab01Clean", async () =>
@@ -726,9 +861,12 @@ internal static class WingGoalSeekVerbTests
 
     private static void Notice(JsonElement[] numbers, string words, bool used, string? source, params string[] message)
     {
-        var number = numbers.FirstOrDefault(n => n.GetProperty("words").GetString()!.Contains(words, StringComparison.OrdinalIgnoreCase));
-        if (number.ValueKind == JsonValueKind.Undefined || number.GetProperty("used").GetBoolean() != used || number.GetProperty("source").GetString() != source ||
-            message.Any(part => !number.GetProperty("message").GetString()!.Contains(part, StringComparison.OrdinalIgnoreCase)))
+        bool ok = numbers.Any(n =>
+            n.GetProperty("words").GetString()!.Contains(words, StringComparison.OrdinalIgnoreCase) &&
+            n.GetProperty("used").GetBoolean() == used &&
+            n.GetProperty("source").GetString() == source &&
+            message.All(part => n.GetProperty("message").GetString()!.Contains(part, StringComparison.OrdinalIgnoreCase)));
+        if (!ok)
             throw new Exception($"{words}: expected {used}/{source}/{string.Join(", ", message)}, got {string.Join(", ", numbers.Select(n => n.ToString()))}");
     }
 
