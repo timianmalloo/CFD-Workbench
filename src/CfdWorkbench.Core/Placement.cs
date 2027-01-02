@@ -347,29 +347,54 @@ public static class Placement
         CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
-        var (parsed, authored) = RequireFoil(source);
-        var definition = PrepareCompatible(authored, parsed.SurfaceHash);
-        Guard.Require(etas.Count > 0 && xs.Count >= 2, "DSL-RANGE");
-        var abscissa = new double[xs.Count];
-        for (int index = 0; index < xs.Count; index++)
+        return new SectionPlacer(source).PlacedSections(etas, xs, cancellation);
+    }
+
+    /// <summary>
+    /// <see cref="PlacedSections"/> of one foil for a caller that asks many times: the source is parsed once, and what belongs to a profile alone
+    /// (its thickest place, and the grid that a blend reads) is solved once. Each answer has the same bits as a call of its own, also when several threads ask.
+    /// </summary>
+    internal sealed class SectionPlacer
+    {
+        private readonly Definition definition;
+        private readonly double[] stationEtas;
+        private readonly int[] stationProfiles;
+        private readonly PreparedProfile?[] known;
+
+        internal SectionPlacer(byte[] source)
         {
-            Guard.Require(double.IsFinite(xs[index]) && xs[index] >= 0 && xs[index] <= 1, "DSL-RANGE");
-            abscissa[index] = xs[index];
+            var (parsed, authored) = RequireFoil(source);
+            definition = PrepareCompatible(authored, parsed.SurfaceHash);
+            stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
+            stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
+            known = new PreparedProfile?[definition.Profiles.Length];
         }
-        foreach (double eta in etas)
-            Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
-        var prepared = new PreparedProfile[definition.Profiles.Length];
-        for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
-        double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
-        int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
-        var sections = new PlacedSection[etas.Count];
-        for (int index = 0; index < etas.Count; index++)
+
+        internal IReadOnlyList<PlacedSection> PlacedSections(IReadOnlyList<double> etas, IReadOnlyList<double> xs, CancellationToken cancellation)
         {
-            cancellation.ThrowIfCancellationRequested();
-            sections[index] = PlaceStation(definition, prepared, stationEtas, stationProfiles, etas[index], abscissa);
+            Guard.Require(etas.Count > 0 && xs.Count >= 2, "DSL-RANGE");
+            var abscissa = new double[xs.Count];
+            for (int index = 0; index < xs.Count; index++)
+            {
+                Guard.Require(double.IsFinite(xs[index]) && xs[index] >= 0 && xs[index] <= 1, "DSL-RANGE");
+                abscissa[index] = xs[index];
+            }
+            foreach (double eta in etas)
+                Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
+            var prepared = new PreparedProfile[known.Length];
+            for (int profile = 0; profile < prepared.Length; profile++)
+            {
+                prepared[profile] = Prepare(definition.Profiles[profile], abscissa, known[profile]);
+                known[profile] ??= prepared[profile];
+            }
+            var sections = new PlacedSection[etas.Count];
+            for (int index = 0; index < etas.Count; index++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                sections[index] = PlaceStation(definition, prepared, stationEtas, stationProfiles, etas[index], abscissa);
+            }
+            return sections;
         }
-        return sections;
     }
 
     /// <summary>The tip closure of the accepted definition ("open": a flat cap; "rounded": the semi-elliptical cap) and its half-span in metres.</summary>
@@ -705,15 +730,18 @@ public static class Placement
         /// The thickness and its slope on the grid of <see cref="Maximize"/>. They belong to the profile, and each point takes root
         /// solves, so every station blending this profile reads them: solved per station, the product's 129 stations took 2 s (FR-087).
         /// </summary>
-        internal (double Thickness, double Slope)[] Grid => grid ??= Enumerable.Range(0, PlacementRule.MaximumGrid)
+        internal (double Thickness, double Slope)[] Grid => Same?.Grid ?? (grid ??= Enumerable.Range(0, PlacementRule.MaximumGrid)
             .Select(index => index / (double)(PlacementRule.MaximumGrid - 1))
             .Select(x => (ProfileEvaluator.OrdinateAt(UpperCurve, x) - ProfileEvaluator.OrdinateAt(LowerCurve, x), ThicknessDerivative(UpperCurve, LowerCurve, x).D1))
-            .ToArray();
+            .ToArray());
+
+        /// <summary>The same profile prepared before at other abscissae, whose grid serves here too.</summary>
+        internal PreparedProfile? Same { get; init; }
 
         private (double Thickness, double Slope)[]? grid;
     }
 
-    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs)
+    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs, PreparedProfile? before = null)
     {
         var upper = new double[xs.Length];
         var lower = new double[xs.Length];
@@ -732,8 +760,8 @@ public static class Placement
         }
         return new()
         {
-            Upper = upper, Lower = lower, Maximum = DifferenceMaximum(profile.Upper, profile.Lower),
-            UpperCurve = profile.Upper, LowerCurve = profile.Lower,
+            Upper = upper, Lower = lower, Maximum = before?.Maximum ?? DifferenceMaximum(profile.Upper, profile.Lower),
+            UpperCurve = profile.Upper, LowerCurve = profile.Lower, Same = before,
         };
     }
 

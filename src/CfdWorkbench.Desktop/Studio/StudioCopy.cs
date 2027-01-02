@@ -1,4 +1,6 @@
 using System.Globalization;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -83,7 +85,7 @@ public static class StudioCopy
     public const string SlicePresetRoot = "Root";
     public const string SlicePresetPeak = "Peak";
     public const string SlicePresetTip = "Tip";
-    public const string SliceHandlePrefix = "\u21C4 Slice \u03B7";
+    public const string SliceHandlePrefix = "\u2194 Slice \u03B7";
     public const string SliceScrubberLabel = "Slice \u03B7";
 
     // Mandatory preliminary sizing and inferred bend-twist coupling disclosures (Ruling 329 D1)
@@ -534,6 +536,9 @@ public static class StudioCopy
     public const string WingPromoteNoController =
         "No active workbench session is available for promotion."; // COPY-1592
 
+    /// <summary>COPY-2661: the wing table's state line while the open wing is one that was taken from it.</summary>
+    public static string WingTableTaken(string slug) => $"{slug} is your open wing now. Rerun screening before you promote another.";
+
     public static string WingPromoteAlreadyActive(string slug) =>
         $"Candidate '{slug}' matches the active wing geometry; no new revision was needed."; // COPY-1593
 
@@ -558,6 +563,7 @@ public static class StudioCopy
     /// <summary>Every value of the brief in the words of the person, beside what was read. The person sees it before anything is screened.</summary>
     public static string WingBriefStated(string words, string outcome) => $"Stated \"{words}\": {outcome}"; // COPY-2134
     public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
+    public const string WingBriefPlanOutside = " That is outside what you state."; // COPY-2464
     public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
     public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
     public static string WingBriefKeptValues(string values) => $"Kept from your earlier words or answers: {values}."; // COPY-2320
@@ -577,6 +583,7 @@ public static class StudioCopy
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
     public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
+    public static string WingBriefOutlineUsed(IEnumerable<string> words, string replaced) => $"Used, in the outline of the wing Sheared Ellipse Carve: {string.Join("; ", words)}. It is a sheared ellipse: the trailing edge is near straight, and the leading edge sweeps back in a curve. Among three wings it takes the place of the recipe {replaced}."; // COPY-2469
     public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
     public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
     public const string WingBriefNotation = "its comma, its blank or its fraction can be read in two ways"; // COPY-2327
@@ -610,6 +617,32 @@ public static class StudioCopy
     public const string WingRecipesMeasured = "Each wing is a recipe for your brief, measured. Workbench did not search for a better one."; // COPY-2465
     public const string WingGridUncertainty = "On fifteen recipes the drag moved by up to 3 % when the lattice had twice the strips. That is what was seen, and no ceiling."; // COPY-2466
     public const string WingEarlierOrder = "Ordered by the earlier rule"; // COPY-2478
+    public static string WingTipLine(WingTipStrips tips) => string.Create(CultureInfo.InvariantCulture, $"Drag computed, tip strips not judged: {tips.Count} strips, {100 * tips.SpanShare:0.0} % of the span and {100 * tips.AreaShare:0.0} % of the area, are swept past 30 degrees. They hold up to {100 * tips.ProfileDragShare:0.0} % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing."); // COPY-2470
+    public const string WingNotOrdered = "Not ranked"; // COPY-2471
+    public const string WingTipNotJudged = "its tip strips are not judged"; // COPY-2472
+    public static string WingPromoteTip = $"Promote, although {WingTipNotJudged}"; // COPY-2472
+    public static string WingPromoteTipTyped = $"The drag of this wing is computed, and {WingTipNotJudged}. The button of its card promotes it; this command does not."; // COPY-2473
+    public static string WingFlatEnd(double mm) => string.Create(CultureInfo.InvariantCulture, $" before its corners are rounded, which leave a flat end of {mm:0.0} mm"); // COPY-2640
+    public static string WingNoDragBelow(string speed, double spanShare) => string.Create(CultureInfo.InvariantCulture, $"No drag at {speed}: the outer {100 * spanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins."); // COPY-2641
+    public static string WingSlowTipLift(string speed) => $"At {speed} the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early."; // COPY-2642
+    public static string WingNoPlace(string speed) => $"Not ranked: no drag at {speed}, the lowest speed you state."; // COPY-2643
+    public static string WingLowestNotAssessed(WingSlowTip tip) => $"The lowest speed is not assessed: {tip.WhyNotAssessed}."; // COPY-2644
+    public static string WingBriefGullUsed(IEnumerable<string> words) => string.Create(CultureInfo.InvariantCulture, $"Used, in the arch of the wings with drooped tips: {string.Join("; ", words)}. The leading edge rises to {100 * WingArch.GullCrest:0.#} % of the half span above the root, and the tips stand {100 * WingArch.GullTipDrop:0.#} % below it. These heights are Workbench's own choice and can change. Ventilation is not computed."); // COPY-2461
+    public const string WingBriefGullHeight = "used: the gull rises to this share of the half span, measured at the leading edge. Each wing names its height in millimetres."; // COPY-2658
+    public static string WingBriefOtherGullHeight => string.Create(CultureInfo.InvariantCulture, $"not used: Workbench draws one gull, which rises to {100 * WingArch.GullCrest:0.#} % of the half span at the leading edge. Another height cannot be set yet."); // COPY-2659
+    public static string WingTwoAreas(double projectedCm2, double surfaceCm2) => string.Create(CultureInfo.InvariantCulture, $"The area of {projectedCm2:0} cm² is the projected one, as you state it. The surface along the arch is {surfaceCm2:0} cm²."); // COPY-2475
+    public const string StiffnessArch = "Straight-beam estimate: the curve of the arch is not in it; this wing bends more."; // COPY-2476
+    public static string StiffnessNotAssessed = string.Create(CultureInfo.InvariantCulture, $"Not assessed: the arch is steeper than {WingArch.BeamMostDeg:0} degrees, where Workbench stops its straight-beam estimate. The limit is its own and no standard."); // COPY-2477
+    public static string WingTrailingEdgeAsked(double mm) => string.Create(CultureInfo.InvariantCulture, $"Trailing edge: at least {mm:0.00} mm is asked for; the drawing is sharp."); // COPY-2462
+    public static string WingThinTip(double mm) => string.Create(CultureInfo.InvariantCulture, $"Tip end {mm:0.00} mm thick, under 0.8 mm (practitioner assumption, not sourced). Finish by hand. The trailing edge is drawn sharp."); // COPY-2463
+    public static string WingBriefRoundedUsed(IEnumerable<string> words) => $"Used, in the corners of the tip: {string.Join("; ", words)}. Each wing names its radii."; // COPY-2645
+    public const string WingRollDamping = "The roll damping below is a strip estimate from the plan alone; it is the same for a flat wing."; // COPY-2646
+    public const string WingDroopRoll = "Drooped tips act in sideslip: the wing levels itself less, which riders feel as looser roll. Workbench does not size that effect."; // COPY-2647
+    public static string WingBriefThreeSections(string root, string middle, string tip) => $"used: each wing has three sections. The first wing has {root} at the root, {middle} at 55 % of the half span and {tip} at the tip. They are not optimized for your goals."; // COPY-2648
+    public const string WingBriefNoEppler = "The sections of the recipes are Workbench's own. None is an Eppler section or made from one."; // COPY-2649
+    public const string WingYourWords = "Your words chose this shape."; // COPY-2650
+    public const string WingWhyNotRanked = "Not ranked: the drag of its very tip cannot be judged."; // COPY-2651
+    public static string WingRunBeside(string chosen, string first) => $"Your words chose {chosen}, and it is not the first of the order, so nothing is promoted for you. The button on its card takes it; /wing promote {first} takes the first."; // COPY-2652
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
@@ -670,6 +703,9 @@ public static class StudioCopy
     public const string CouncilRuledOutLabel = "Ruled out"; // COPY-1783
     public const string CouncilNotDecidedLabel = "Not decided"; // COPY-1920
     public const string CouncilNotDecidedReason = "The council did not decide on this wing, so it cannot be promoted."; // COPY-1921
+    private const string WingOwnShape = "/wing strategize --structured-only and then /wing goal-seek give you your shape, without a model.";
+    public static string CouncilLacksShape(string shape) => $"{CouncilDesignReview.ShapeNotHeldLine(shape)} {WingOwnShape}"; // COPY-2656
+    public static string CouncilPickHasAnotherShape(string shape) => $"Nothing is promoted for you: your words ask for {shape}, and this council cannot draw it yet. The button on its card takes the council's pick, which has another shape. {WingOwnShape}"; // COPY-2657
     public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
     public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
     public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784

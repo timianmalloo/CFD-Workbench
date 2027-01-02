@@ -80,7 +80,7 @@ internal static class RecipeSize
             double actual = limit.Kind switch
             {
                 WingLimitKind.Span => built.OverallSpanMeters * 1000, WingLimitKind.Area => built.AreaSquareMeters * 1e4, WingLimitKind.AspectRatio => built.AspectRatio,
-                WingLimitKind.RootChord => built.RootChordMeters * 1000, WingLimitKind.TipChord => built.TipChordMeters * 1000, _ => 100 * built.TipChordMeters / built.RootChordMeters
+                WingLimitKind.RootChord => built.RootChordMeters * 1000, WingLimitKind.TipChord => built.TipChordBeforeRoundingMeters * 1000, _ => 100 * built.TipChordBeforeRoundingMeters / built.RootChordMeters
             };
             bool held = limit.Relation switch
             {
