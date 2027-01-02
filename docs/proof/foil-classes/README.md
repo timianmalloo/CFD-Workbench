@@ -38,10 +38,12 @@ summary: >-
 | `measure/` | The measures, from the product's own placement. It reads the wings of `WingFamily.cs`, and not the held-back ones |
 | `geometry.tsv` | Its output: the 88 wings, and edited copies and probes that the cards name. `refused` is an edit that the product does not allow |
 | `classify.py` | The rules. It takes each limit off the measured wing that sets it, and the results from `../wing-family/table.tsv`. `check` is red when `classes.tsv` is not what the rules give |
-| `classes.tsv` | One row for each wing: its class, the other rules that hold, the measures |
+| `classes.tsv` | One row for each wing: its class, the other rules that hold, the mesher that may be recommended, the measures |
+| `trials/` | The three wings that the closing-tip mesher is to be tried on (section 13 of the design). Not meshed here |
 
 **What this does not prove.** Most limits are read off the 57 kept wings, so those limits cannot lose one of them. That the 57 stay is a real finding only for the slope, the cap and the
 order of the rules. The other finding is that no wing outside the 57 had to be let in by a wider limit: four plain survey wings fail the gate, and the rules do not see why.
 
 **Seen red:** with the slope limit at 0.54 the script names `slope-le0.545` and `slope-te0.545` as wings that would lose their mesher, and exits 1. With the last rule taken out it stops at
-the first wing without a class.
+the first wing without a class. With "make it thicker" and "make it thinner" both written as "one section in 2D" it says that thin, thick and cornered are alike, and exits 1. With every other
+rule counted as covered, the closing outline with a winglet of 70 degrees gets a mesher: the row `probe closing with winglet 70` of `classes.tsv` changes, and `check` exits 1.

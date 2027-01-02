@@ -20,6 +20,11 @@ SLOPE, NARROW_MM = 0.55, 48.0
 CLASSES = [("front-corner", None), ("closing-tip", "closing-tip"), ("cornered-tip", None), ("rounded-cap", None), ("steep-winglet", None),
            ("thin-section", None), ("thick-section", None), ("winglet", "structured"), ("plain-tip", "structured")]
 
+# The next step where the mesher does not help; section 2 of the page. Ruling 457 D1: no two classes may have the same mesher and the same step.
+NEXT = {"front-corner": "smooth the corner, then run", "closing-tip": "one section in 2D", "cornered-tip": "one section in 2D", "rounded-cap": "open the tip, then run",
+        "steep-winglet": "lower the front angle, then run", "thin-section": "make it thicker, then run", "thick-section": "make it thinner, then run",
+        "winglet": "one section in 2D, held where its mesh leans", "plain-tip": "one section in 2D"}
+
 
 def number(row, column):
     value = float(row[column])
@@ -37,7 +42,7 @@ def read():
     rows = [row for row in rows if row["set"] != "refused"]
     for row in rows:
         row["slope"] = max(number(row, "slope_le"), number(row, "slope_te"))
-        row["face_share"] = number(row, "tip_chord_mm") / number(row, "largest_chord_mm")
+        row["face_share"] = number(row, "face_share")
         row["turn"] = float("inf") if row["tightest_turn_mm"] == "-" else number(row, "tightest_turn_mm")
         row["corner"] = number(row, "front_corner_deg")
     return rows
@@ -63,7 +68,8 @@ def limits(family, kept):
 
 
 def rules(row, limit):
-    """Every rule that holds, in the order of CLASSES. The measures are printed to 4 or 6 places, and the limits are read from the same print."""
+    """Every rule that holds, in the order of CLASSES. Slope and narrow tip are compared unrounded, as the mesher does; every other
+    measure to the places it is printed with (thickness and tip face share 6, the rest 4), and its limit is read from the same print."""
     at = {name: value for name, (value, _) in limit.items()}
     steep = row["slope"] > SLOPE
     closes = row["face_share"] <= at["closing: tip face over largest chord"] and row["turn"] >= at["closing: shortest 45-degree turn, mm"]
@@ -83,6 +89,17 @@ def rules(row, limit):
     return [name for name, _ in CLASSES if holds[name]]
 
 
+def recommended(named, also, row, closing):
+    """
+    The mesher that the card may recommend. Every other rule that holds must be covered by a wing that this mesher has meshed as drawn: for the
+    closing-tip mesher that is a section no thinner than its own wings'. Today's mesher is recommended only where no other rule holds.
+    """
+    mesher = dict(CLASSES)[named]
+    covered = {"thin-section"} if mesher == "closing-tip" and all(
+        number(row, column) >= min(number(r, column) for r in closing) for column in ("tc_min", "tip_thickness_mm")) else set()
+    return mesher if set(also) <= covered else None
+
+
 def main(arguments):
     if arguments not in (["write"], ["check"]):
         raise SystemExit(__doc__)
@@ -97,9 +114,9 @@ def main(arguments):
     limit = limits(family, kept)
     print("LIMITS")
     for name, (value, wing) in limit.items():
-        print(f"  {name}: {value:g} ({wing})")
+        print(f"  {name}: {value!r} ({wing})")
 
-    lines, faults, mesher = ["set\twing\tclass\talso\ttoday\tslope\tface_share\ttightest_turn_mm\ttc_min\ttc_max\ttip_chord_mm\tfront_angle_deg\tfront_corner_deg"], [], dict(CLASSES)
+    lines, faults, mesher = ["set\twing\tclass\talso\trecommended\ttoday\tslope\tface_share\ttightest_turn_mm\ttc_min\ttc_max\ttip_chord_mm\tfront_angle_deg\tfront_corner_deg"], [], dict(CLASSES)
     counts, kept_in, passed_in, met = collections.Counter(), collections.Counter(), collections.Counter(), []
     for row in rows:
         fitting = rules(row, limit)
@@ -107,6 +124,7 @@ def main(arguments):
             raise SystemExit(f"{row['wing']} has no class")
         named, *also = fitting
         also = [name for name in also if name != "plain-tip"]
+        mend = recommended(named, also, row, [r for r in family if r["group"] == "closing"])
         today = "-"
         if row["set"] == "family":
             result = results[row["wing"]]
@@ -116,9 +134,11 @@ def main(arguments):
             passed_in[named] += result["result"] == "pass"
             if row["wing"] in kept and mesher[named] != "structured":
                 faults.append(f"{row['wing']} is kept as drawn today and would lose its mesher: {named}")
+            if row["wing"] in kept and mend != "structured":
+                faults.append(f"{row['wing']} is kept as drawn today and its card would not recommend today's mesher")
             if also:
                 met.append(f"  {row['wing']}: {named} before {', '.join(also)}")
-        lines.append("\t".join([row["set"], row["wing"], named, ",".join(also) or "-", today, f"{row['slope']:.3f}", f"{row['face_share']:.4f}", row["tightest_turn_mm"],
+        lines.append("\t".join([row["set"], row["wing"], named, ",".join(also) or "-", mend or "none", today, repr(row["slope"]), f"{row['face_share']:.6f}", row["tightest_turn_mm"],
                                 row["tc_min"], row["tc_max"], row["tip_chord_mm"], row["front_angle_deg"], row["front_corner_deg"]]))
     print("CLASSES (wings, pass the gate at 1.40 um, of these kept as drawn)")
     for name, _ in CLASSES:
@@ -129,7 +149,9 @@ def main(arguments):
     for line in lines[1:]:
         cells = line.split("\t")
         if cells[0] == "edit":
-            print(f"  {cells[1]}: {cells[2]}" + (f" (also {cells[3]})" if cells[3] != "-" else ""))
+            print(f"  {cells[1]}: {cells[2]}" + (f" (also {cells[3]})" if cells[3] != "-" else "") + f", recommended {cells[4]}")
+    alike = [(a, b) for i, (a, m) in enumerate(CLASSES) for b, n in CLASSES[i + 1:] if (m, NEXT[a]) == (n, NEXT[b])]
+    faults += [f"{a} and {b} have the same mesher and the same next step: merge them" for a, b in alike]
     if sum(counts.values()) != 88 or sum(kept_in.values()) != 57:
         faults.append(f"{sum(counts.values())} wings and {sum(kept_in.values())} kept ones; it must be 88 and 57")
     text, path = "\n".join(lines) + "\n", HERE / "classes.tsv"

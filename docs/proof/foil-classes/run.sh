@@ -4,6 +4,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 command -v cygpath > /dev/null && here=$(cygpath -m "$here")
+mkdir -p "$here/trials"
 ${HEAVY:-} dotnet build "$here/measure" -c Release -nologo -v q -nodeReuse:false || exit 1
-${HEAVY:-} dotnet "$here/measure/bin/Release/net10.0/CfdWorkbench.Core.Tests.dll" "$here/geometry.tsv" || exit 1
+${HEAVY:-} dotnet "$here/measure/bin/Release/net10.0/CfdWorkbench.Core.Tests.dll" "$here/geometry.tsv" "$here/trials" || exit 1
 ${PYTHON:-python} "$here/classify.py" write

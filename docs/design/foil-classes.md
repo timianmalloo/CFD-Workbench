@@ -21,7 +21,7 @@ summary: >-
 
 # The class of a foil, and the card after a failed mesh
 
-**Status: proposed.** Round 1 of M1 (FR-374, FR-375, and the corner of FR-369). No product code exists. A reader and the Owner answer first; the questions are in section 10.
+**Status: proposed.** Round 1 of M1 (FR-374, FR-375, and the corner of FR-369), second version after a reader blocked the first on four points. No product code exists. The Owner has answered (Ruling 457, section 10). Round 2 starts when the reader has passed this page and the three meshes of section 13 are judged.
 
 **Result.** Ten classes cover every foil. The 88 family wings fall into eight of them, each wing into one. The 57 wings that are meshed as drawn today are all in the two
 classes that keep today's mesher. The rules and the table are reproduced by `docs/proof/foil-classes/run.sh`, which makes no mesh.
@@ -42,10 +42,10 @@ All of it comes from the accepted foil definition, through the product's one pla
 |---|---|
 | Outline slope | The larger \|dx/dy\| of the two edges over the last 10 % of the half span, at the mesher's own nine stations (`MaxOuterPlanformSlope`) |
 | Tip face share | Length of the flat tip face over the largest chord |
-| Tightest turn | The shortest length of outline, tip face included, over which its direction turns by 45 degrees. A sharp corner gives 0 mm. 45 degrees is half the turn from a straight edge into the tip face |
+| Tightest turn | The shortest length of outline, tip face included, over which its direction turns by 45 degrees. A sharp corner gives 0 mm. 45 degrees is half the turn from a straight edge into the tip face. Read over the last 60 mm, or over the whole half span where that is shorter |
 | Cap | `tip rounded` in the definition |
 | Front angle | The steepest angle of the height curve (`dihedral`) against the horizontal, over the span |
-| Front corner | The jump of that angle at a knot of the height curve, read on both sides of the knot |
+| Front corner | The jump of that angle at a knot of the height curve, read on both sides of the knot. Curves are read at 2,001 places, so a bend narrower than 1/2000 of the half span can be missed |
 | Thickness | The least and the greatest value of the `thickness` curve, over the whole half span |
 | Tip thickness in mm | Tip chord times thickness at the tip. Used only for a tip chord under 48 mm |
 
@@ -55,15 +55,15 @@ The rules are asked from the top. **The first one that holds is the class.** The
 
 | # | Class | The rule | Mesher | Wings | Evidence |
 |---|---|---|---|---|---|
-| 1 | **Not a loft** | The shape is no set of placed sections: an import that lies 0.25 mm or more from the loft fitted to it | None | none in the family | None. The app imports sections only, so no foil can get this class today. M4 tries one mesher |
-| 2 | **Corner in the front view** (gull with a kink, polyhedral) | Front corner over 0.026 degrees | None | none in the family | None. The polyhedral curve of the gull proposal measures 9.1 degrees and lands here; its smooth gull measures 0.001 and is a plain tip |
-| 3 | **Closing tip** | Slope over 0.55, tip face at most 4.37 % of the largest chord, and no 45-degree turn shorter than 3.20 mm | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of **one** outline meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
-| 4 | **Cornered tip** | Slope over 0.55, and not closing | None | 16 / 10 / 0 | Today's mesher squares all 16 off by 0.7 to 6.5 mm. The closing-tip blocks fail on Bell, Tapered and Elliptical |
+| 1 | **Not a loft** | The shape is no set of placed sections: an import whose distance from the loft fitted to it is flagged by `WingShapeRule` | None | none in the family | None. The app imports sections only, so no foil can get this class today. M4 tries one mesher |
+| 2 | **Corner in the front view** (gull with a kink, polyhedral) | Front corner > 0.0261 degrees | None | none in the family | None. The polyhedral curve of the gull proposal measures 9.1 degrees and lands here; its smooth gull measures 0.001 and is a plain tip |
+| 3 | **Closing tip** | Slope > 0.55, tip face share <= 0.043731, and tightest turn >= 3.2014 mm | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of **one** outline meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
+| 4 | **Cornered tip** | Slope > 0.55, and not closing | None | 16 / 10 / 0 | Today's mesher squares all 16 off by 0.7 to 6.5 mm. The closing-tip blocks fail on Bell, Tapered and Elliptical |
 | 5 | **Rounded cap** | The tip is `rounded` | None | 3 / 3 / 0 | Today's mesher leaves the cap out: 1.1, 4.3 and 8.6 mm |
-| 6 | **Steep winglet** | Front angle over 45.0 degrees | None | 2 / 0 / 0 | 70 degrees: over 3,600 faces that cannot be used |
-| 7 | **Thin section** | Thickness under 9.0 % somewhere; or a tip chord under 48 mm with a tip thinner than 5.28 mm | None | 3 / 0 / 0 | 7 % fails; tips of 3.60 and 4.31 mm fail |
-| 8 | **Thick section** | Thickness over 15.0 % somewhere | None | 1 / 0 / 0 | 18 % fails |
-| 9 | **Winglet** | Front angle over 19.2 and up to 45.0 degrees | Today's | 2 / 2 / 2 | Meshed as drawn. Its cells lean by 47 and 63 degrees, warnings at 35 and 30. Not solved |
+| 6 | **Steep winglet** | Front angle > 45.0000 degrees | None | 2 / 0 / 0 | 70 degrees: over 3,600 faces that cannot be used |
+| 7 | **Thin section** | Least thickness < 0.090000; or tip chord < 48 mm and tip thickness < 5.2800 mm | None | 3 / 0 / 0 | 7 % fails; tips of 3.60 and 4.31 mm fail |
+| 8 | **Thick section** | Greatest thickness > 0.150000 | None | 1 / 0 / 0 | 18 % fails |
+| 9 | **Winglet** | 19.2438 < front angle <= 45.0000 degrees | Today's | 2 / 2 / 2 | Meshed as drawn. Its cells lean by 47 and 63 degrees, warnings at 35 and 30. Not solved |
 | 10 | **Plain open tip** | None of the above | Today's | 59 / 55 / 55 | Meshed as drawn. The solved wings are of this kind (FR-057, FR-077, FR-086) |
 | | | | **Sum** | **88 / 70 / 57** | |
 
@@ -75,37 +75,48 @@ reason: their foil edits are opposite.
 
 **What the person can do**, by class:
 
-| Class | Best next step | Change to the foil |
-|---|---|---|
-| Not a loft | Check one section in 2D | None that keeps the shape |
-| Corner in the front view | Check one section in 2D | Replace the corner by a smooth crest (a double knot for a triple one) |
-| Closing tip | Until M2: check one section in 2D. From M2: mesh it with the closing-tip blocks | Not needed |
-| Cornered tip | Passed the gate: solve it with the squared tip, knowing the distance. Failed: check one section in 2D | No single change does (section 9) |
-| Rounded cap | Solve it with the open tip, knowing the distance | Set the tip to open |
-| Steep winglet | Check one section in 2D | Bring the winglet to 45 degrees or less |
-| Thin section | Check one section in 2D | Raise the thickness to 9 %, or a narrow tip to 5.28 mm |
-| Thick section | Check one section in 2D | Lower the thickness to 15 % |
-| Winglet | Hold: one watched solve comes first (decision 3 of the proposal) | Not needed for the mesh |
-| Plain open tip | Passed: solve. Failed: check one section in 2D | None is known: why four of the 59 fail is not tied to one measure |
+| Class | Mesher that may be recommended | Next step when that does not help | Change to the foil |
+|---|---|---|---|
+| Not a loft | None | Draw it as a wing of sections | None that keeps the shape |
+| Corner in the front view | None | Make the change, then Run | Replace the corner by a smooth crest (a double knot for a triple one) |
+| Closing tip | From M2 the closing-tip blocks, if section 4 allows it. Until then none | Check one section in 2D | Not needed |
+| Cornered tip | None | Check one section in 2D | No single change does (section 9) |
+| Rounded cap | None | Make the change, then Run | Set the tip to open |
+| Steep winglet | None | Make the change, then Run | Bring the front angle to 19.2 degrees or less. 45 degrees would mesh, but is held (section 7) |
+| Thin section | None | Make the change, then Run | Raise the thickness to 9 %, or a narrow tip to 5.28 mm |
+| Thick section | None | Make the change, then Run | Lower the thickness to 15 % |
+| Winglet | Today's, and held where its mesh leans (section 7) | Check one section in 2D | Bring the front angle to 19.2 degrees or less |
+| Plain open tip | Today's | Check one section in 2D | None is known: why four of the 59 fail is not tied to one measure |
+
+**Each class differs from every other in its mesher or in its next step** (Ruling 457, D1); "make the change" counts as the change that it names. `classify.py` compares all pairs and is red
+when two are alike. Where the change is not offered, the next step is one section in 2D.
+
+A change is offered only when the changed foil is classified again and lands in a class with a recommended mesher **and with everything in "also" covered** (section 4). The next step depends on how far the
+attempt came, too: section 8.
 
 ## 3. Where each limit comes from
 
-| Limit | Value | Set by | First failure beyond it |
-|---|---|---|---|
-| Outline slope | 0.55 | The mesher's own constant, `SteepTipSlopeThreshold` | 0.555 (`slope-le0.555`, `slope-te0.555`) |
-| Tip chord that counts as narrow | 48 mm | The mesher's own constant, `NarrowTipChordMeters` | It is no limit alone: 43.97 mm passes |
-| Tip face share | 4.37 % | `closing-sheared-ellipse`, 5.05 of 115.5 mm | 16.0 % (Bell) in the closing-tip mesher |
-| Tightest turn | 3.20 mm | `closing-sheared-ellipse` | 1.68 mm (Tapered) in the closing-tip mesher |
-| Front corner | 0.026 degrees | The largest reading on the 88 wings, which have no corner: the noise of the measure | Not tried |
-| Front angle without a winglet | 19.2 degrees | `crest8` | None failed. Above it nothing was measured up to the 45-degree winglets |
-| Front angle of a winglet | 45.0 degrees | `winglet-45`, `winglet45` | 70 degrees |
-| Least thickness | 9.0 % | `thickness9` and survey wings | 7 % |
-| Greatest thickness | 15.0 % | `thickness15` | 18 % |
-| Least tip thickness of a narrow tip | 5.28 mm | `tip44` | 4.31 mm (`chord47.9-t9`) |
-| Fit of an import | 0.25 mm | `WingShapeRule`, from where a distance is flagged. The product calls that size a default without a source | Not tried |
+**The value compared is not the value shown.** The rule uses the first column of numbers and nothing else. The screen shows the second.
 
-- **Measures are compared as printed**: 4 decimals, thickness 6. So a wing that sets a limit is inside it, and a 9 % section is not thin by rounding.
+| Limit | Compared | Shown | Set by | First failure beyond it |
+|---|---|---|---|---|
+| Outline slope | 0.55, unrounded | 0.55 | The mesher's own constant, `SteepTipSlopeThreshold` | 0.555 (`slope-le0.555`, `slope-te0.555`) |
+| Tip chord that counts as narrow | 48 mm, unrounded | 48 mm | The mesher's own constant, `NarrowTipChordMeters` | It is no limit alone: 43.97 mm passes |
+| Tip face share | 0.043731 | 4.4 % | `closing-sheared-ellipse`, 5.0521 of 115.5261 mm | 0.159587 (Bell) in the closing-tip mesher |
+| Tightest turn | 3.2014 mm | 3.2 mm | `closing-sheared-ellipse` | 1.6786 mm (Tapered) in the closing-tip mesher |
+| Front corner | 0.0261 degrees | 0.03 degrees | The largest reading on the 88 wings, which have no corner: the noise of the measure | Not tried |
+| Front angle without a winglet | 19.2438 degrees | 19.2 degrees | `crest8` | None failed. Above it nothing was measured up to the 45-degree winglets |
+| Front angle of a winglet | 45.0000 degrees | 45 degrees | `winglet-45`, `winglet45` | 70 degrees |
+| Least thickness | 0.090000 | 9 % | `thickness9` and survey wings | 7 % |
+| Greatest thickness | 0.150000 | 15 % | `thickness15` | 18 % |
+| Least tip thickness of a narrow tip | 5.2800 mm | 5.28 mm | `tip44` | 4.3110 mm (`chord47.9-t9`) |
+| Fit of an import | `WingShapeRule.Flagged`, called and not copied | 0.3 mm | The one rule of the product. The classifier holds no second number. The product calls that size a default without a source. **How a whole shape is fitted is not specified**; it comes with the import | Not tried |
 
+- **Slope and narrow tip follow the mesher's own comparison** (`StructuredWingMesh.cs:435-436`), on unrounded numbers. Round 2 calls that code and does not copy it. 0.54999 is a plain
+  tip and 0.55001 a cornered one; the measuring program stops when the mesher would decide otherwise.
+- **Every other measure is rounded first and then compared**: share and thickness to 6 places, the rest to 4, half away from zero. So the wing that sets a limit is inside it on both
+  processors. A narrow tip of 5.2800 mm is plain and one of 5.2704 mm is thin.
+- **When the shown value and the shown limit look equal and the rule still holds**, the screen adds places until they differ.
 - **A limit stands at the last wing that was meshed as drawn, never in the middle of a gap.** What lies between it and the first failure was not tried, so it is not called proven.
 - **Limits move by evidence only.** A new measured wing moves a limit. That changes the number of the rule set (section 6), and the Owner rules on it when a class gains or loses a mesher.
 - **These limits belong to a mesher.** The thickness limits are today's mesher's. They say nothing about another one.
@@ -125,7 +136,17 @@ The order answers three questions, one after the other:
 So **closing wins over thin.** The thickness limits were measured on today's mesher, which a closing tip does not use. The closing-tip mesher kept two wings of 8.4 % at the tip, which
 is thin by today's mesher's limit.
 
-**The other rules that hold are kept beside the class** ("also thin"). They choose nothing. They go on the card, because the evidence of a class may not reach them.
+**The other rules that hold are kept beside the class** ("also thin"). They do not change the class. They go on the card, and they can take the recommendation away:
+
+> **A mesher is recommended only when every rule in "also" is covered by a wing that this mesher has meshed as drawn.** Otherwise the card names the trouble that nobody tried and
+> recommends no mesher.
+
+| Mesher | What its own wings cover |
+|---|---|
+| Closing-tip blocks | Thin, down to a least thickness of 0.084000 and a tip of 0.4244 mm. Nothing else: no cap, no winglet (its steepest front angle is 14.9 degrees), no thick section |
+| Today's | Nothing. Its two classes are last, so nothing else holds there |
+
+So the sheared ellipse keeps its recommendation (with Round tip it just loses it: 0.4200 mm of tip, not tried). The same outline with a winglet of 70 degrees is still a closing tip, also a steep winglet and thin, and gets **no** recommendation.
 
 In the family two rules met on 13 wings:
 
@@ -151,9 +172,11 @@ foil was judged, then. Two additive fields on `CfdRunRecord`, omitted when absen
 
 | Field | Holds | Why it is stored |
 |---|---|---|
-| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force) | It can be derived from the foil, but the rules will change. What was applied is history |
-| `meshChoice` | `mesher` (its id), `chosenBy` (`class` or `person`) | Who chose is not derivable. Today the mesher's id is stored only inside `shapeDeviation`, which a failed step may lack |
+| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force), `firstCellMeters` | It can be derived from the foil, but the rules will change. What was applied is history |
+| `meshChoice` | `mesher` (its id), `chosenBy` (`class` or `person`), `provenForClass` | Who chose is not derivable. Today the mesher's id is stored only inside `shapeDeviation`, which a failed step may lack |
 
+- **Facts are versioned and never rewritten.** `ruleVersion` names the whole rule set: order, limits, rounding, and what covers what. The product keeps the words for the class names of
+  every version it ever wrote, so an old class can always be shown. It does not need the old limits: they stand in the row.
 - **Written once, before meshing, and sealed by the content hash.** Nothing updates it. A new rule set judges new runs. An old run keeps its class.
 - **A second attempt is a new run** whose `priorRunId` names the first. So the history of a foil that failed and was meshed another way is two rows, not one changed row.
 - **The run key does not change.** The class does not alter the case; the mesher already stands in the case model's hash. No old hash moves.
@@ -162,78 +185,155 @@ foil was judged, then. Two additive fields on `CfdRunRecord`, omitted when absen
 - **The measures are not additive.** They are attributes, never summed.
 
 **An old run without a class** follows what the distance does today. If the project still holds the revision it was made for, the class is worked out now and shown as
-"Plain open tip (computed after the run)". Otherwise it shows "Foil class not recorded." Nothing is written back.
+"Plain open tip (by today's rules, version 2; computed after the run)", so nobody takes it for what was known then. Otherwise it shows "Foil class not recorded." Nothing is written back.
 
-**The place of a failure is not in the record today.** `MeshGateFailure` has the measure, the value and the limit. The family runner finds the place through
-`StructuredMeshQuality`, which the product does not call. Round 2 adds an optional `place` (part of the foil, mm), taken from the mesh in memory when the gate refuses it. Where it is
-missing, the card says "Place not recorded."
+**A failure needs more fields, in round 2.** `MeshGateFailure` has the measure, the value, the limit and a message. It has no place, and it writes -1 for a value that is missing. Optional
+fields, one set for each failure:
+
+| Field | Holds |
+|---|---|
+| `state` | `measured` or `missing`. Never read off the number |
+| `point` | x, y, z in metres |
+| `frame` | `foil`: x aft from the root's leading edge, y along the span, z up |
+| `part` | nose, surface, trailing edge, tip, water beyond the tip, water behind |
+| `source` | `mesh in memory` or `checkMesh` |
+| `unavailable` | Why there is no place, where there is none |
+
+- The place is known only while the mesh is in memory. `StructuredMeshAsync` (`ICfdRunSubstrate.cs:300-331`) drops it after writing, so it is measured there and carried over that border in the
+  step's result. `StructuredMeshQuality` can find it; the product does not call it today.
+- The same border flattens a typed error to its text, and the run then says `CFD-MESH-FAILED`. The code (`CFD-MESH-TIP`, `CFD-MESH-DICT`, `CFD-MESH-OPEN`) must cross it, too.
+- Without a place the card says "Place not recorded." A row of today has no `state`; there -1 is read as missing.
 
 ## 7. What a run does with the class
 
-1. **Before the run** one line stands in the setup: class, deciding measure, mesher. It is there in a moment; nothing is meshed.
+1. **Before the run** one line stands in the setup: class, deciding measure, mesher. Nothing is meshed. Working out the measures takes 78 ms (the longest 5778 ms, measured on this page's program beside a solve) on this laptop, so it runs beside the window, and the line says "Looking at the outline…" meanwhile.
 2. **A class with a proven mesher in the product** runs as today. For the 57 wings nothing changes, node for node.
-3. **A class without one** can still be run with today's mesher, and the line says "not proven for this class". The person starts it, so nothing is blocked that runs today. The
-   question over 3 mm (`CFD-TIP-SQUARED`) stays as it is.
-4. **The card shows when** the mesh step fails, the gate refuses the mesh, the tip question stops the run, or the mesh passes and is not the drawing (flagged from 0.25 mm).
-5. **The app never changes the mesher by itself.** The card recommends and the person chooses. The choice starts a new run.
+3. **A class without one** can still be run with today's mesher (Ruling 457, D2). The person starts it, so nothing is blocked that runs today, but for the hold below. **"Not proven for this
+   class" is stored in the run and stands beside every result of it**: in the run's card, in the Results area, on the command line, in an export, and on its side of a comparison. The
+   question over 3 mm (`CFD-TIP-SQUARED`) stays as it is, and comes before the mesh is made and checked.
+4. **A winglet whose mesh leans past the warning is stopped before the solve** (Ruling 457, D5; the human's decision 3). See below.
+5. **The card shows when** the tip question or the hold stops the run, the mesh step fails, the gate refuses the mesh, or the mesh passes and `WingShapeRule` flags it.
+6. **The app never changes the mesher by itself.** The card recommends and the person chooses. The choice starts a new run.
+
+### The hold of a leaning winglet
+
+| | |
+|---|---|
+| For whom | A foil for which the rule "winglet" or "steep winglet" holds, as its class or in "also" |
+| When | After the gate has passed the mesh, before the solve |
+| What is read | The lean of the outer cells near the tip, and of the cells at the front corner of the tip (`StructuredMeshQuality.OuterTipTilt`, `CornerTilt`) |
+| The warning | The product's own: 35 and 30 degrees. They stand between meshes that were solved and one that stalled at 58 degrees; they have no other source |
+| Past either one | The run stops with a card. There is no "solve anyway" |
+| Under both | It is solved, with the line "No winglet has been solved yet: forces not verified" |
+| Lean not measured | It stops, and the card says that the lean is missing |
+| When it ends | One such wing was solved and did not stall. Then the stop becomes the line. That solve is queued as P1 |
+
+**Both winglets of 45 degrees in the family are held**: 46.9 and 62.8 degrees, 47.4 and 64.2. So today no winglet is known that would be solved. Their class and their mesh stay as they are.
+The product does not measure the lean today. Round 2 takes it from the mesh in memory, as the place of a failure.
+
+**Plain wings are not held, and some lean as far.** Ten of the 55 plain wings that are kept as drawn pass the 35 degrees at the outer cells, and `slope-le0.545` (60.8) and `slope-te0.545` (59.6) pass even the 58 degrees of the run that stalled. The human's decision speaks of winglets only. This is told to the Owner and changes nothing here.
 
 ## 8. The card
 
-The same five parts, in the same words, in the window and on the command line. Core builds it once; both only draw it. `cfd-run` prints it as text, and as the object `card` in its
+The same five parts, and under them the other choices that exist, in the same words, in the window and on the command line. Core builds it once; both only draw it. `cfd-run` prints it as text, and as the object `card` in its
 JSON.
 
 | Part | Holds | Filled from |
 |---|---|---|
 | **What ran** | Class with its deciding measure, mesher, first cell | `foilClass`, `meshChoice` |
 | **What happened** | The failure in plain words, with the number, its limit, and the place on the foil. Then the distance from the drawing | `meshGate`, `place`, `shapeDeviation` |
-| **Best next step** | Exactly one action, with its control. Never a mesher that failed for this class | The class, section 2 |
-| **Change to the foil** | One edit that moves the foil into a class with a proven mesher, or "No single change does" | The class. The edit is checked by classifying the edited foil before it is shown |
+| **Best next step** | Exactly one action, with its control | How far the attempt came, then class and `also` |
+| **Change to the foil** | One edit that moves the foil into a class with a recommended mesher, or "No single change does" | The class. The edit is checked by classifying the edited foil before it is shown |
 | **Not proven** | What nobody has tried or solved. Always present | The class, and `also` |
 
 - **No model is called.** The card is a table lookup on typed fields. The council may add a remark later, below the card and marked as its own. It cannot change the five parts.
-- **The gate's failures in plain words:**
+- **The card says only what this attempt found.** An attempt that stopped early has no result of the later steps, and the card does not fill it from another run.
 
-| Gate measure | Words |
-|---|---|
-| `MaxNonOrthogonalityDeg` | The cells lean too much: {value} degrees, limit 70 |
-| `MaxInternalSkewness`, `MaxBoundarySkewness` | The cells are too skewed: {value}, limit {limit} |
-| `MinFaceWeight` | A cell sits beside one that is far larger: weight {value}, limit 0.05 |
-| `FailedCheckMeshCount`, `InvalidFaces` | {n} cell faces are bent so far that OpenFOAM cannot use them |
-| `LayerCoverage…`, `Region:…` | Too few thin layers on the wall at the {region} |
-| `WingAreaDeviationFraction`, `WingBoxAxisDeviationMeters` | The meshed wing is not the drawn one: {value}, limit {limit} |
-| `YPlusP95`, `YPlusMax` | The first cell is too tall for this speed: y+ {value}, limit {limit} |
-| `MinCellVolume`, `OpenCells`, `ZeroAreaFaces` | The mesh has broken cells |
-| Any other | {the gate's own message}, with the measure's name. A check holds this list to the gate, so that it stays empty |
+| How far it came | What happened begins with | Best next step |
+|---|---|---|
+| Stopped by the tip question, before any mesh (`CFD-TIP-SQUARED`) | "Stopped before the mesh checks." Then the distance | The recommended mesher, if there is one. Else the next step of section 2. **Also possible:** solve with the squared tip (or without the cap), by the distance |
+| The mesher gave up (`CFD-MESH-TIP`) | "No mesh was made." Then the reason | The same, without the other choice |
+| The gate refused it, and at least one failure was measured | "The mesh was refused." Then each failure | The recommended mesher, if it is another one than failed. Else the next step of section 2. **Never Solve**, for a cap as for any other |
+| The gate refused it, and nothing was measured bad, only missing | "The mesh could not be judged." Then what is missing | Open Solver setup and check the solver, then Run again |
+| A winglet's mesh passed and leans past the warning, or its lean is missing | "Stopped before the solve. The mesh passed its checks." Then the lean, its warning, and why it is held | Check one section in 2D. No other choice |
+| The mesh passed and `WingShapeRule` flags its distance | "The mesh passed its checks." Then the distance | Solve; the run names the distance. Above the limit of the tip question only with that consent |
+| A fault of the program (`CFD-MESH-OPEN`, `CFD-MESH-DICT`, `CFD-MESH-PATCHES`, `CFD-MESH-DETERMINANT`, and `CFD-MESH-FAILED` without a code) | "The mesh step failed in the app." | Save a report. The foil is not blamed |
 
-- **Every error code of the mesh step maps to a card**, also those that are faults of the program (`CFD-MESH-OPEN`, `CFD-MESH-DICT`, `CFD-MESH-FAILED`). Their best next step is "Save a
-  report", and the card does not blame the foil.
+**The words of every reason that the gate can give** (`MeshGateEvaluator.EvaluateMeshGate`, evaluator version 5, walked from top to bottom). A missing value is never a diagnosis.
+
+| Measure | When it was measured | When it is missing |
+|---|---|---|
+| `MinCellVolume` | A cell is turned inside out: smallest volume {v} | The volume of the cells was not measured |
+| `InvalidFaces` | {n} cell faces are bent too far for OpenFOAM | A count, always there |
+| `ZeroAreaFaces` | {n} cell faces have no area | A count, always there |
+| `OpenCells` | {n} cells are not closed | A count, always there |
+| `FailedCheckMeshCount` | {n} of OpenFOAM's mesh checks failed: {names} | The names are missing: "{n} checks failed; their names were not recorded" |
+| `MinFaceWeight` | A cell sits beside one that is far larger: weight {v}, limit 0.05 | The size step between cells was not measured |
+| `MaxNonOrthogonalityDeg` | The cells lean too much: {v} degrees, limit 70 | The lean of the cells was not measured |
+| `MaxInternalSkewness` | The cells are too skewed: {v}, limit 4 | The skewness was not measured |
+| `MaxBoundarySkewness` | The cells at the edge of the mesh are too skewed: {v}, limit 20 | The skewness at the edge was not measured |
+| `MinStructuredDeterminant` | The worst cell is too flat: {v}, limit 0.15 | The flatness of the cells was not measured |
+| `MeanStructuredDeterminant` | The cells are too flat on the whole: {v}, limit 0.30 | The flatness of the cells was not measured |
+| `UpstreamChords` | Too little water ahead of the wing: {v} chords, needs 10 | The water ahead of the wing was not measured |
+| `DownstreamChords` | Too little water behind the wing: {v} chords, needs 20 | The water behind the wing was not measured |
+| `LayerExpansionRatio` | The layers on the wall grow too fast: {v}, limit 1.2 | The growth of the layers was not measured |
+| `LayerCoverage20PlusFraction` | Only {v} % of the wall has 20 thin layers, needs 95 % | The layers on the wall were not counted |
+| `LayerCoverage10PlusFraction` | Only {v} % of the wall has 10 thin layers, needs all | The layers on the wall were not counted |
+| `RegionCoverage` | Only ever missing | The layers were not counted by region |
+| `Region:{r}:Faces` | Only ever missing | No wall was found at the {region}, so its layers were not counted |
+| `Region:{r}:FractionAtLeast10` | Too few thin layers at the {region}: {v} % has 10 | The layers at the {region} were not counted |
+| `WingGeometry` | Only ever missing | The meshed wing was not compared with the drawn one |
+| `WingAreaDeviationFraction` | The area of the meshed wing differs by {v} %, limit 1 % | The area was not compared |
+| `WingBoxAxisDeviationMeters` | The size of the meshed wing differs by {v} mm, limit 0.3 mm | The size was not compared |
+| `YPlusP95`, `YPlusMax` | The first cell is too tall for this speed: y+ {v}, limit {limit} | y+ was not measured |
+| `WallFunctionFeasible` | This speed and chord are too small for a wall function | No measurement: a setting of the case |
+| `YPlusMin` | The first cell is too thin for a wall function: y+ {v}, needs 30 | y+ was not measured |
+| `WallFunctionLayerPoints` | Too few points in the layer for a wall function: {v}, needs 15 | The points in the layer were not counted |
+
+- **Four values hide that they are missing.** The gate reads an absent `MinStructuredDeterminant`, `MeanStructuredDeterminant`, `YPlusMin` and `WallFunctionLayerPoints` as 0
+  (`MeshGateEvaluator.cs:138-139, 246-248`), which looks like a bad measurement. Round 2 sets `state` where the value is read. No limit and no verdict of the gate changes.
+- **A reason without words is a red check**, not a fallback: the check makes the gate give each of them, measured and missing.
 - **Strings** need rows in `DESIGN.md` section 7. The Coordinator gives the range before round 2.
 
 ## 9. The cards, written out
 
-At a first cell of 1.40 um. Numbers are from the family table.
+At a first cell of 1.40 um. **Four recipe outlines and both closing tips are stopped by the tip question, before a mesh exists**, so their cards say nothing of the checks. The other four
+get a mesh: three are refused, and Moustache passes.
+
+What the family table knows beyond the cards, by asking the gate all the same: at 1.40 um Elliptical (70.7 degrees), Reflex (71.1) and the closing tips (71.7) would be refused, Low sweep
+and Straight median would pass; at 1.15 um all ten fail. That belongs to the evidence here, not on a card.
 
 **None of the edits tried moves a recipe outline into a proven class.** All were classified by the same rules: sharp corners; Round tip; a drawn tip
 chord of 8 to 18 mm with Round tip; a tip of 50 mm with sharp corners. Six of the eight can be brought near the closing class (tip face 5.4 to 13 %), and the product refuses Round tip
-on Elliptical and on Low sweep. So the cards say "No single change does", and name the nearest try. Question 3 is about that.
+on Elliptical and on Low sweep. So the cards say "No single change does", and name the nearest try. Section 13 is about that.
+
+### A held winglet: 45 degrees down
+
+| | |
+|---|---|
+| What ran | Today's mesher, first cell 1.40 um. Winglet (front angle 45.0 degrees, limits 19.2 and 45) |
+| What happened | Stopped before the solve. The mesh passed its checks. Its cells lean by 47 degrees near the tip (warning 35) and by 63 degrees at the tip's front corner (warning 30). A run that leaned by 58 degrees once stalled, and no winglet has been solved yet. |
+| Best next step | Check one section instead: choose 2D section (root station). |
+| Change to the foil | Bring the front angle to 19.2 degrees or less. |
+| Not proven | Whether a wing that leans so can be solved. One watched solve decides it. |
 
 ### Tapered
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.48, limit 0.55; tip face 17.0 % of the chord, closing up to 4.37 %). Also thin: the tip is 2.13 mm thick, limit 5.28 mm for a tip under 48 mm |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.48, limit 0.55; tip face 17.0 % of the chord, closing up to 4.4 %). Also thin: the tip is 2.13 mm thick, limit 5.28 mm for a tip under 48 mm |
 | What happened | The mesh was refused. Its cells lean too much: 70.7 degrees, limit 70, in the water 23 mm beyond the tip, straight out from its nose. The meshed tip is 1.0 mm from the drawing, at the trailing edge. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.4 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.4 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher fails on this outline too. |
 
 ### Elliptical
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.11, limit 0.55; tip face 19.5 % of the chord, closing up to 4.37 %). Also thin: 8.5 % at the tip, limit 9.0 % |
-| What happened | The mesh was refused. Its cells lean too much: 70.7 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 6.4 mm from the drawing, at the trailing edge. |
-| Best next step | Check one section instead: choose 2D section (root station). |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.11, limit 0.55; tip face 19.5 % of the chord, closing up to 4.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 6.4 mm from the drawing at the trailing edge. No mesh was made. |
+| Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 6.4 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
 | Change to the foil | No single change does. The app refuses Round tip on this outline, also with a narrower tip. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher fails on this outline too. |
 
@@ -241,69 +341,69 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.39, limit 0.55; tip face 16.0 % of the chord, closing up to 4.37 %). Also thin: 8.5 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.39, limit 0.55; tip face 16.0 % of the chord, closing up to 4.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
 | What happened | The mesh was refused. Its cells lean too much: 71.2 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 0.7 mm from the drawing, at the nose. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.9 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.9 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher fails on this outline too. |
 
 ### Reflex high aspect
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.75, limit 0.55; tip face 18.8 % of the chord, closing up to 4.37 %). Also thin: 8.4 % at the tip, limit 9.0 % |
-| What happened | The mesh was refused. Its cells lean too much: 71.1 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 5.3 mm from the drawing, at the trailing edge. |
-| Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 13.0 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.75, limit 0.55; tip face 18.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 5.3 mm from the drawing at the trailing edge. No mesh was made. |
+| Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 5.3 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 13.0 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Low sweep, high camber
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 7.51, limit 0.55; tip face 19.9 % of the chord, closing up to 4.37 %). Also thin: 8.4 % at the tip, limit 9.0 % |
-| What happened | The mesh passed its checks. It was not solved, because it squares the tip off. The meshed tip is 4.6 mm from the drawing, at the trailing edge. |
-| Best next step | Solve with a squared tip, 4.6 mm from your design. The result is then for that other shape. |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 7.51, limit 0.55; tip face 19.9 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 4.6 mm from the drawing at the trailing edge. No mesh was made. |
+| Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 4.6 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
 | Change to the foil | No single change does. The app refuses Round tip on this outline, also with a narrower tip. |
-| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. With the thinner first cell of a higher speed (1.15 um) the mesh fails. |
+| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Swept, inflected
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.59, limit 0.55; tip face 16.8 % of the chord, closing up to 4.37 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.59, limit 0.55; tip face 16.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | The mesh was refused. Its cells lean too much: 70.8 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 2.6 mm from the drawing, at the trailing edge. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 10 mm with Round tip, leaves a tip face of 5.4 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 10 mm with Round tip, leaves a tip face of 5.4 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher failed on another drawing of this outline (`SweptInflectedSurf-today` on its branch). |
 
 ### Straight median
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.30, limit 0.55; tip face 17.5 % of the chord, closing up to 4.37 %). Also thin: 7.5 % at the tip, limit 9.0 % |
-| What happened | The mesh passed its checks. It was not solved, because it squares the tip off. The meshed tip is 4.7 mm from the drawing, at the trailing edge. |
-| Best next step | Solve with a squared tip, 4.7 mm from your design. The result is then for that other shape. |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 12.1 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
-| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. With the thinner first cell of a higher speed (1.15 um) the mesh fails. |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.30, limit 0.55; tip face 17.5 % of the chord, closing up to 4.4 %). Also thin: 7.5 % at the tip, limit 9.0 % |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 4.7 mm from the drawing at the trailing edge. No mesh was made. |
+| Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 4.7 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 12.1 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Moustache
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.56, limit 0.55; tip face 16.8 % of the chord, closing up to 4.37 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.56, limit 0.55; tip face 16.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | The mesh passed its checks. The meshed tip is 0.7 mm from the drawing, at the trailing edge. |
 | Best next step | Solve it. The result is then for a wing 0.7 mm from your design, and the run says so. |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 14 mm with Round tip, leaves a tip face of 7.6 % of the chord, and the closing-tip mesher is shown only up to 4.37 %. |
-| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. With the thinner first cell of a higher speed (1.15 um) the mesh fails. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 14 mm with Round tip, leaves a tip face of 7.6 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Closing tip: the sheared ellipse
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Closing tip (slope 5.55, limit 0.55; tip face 4.37 % of the chord, shortest turn 3.20 mm). Also thin: 8.4 % at the tip, limit 9.0 %. |
-| What happened | The mesh was refused. Its cells lean too much: 71.7 degrees, limit 70, at the front corner of the tip. The meshed tip is 8.8 mm from the drawing, at the nose. |
-| Best next step | Until M2: Check one section instead: choose 2D section (root station). From M2: Mesh it with the closing-tip mesher. It rounds the edges by 0.04 mm in the mesh, and the run says so. |
+| What ran | Today's mesher, first cell 1.40 um. Closing tip (slope 5.55, limit 0.55; tip face 4.4 % of the chord, shortest turn 3.2 mm). Also thin: 8.4 % at the tip, limit 9.0 %. |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 8.8 mm from the drawing at the nose. No mesh was made. |
+| Best next step | Until M2: Check one section instead: choose 2D section (root station). From M2: Mesh it with the closing-tip mesher. It rounds the edges by 0.04 mm in the mesh, and the run says so. **Also possible:** Solve with a squared tip, 8.8 mm from your design; the mesh checks still decide. |
 | Change to the foil | Not needed. This class has its own mesher. |
 | Not proven | No solve on a mesh of the closing-tip mesher is known, so its forces, y+ and time are open. Runs of two meshers are not compared. |
 
@@ -311,22 +411,21 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Closing tip (slope 5.55, limit 0.55; tip face 4.37 % of the chord, shortest turn 3.20 mm). Also thin: 8.4 % at the tip, limit 9.0 %. The gull is smooth and has no corner. |
-| What happened | The mesh was refused. Its cells lean too much: 71.7 degrees, limit 70, at the front corner of the tip. The meshed tip is 8.8 mm from the drawing, at the nose. |
-| Best next step | Until M2: Check one section instead: choose 2D section (root station). From M2: Mesh it with the closing-tip mesher. It rounds the edges by 0.04 mm in the mesh, and the run says so. |
+| What ran | Today's mesher, first cell 1.40 um. Closing tip (slope 5.55, limit 0.55; tip face 4.4 % of the chord, shortest turn 3.2 mm). Also thin: 8.4 % at the tip, limit 9.0 %. The gull is smooth and has no corner. |
+| What happened | Stopped before the mesh checks. The mesh would square off this tip, 8.8 mm from the drawing at the nose. No mesh was made. |
+| Best next step | Until M2: Check one section instead: choose 2D section (root station). From M2: Mesh it with the closing-tip mesher. It rounds the edges by 0.04 mm in the mesh, and the run says so. **Also possible:** Solve with a squared tip, 8.8 mm from your design; the mesh checks still decide. |
 | Change to the foil | Not needed. This class has its own mesher. |
 | Not proven | No solve on a mesh of the closing-tip mesher is known, so its forces, y+ and time are open. Runs of two meshers are not compared. |
 
-## 10. Questions to the Owner
+## 10. What the Owner decided (Ruling 457)
 
-1. **Ten classes in place of seven?** Cornered tip and steep winglet are new, and thin and thick are apart (section 2). Recommended: yes.
-2. **May a person still run today's mesher on a class without a proven one?** Recommended: yes, with the line "not proven for this class". Refusing would block ten cornered and three
-   capped wings that pass the gate today.
-3. **May the Coordinator mesh a few wings with the closing-tip mesher, without a solve?** The closing class rests on one outline, so its limits are that wing itself. Three meshes would say
-   whether the class can widen: Swept with a tip chord of 10 mm and Round tip (tip face 5.4 %, shortest turn 5.27 mm), `hard-FOIL1` with Round tip (5.7 %, 6.79 mm), and Bell with 14 mm and
-   Round tip (8.3 %, 4.02 mm). If they hold, recipes get a real edit on their card: a narrower tip chord, then Round tip. Recommended: yes, before round 2 fixes the numbers.
-4. **Does a mesh that passes and is off the drawing by 0.25 to 3 mm show the card, too?** Recommended: yes. Without it Moustache would have none, since its mesh passes.
-5. **The winglet's "hold"** (decision 3 of the proposal): a line before the run, or a question that must be answered? The 45-degree winglets run today without one. Recommended: a line.
+| # | Question | Answer | Where |
+|---|---|---|---|
+| 1 | Ten classes? | Yes, if each differs from every other in its mesher or its next step | Section 2 |
+| 2 | Today's mesher on a class without a proven one? | Yes. "Not proven for this class" is stored and stands beside every result, in a comparison too. Not where answer 5 holds | Sections 6, 7 |
+| 3 | Three meshes with the closing-tip mesher? | Yes, no solve. What counts as holding is written first, and no limit widens further than they show | Section 13 |
+| 4 | A card for a mesh that passes and is off the drawing? | Yes, with the bounds of `WingShapeRule` and no second number | Sections 2, 7, 8 |
+| 5 | The winglet's hold: a line or a stop? | **A stop where the mesh leans past the warning, against this page's recommendation of a line.** The line only where it does not lean so | Section 7 |
 
 ## 11. Round 2 is done when
 
@@ -335,14 +434,20 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 | 1 | The Core classifier gives `classes.tsv` for all 88 wings, and the edits in it | One limit moved |
 | 2 | Each of the 88 has exactly one class | A rule set with its last rule taken out: a wing with none. Two first rules that both hold, with the order taken out: a wing with two |
 | 3 | The 57 keep their mesh: every node pin and mesh hash is unchanged | The existing pins |
-| 4 | Every gate measure and every `CFD-MESH-*` code gives a card with one next step | A planted bare error string |
+| 4 | The gate is made to give each reason of section 8, measured and missing, and each `CFD-MESH-*` code: every one has its words and one next step | A planted bare error string; a missing value worded as a fault |
 | 5 | The window and the command line show the same five texts for one run | One text changed on one side |
 | 6 | An old project opens, its run's hash still holds, and it shows "computed after the run" or "not recorded" | A class written into an old row |
 | 7 | A measure that is no finite number refuses the class with a card, not with a class | A planted NaN |
 | 8 | An edit that the card names gives the class that it promises | An edit that does not |
 | 9 | A foil with a front corner, and the two height curves of the gull proposal, are classified | The corner rule taken out |
+| 10 | No mesher is recommended while a rule in `also` is not covered: the closing outline with a 70-degree winglet | The cover rule taken out |
+| 11 | A refused mesh never offers Solve, for each class; a run stopped by the tip question says nothing of the checks | A refused cap that offers it |
+| 12 | Values on both sides of each limit: slope 0.54999 and 0.55001, narrow tip 5.2704 and 5.2800 mm, and a half span of 50 mm | A limit rounded to its shown value |
+| 13 | No two classes have the same mesher and the same next step | Two made alike |
+| 14 | A winglet that leans past either warning stops before the solve, also where the lean is missing; one under both is solved with the line | The hold taken out; a missing lean read as 0 |
+| 15 | "Not proven for this class" stands beside the result in the window, on the command line and in a comparison | The line taken out on one surface |
 
-Cost to watch: the time of one classification is recorded with the run. Today it is not known in the product.
+Cost to watch: the time of one classification is recorded with the run, and the window does not wait for it.
 
 ## 12. Not known
 
@@ -353,3 +458,62 @@ Cost to watch: the time of one classification is recorded with the run. Today it
 - Combinations: a winglet on a thin wing, a cap on a closing tip. The class is given by the order; nothing was meshed.
 - The limits at a first cell of 1.15 um. There 44 wings are kept, not 57, and 15 % thickness fails. The class does not depend on speed; the gate decides.
 - The twelve held-back wings were not read.
+
+## 13. Prepared for question 3: three meshes, no solve
+
+**Not run.** The three files stand in `docs/proof/foil-classes/trials/`; `run.sh` writes them, and the product certifies each.
+
+| File | Tip face share | Tightest turn | If it holds | If it does not |
+|---|---|---|---|---|
+| `recipe-SweptInflectedSurf-tip-chord-10-and-round-tip.foil` | 5.4 % | 5.27 mm | The class widens a little beyond the ellipse, on another outline. Swept gets a real edit on its card | The limit of 4.4 % may be real, or something else of this outline matters |
+| `hard-FOIL1-round-tip.foil` | 5.7 % | 6.79 mm | It holds on a wing that no recipe drew lately, with the longest turn of the three | As above, with a second outline |
+| `recipe-Bell-tip-chord-14-and-round-tip.foil` | 8.3 % | 4.02 mm | It reaches the sizes that Tapered, Bell, Swept and Moustache can be given. Drawn as it is, Bell fails in this mesher | A limit between 5.7 and 8.3 %, if the other two pass |
+
+### What counts as holding, written before any of them was meshed
+
+A trial **holds** when all of these are true, at a first cell of 1.40 um, with no setting changed:
+
+1. The mesher ends with exit 0 and its last line says `GREEN`. That is no inverted cell, no bad face, largest angle at most 65 degrees (stricter than the gate's 70), skewness at most 4, aspect at
+   most 1000, weight at least 0.05, 20 layers on 95 % of the wall and 10 on all of it.
+2. `SURFACE-DISTANCE` is not flagged by `WingShapeRule`: under 0.25 mm measured, which is its 0.3 mm less the margin of the measure.
+3. `checkMesh` reads the mesh and no check fails but the count of cells with a small determinant, which the gate only reports.
+
+Anything else does not hold: a refusal, a crash, one red line, a number that is not finite. A run over ten minutes is "not judged", neither one. No trial is run again with another setting.
+
+**What the limit of the tip face share becomes.** It goes up in the order of the shares and stops before the first trial that does not hold. Nothing is taken from beyond it.
+
+| Holds | New limit |
+|---|---|
+| Not Swept | 0.043731, as now, whatever the others do |
+| Swept, and not FOIL1 | 0.053991 |
+| Swept and FOIL1, and not Bell | 0.057148 |
+| All three | 0.083493 |
+
+The limit of the tightest turn stays at 3.2014 mm in every case, since all three turn more gently. Holding proves a mesh, not forces.
+
+**Step 1, the mesher alone.** No WSL, so it can run beside a solve. One at a time, from Git bash in the worktree of `8w/ms-r4-closing-tip`, where the program is built:
+
+```bash
+trials=D:/Projects/CFD-Workbench-w9-m1-classes/docs/proof/foil-classes/trials
+exe=docs/proof/closing-tip-mesh/mesher/bin/Release/net10.0/ClosingTipMesh.exe
+mkdir -p .tmp-cfd/m1
+for f in recipe-SweptInflectedSurf-tip-chord-10-and-round-tip hard-FOIL1-round-tip recipe-Bell-tip-chord-14-and-round-tip; do
+  bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials "$exe" "$trials/$f.foil" --cell 1.40 --volume > ".tmp-cfd/m1/$f.txt" 2>&1
+  echo "$f exit $?"
+done
+```
+
+**Step 2, OpenFOAM's `checkMesh`,** only for those that pass, and only when no solve runs: it waits for `SOLVER-BUSY` and would hold a heavy slot all that time.
+
+```bash
+CFDW_LEASE_DIR=D:/Projects/CFD-Workbench/.tmp-cfd bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials \
+  bash docs/proof/closing-tip-mesh/checkmesh.sh ".tmp-cfd/m1/$f" "$trials/$f.foil" --cell 1.40 --angle 3
+```
+
+| Cost for each wing | Value | Basis |
+|---|---|---|
+| Cells | 6.5 to 7.5 million | Inferred from 6.69 M on the ellipse and 7.37 M on a cut tip with this mesher |
+| Step 1 | 22 to 42 s on a quiet machine, longer beside a solve | Measured on the ellipse wings |
+| Step 2 | about 90 s in all | Measured there |
+| Memory, step 1 | 2 to 4 GB | Inferred from the size of the arrays. The spike recorded none |
+| Memory, step 2 | 5 to 8 GB in WSL | Inferred, about 1 kB a cell. Not recorded, a second reason not to run it beside a solve |

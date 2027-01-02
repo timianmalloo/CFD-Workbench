@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -20,9 +21,13 @@ internal static class Program
 {
     private static readonly string[] Columns =
     [
-        "set", "wing", "certified", "half_span_mm", "tip_chord_mm", "slope_le", "slope_te", "largest_chord_mm", "tightest_turn_mm", "cap_ratio",
+        "set", "wing", "certified", "half_span_mm", "tip_chord_mm", "slope_le", "slope_te", "largest_chord_mm", "face_share", "tightest_turn_mm", "cap_ratio",
         "tc_min", "tc_max", "tc_tip", "tip_thickness_mm", "front_angle_deg", "front_angle_at", "front_corner_deg", "front_corner_at"
     ];
+
+    // The three wings of question 3 in docs/design/foil-classes.md; their files are written where a second argument names a folder.
+    private static readonly string[] Trials = ["recipe-SweptInflectedSurf tip chord 10 and round tip", "hard-FOIL1 round tip", "recipe-Bell tip chord 14 and round tip"];
+    private static readonly List<double> Milliseconds = [];
 
     private static void Main(string[] args)
     {
@@ -31,10 +36,16 @@ internal static class Program
         foreach (var (name, source) in Edits())
         {
             // An edit that the product refuses is a result: the card may not offer it.
-            try { lines.Add(Row("edit", name, source)); }
+            try
+            {
+                lines.Add(Row("edit", name, source));
+                if (args.Length > 1 && Trials.Contains(name)) File.WriteAllBytes(Path.Combine(args[1], name.Replace(' ', '-') + ".foil"), source);
+            }
             catch (ContractError e) { lines.Add(string.Join('\t', Columns.Select((_, i) => i switch { 0 => "refused", 1 => name, 2 => e.Code, _ => "-" }))); }
         }
         File.WriteAllText(args[0], string.Join('\n', lines) + "\n");
+        Milliseconds.Sort();
+        Console.WriteLine(FormattableString.Invariant($"the measures of one wing: median {Milliseconds[Milliseconds.Count / 2]:0} ms, longest {Milliseconds[^1]:0} ms, {Milliseconds.Count} wings"));
     }
 
     private static IEnumerable<(string Name, byte[] Source)> Edits()
@@ -42,7 +53,6 @@ internal static class Program
         foreach (var wing in WingFamily.All().Where(w => w.Group is "recipe" or "closing" || w.Name is "hard-r37" or "hard-FOIL1"))
         {
             yield return (wing.Name + " corners none", FoilSource.PatchCorners(wing.Source(), TipCorners.None));
-            yield return (wing.Name + " corners 9.46 and 4.04", FoilSource.PatchCorners(wing.Source(), new TipCorners(0.00946, 0.00404, false)));
             yield return (wing.Name + " round tip", FoilSource.PatchCorners(wing.Source(), new TipCorners(0, 0, true)));
             if (wing.Group != "recipe") continue;
             foreach (double chord in new[] { 8.0, 10, 12, 14, 16, 18 })
@@ -51,6 +61,18 @@ internal static class Program
         }
         foreach (double r in new[] { 0.3, 0.8 })
             yield return ("base corners " + r.ToString(CultureInfo.InvariantCulture), FoilSource.PatchCorners(WingFamily.Draw(new()), new TipCorners(r / 1000, r / 2000, false)));
+        // Just beside a limit: the mesher's slope of 0.55, the thickness of tip44's narrow tip (5.28 mm), and a wing shorter than the 60 mm that the turn is read over.
+        foreach (double slope in new[] { 0.54999, 0.55001 })
+            yield return (FormattableString.Invariant($"probe slope {slope}"), WingFamily.Draw(new() { Root = 150, Tip = 100, Sweep = 20, LeadingTurn = slope }));
+        foreach (double tip in new[] { 43.92, 44.0 })
+            yield return (FormattableString.Invariant($"probe narrow tip {tip}"), WingFamily.Draw(new() { Tip = tip }));
+        yield return ("probe half span 50", WingFamily.Draw(new() { HalfSpan = 50, Sweep = 4 }));
+        // Two troubles at once: the closing outline with the height curve of the 70-degree winglet.
+        string bent = Encoding.UTF8.GetString(WingFamily.Draw(new() { Winglet = 70, Droop = 0 }));
+        string closing = Encoding.UTF8.GetString(WingFamily.All().Single(w => w.Name == "closing-sheared-ellipse").Source());
+        var height = new Regex(@"dihedral cv \{[^}]*\}");
+        string metres = new Regex(@"\(([0-9.]+), ([-0-9.]+)\)").Replace(height.Match(bent).Value, m => FormattableString.Invariant($"({m.Groups[1].Value}, {double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) / 1000 * 0.4417 / 0.45:0.000000000})"));
+        yield return ("probe closing with winglet 70", Encoding.UTF8.GetBytes(height.Replace(closing, metres)));
         // The two height curves of docs/proposals/gull-and-polyhedral-height.md, on the plain wing.
         string plain = Encoding.UTF8.GetString(WingFamily.Draw(new()));
         yield return ("proposal gull smooth", Dihedral(plain, "0, 0, 0, 0, 0.5, 0.5, 0.75, 0.75, 1, 1, 1, 1",
@@ -84,16 +106,19 @@ internal static class Program
     private static string Row(string set, string name, byte[] source)
     {
         var definition = FoilSource.Parse(source).Definition ?? throw new InvalidOperationException(name + " does not parse");
+        var clock = Stopwatch.StartNew();
         var (_, half) = Placement.TipOf(source);
         // The mesher's own nine stations (StructuredWingMesh.MaxOuterPlanformSlope), so that the limit 0.55 means here what it means there.
         double[] outer = [0.90, 0.93, 0.955, 0.975, 0.985, 0.992, 0.996, 0.9985, 1.0];
         var s = Placement.PlacedSections(source, outer, [0.0, 1.0]);
         double Slope(Func<PlacedSection, double> x) => Enumerable.Range(1, outer.Length - 1).Max(i => Math.Abs(x(s[i]) - x(s[i - 1])) / ((outer[i] - outer[i - 1]) * half));
 
-        // The outline of the last 60 mm as one line: out along the leading edge, across the tip face, back along the trailing edge.
-        double[] inboard = [.. Enumerable.Range(0, 1501).Select(i => 0.06 * Math.Pow(i / 1500.0, 2))];
-        var near = Placement.PlacedSections(source, [.. inboard.Select(d => 1 - d / half)], [0.0, 1.0]);
-        double tipChord = near[0].Upper[^1].X - near[0].Upper[0].X;
+        // The outline of the last 60 mm, or of the whole half span where that is shorter, as one line: out along the leading edge, across the tip face, back along the trailing edge.
+        double[] inboard = [.. Enumerable.Range(0, 1501).Select(i => Math.Min(0.06, half) * Math.Pow(i / 1500.0, 2))];
+        var near = Placement.PlacedSections(source, [.. inboard.Select(d => Math.Max(0, 1 - d / half))], [0.0, 1.0]);
+        double tipChord = near[0].Upper[^1].X - near[0].Upper[0].X, slopeLe = Slope(p => p.Upper[0].X), slopeTe = Slope(p => p.Upper[^1].X);
+        // The two comparisons that are the mesher's own are made on unrounded numbers, and must come out as the mesher's.
+        if (StructuredWingMesh.AdaptsTip(source) != (tipChord < 0.048 || Math.Max(slopeLe, slopeTe) > 0.55)) throw new InvalidOperationException(name + ": the mesher reads another slope or tip chord");
         (double X, double Y)[] outline = [.. inboard.Select((d, i) => (near[i].Upper[0].X, half - d)).Reverse(), .. inboard.Select((d, i) => (near[i].Upper[^1].X, half - d))];
         double tightest = TightestTurn(outline, 45);
         double largest = StructuredWingMesh.LargestChordMeters(source);
@@ -108,9 +133,10 @@ internal static class Program
         var (corner, cornerAt) = height.Knots.Distinct().Where(k => k > 0 && k < 1).Select(k => SplineBasis.Combine(height.Knots, height.Degree, height.Points, k, 0))
             .Select(e => (Math.Abs(Angle(e, e + Step) - Angle(e - Step, e)), e)).DefaultIfEmpty((0, 0)).Max();
 
+        Milliseconds.Add(clock.Elapsed.TotalMilliseconds);
         object[] cells =
         [
-            set, name, WingFamily.Certified(source) ? "yes" : "no", F(1000 * half), F(1000 * tipChord), F(Slope(p => p.Upper[0].X)), F(Slope(p => p.Upper[^1].X)), F(1000 * largest),
+            set, name, WingFamily.Certified(source) ? "yes" : "no", F(1000 * half), Exact(1000 * tipChord), Exact(slopeLe), Exact(slopeTe), F(1000 * largest), F6(tipChord / largest),
             double.IsPositiveInfinity(tightest) ? "-" : F(1000 * tightest), definition.Tip == "rounded" ? F(definition.TipCapRatio) : "-",
             F6(thickness.Min()), F6(thickness.Max()), F6(thickness[^1]), F(1000 * (definition.Edge("trailing").Points[^1][1] - definition.Edge("leading").Points[^1][1]) * thickness[^1]),
             F(front), F(frontAt), F(corner), F(cornerAt)
@@ -132,6 +158,7 @@ internal static class Program
         return shortest;
     }
 
+    private static string Exact(double v) => double.IsFinite(v) ? v.ToString("R", CultureInfo.InvariantCulture) : throw new InvalidOperationException("a measure is no finite number");
     private static string F(double v) => double.IsFinite(v) ? v.ToString("0.0000", CultureInfo.InvariantCulture) : throw new InvalidOperationException("a measure is no finite number");
     private static string F6(double v) => double.IsFinite(v) ? v.ToString("0.000000", CultureInfo.InvariantCulture) : throw new InvalidOperationException("a measure is no finite number");
 }
