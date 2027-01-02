@@ -35,7 +35,7 @@ public class ClosingTipMeshTests
     /// <summary>
     /// The solved wing and the one in the family differ in the name of the foil alone: with that name written in, the file is the solved one to the
     /// byte. Connectivity has to be the solved one everywhere. The coordinates are it to the last digit on ARM64, where the mesh was made; elsewhere
-    /// the last digits may differ, and the sums of each block of nodes are held.
+    /// the last digits may differ, and the plain and the weighted sums of each block of nodes are held.
     /// </summary>
     [Fact]
     public void ClosingTip_IsTheMeshThatWasSolved()
@@ -52,10 +52,14 @@ public class ClosingTipMeshTests
         Assert.Equal(["boundary", "faces", "neighbour", "owner", "points"], solved.Keys.Order(StringComparer.Ordinal));
         foreach (string file in new[] { "faces", "owner", "neighbour", "boundary" }) Assert.True(solved[file] == made[file], $"{file} is not that of the solved mesh");
         Assert.Equal("", WorstSum(Sums(mesh), SumTolerance));
+        // The reference allows both on another processor; the log says which it was.
+        Console.WriteLine($"CLOSING-TIP {RuntimeInformation.ProcessArchitecture}: points {(solved["points"] == made["points"] ? "equal to the solved file by hash" : "differ from the solved file in the last digits")}");
         if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) Assert.True(solved["points"] == made["points"], "points is not that of the solved mesh");
 
-        // The two instruments see a node that is moved by 0.01 mm, and two cells exchanged.
+        // The two instruments see a node that is moved by 0.01 mm, a neighbour moved against it, and two cells exchanged.
         mesh.Z[4_000_000] += 1e-5;
+        Assert.Contains("block 244", WorstSum(Sums(mesh), SumTolerance), StringComparison.Ordinal);
+        mesh.Z[4_000_001] -= 1e-5;
         Assert.Contains("block 244", WorstSum(Sums(mesh), SumTolerance), StringComparison.Ordinal);
         mesh.Z[4_000_000] = double.NaN;
         Assert.Contains("block 244", WorstSum(Sums(mesh), SumTolerance), StringComparison.Ordinal);
@@ -63,10 +67,12 @@ public class ClosingTipMeshTests
         Assert.NotEqual(solved["owner"], Hashes(mesh)["owner"]);
     }
 
-    /// <summary>Bell's tip turns in 2 mm: above its front corner the cells fold, and no mesh of it may leave the mesher. Tapered folds on the wall already.</summary>
+    /// <summary>Bell's tip turns in 2 mm: above its front corner the cells fold, and no mesh of it may leave the mesher. Tapered folds on the wall already. Swept
+    /// comes out whole and is refused on a line of the proof program: 60 of its faces have a bad tetrahedral split.</summary>
     [Theory]
     [InlineData("recipe-Bell", "cells are folded, the nearest")]
     [InlineData("recipe-Tapered", "cells of its surface mesh fold")]
+    [InlineData("recipe-SweptInflectedSurf", "60 faces of its cells split into folded tetrahedra, the first at x ")]
     public void ClosingTip_ATipOnWhichItsCellsFold_IsRefused(string wing, string why)
     {
         var refusal = Assert.Throws<ContractError>(() => Build(Wing(wing), TestContext.Current.CancellationToken));
@@ -79,7 +85,7 @@ public class ClosingTipMeshTests
     public void ClosingTip_AFoldedCell_OrOneWithoutANumber_IsNoMesh()
     {
         static MeshVector[] Cube() => [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(0, 0, 1), new(1, 0, 1), new(1, 1, 1), new(0, 1, 1)];
-        static void Inspect(MeshVector[] points, int[] cell) => ClosingTipMesh.RequireNoInvertedCell(points, cell, 10, new ParallelOptions());
+        static void Inspect(MeshVector[] points, int[] cell) => ClosingTipMesh.RequireNoInvertedCell(points, cell, 10, new ClosingTipWork(TestContext.Current.CancellationToken));
         int[] whole = [0, 1, 2, 3, 4, 5, 6, 7];
         Inspect(Cube(), whole);
         Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Inspect(Cube(), [4, 5, 6, 7, 0, 1, 2, 3])).Code);
@@ -105,6 +111,107 @@ public class ClosingTipMeshTests
         Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Build(FoilSource.PatchTipCap(ellipse, "rounded"), none)).Code);
     }
 
+    /// <summary>The line of 65 degrees by itself: two whole cells whose centres lie 64.9 degrees off the normal of their face pass, at 65.1 they do not.</summary>
+    [Fact]
+    public void ClosingTip_ALeanOver65Degrees_IsNoMesh()
+    {
+        static void Inspect(double degrees)
+        {
+            // Two skew boxes on one square face, each of them a stack that leans by the angle.
+            double shift = Math.Tan(degrees * Math.PI / 180);
+            MeshVector[] points = [.. Enumerable.Range(0, 3).SelectMany(l => new MeshVector[] { new(l * shift, 0, l), new(1 + l * shift, 0, l), new(1 + l * shift, 1, l), new(l * shift, 1, l) })];
+            ClosingTipFaces.Require(points, [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11], [-1, 1, -1, -1, -1, -1, 0, -1, -1, -1, -1, -1], new ClosingTipWork(TestContext.Current.CancellationToken));
+        }
+        Inspect(64.9);
+        var refusal = Assert.Throws<ContractError>(() => Inspect(65.1));
+        Assert.Equal("CFD-MESH-TIP", refusal.Code);
+        Assert.Contains("the most by 65.1 degrees at x 2.7, y 0.5, z 1.0 mm", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A first cell so thin that its counts run over an integer is refused before anything is made, and so is one thicker than the layers.</summary>
+    [Theory]
+    [InlineData(double.Epsilon, "CFD-FIRST-CELL-INVALID")]
+    [InlineData(1e-13, "CFD-FIRST-CELL-INVALID")]
+    [InlineData(1e-10, "CFD-FIRST-CELL-INVALID")]
+    [InlineData(1e3, "CFD-MESH-TIP")]
+    [InlineData(1e306, "CFD-MESH-TIP")]
+    public void ClosingTip_AFirstCellThatGivesNoCount_IsRefused(double height, string code)
+    {
+        var refusal = Assert.Throws<ContractError>(() => ClosingTipMesh.Build(Wing("closing-sheared-ellipse"), height, SolvedDomain, SolvedAngle, TestContext.Current.CancellationToken));
+        Assert.Equal(code, refusal.Code);
+        Assert.Contains("first cell", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Of the drawing this mesher reads what <see cref="Placement.PlacedSections"/> gives, to the last bit: its own angles place no point of it.</summary>
+    [Fact]
+    public void ClosingTip_ReadsTheDrawing_AsItIsPlaced()
+    {
+        byte[] source = Wing("closing-sheared-ellipse-gull5");
+        var wing = new ClosingTipWing(source, TestContext.Current.CancellationToken);
+        foreach (int station in new[] { 0, 1, 700, 1500, 2999, 3000 })
+        {
+            var placed = Placement.PlacedSections(source, [ClosingTipWing.StationAt(station)], [.. Enumerable.Range(0, 501).Select(ClosingTipWing.ChordAt)], TestContext.Current.CancellationToken)[0];
+            for (int j = 0; j <= 500; j++)
+            {
+                var (upperX, upperZ, lowerX, lowerZ) = wing.Sample(station, j);
+                double[] read = [upperX, upperZ, lowerX, lowerZ], drawn = [placed.Upper[j].X * 1e3, placed.Upper[j].Z * 1e3, placed.Lower[j].X * 1e3, placed.Lower[j].Z * 1e3];
+                Assert.Equal(drawn.Select(BitConverter.DoubleToInt64Bits), read.Select(BitConverter.DoubleToInt64Bits));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Nobody reaches this mesher before its last slice, also not as an experiment: the one switch is off, and nothing in the product makes a mesh
+    /// with it or has a name for it in the list of meshers. The proof program is the way until then.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_IsOffered_ToNobody()
+    {
+        Assert.False(ClosingTipMesh.Offered);
+        Assert.DoesNotContain(Enum.GetNames<MeshGenerator>(), name => name.Contains("Closing", StringComparison.OrdinalIgnoreCase));
+        string source = Path.Combine(PlacementTests.RepoRoot(), "src");
+        string[] files = [.. Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))];
+        Assert.Contains(files, f => Path.GetFileName(f) == "ClosingTipMesh.cs");
+        Assert.Empty(files.Where(f => File.ReadAllText(f) is var text && (text.Contains("ClosingTipMesh.Build", StringComparison.Ordinal) || text.Contains("ClosingTipMesh.Make", StringComparison.Ordinal))).Select(f => Path.GetRelativePath(source, f)));
+    }
+
+    /// <summary>
+    /// A cancel is heard within one part of the work on each processor: counted in looks for it, and not by a clock. Wherever it comes, no more looks
+    /// follow than there are processors. The stages that go over the cells one by one look at each part of them.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_ACancel_IsHeardWithinOnePartOfEachProcessor()
+    {
+        byte[] source = Wing("closing-sheared-ellipse");
+        int all = 0;
+        StructuredWingMeshData Build(ClosingTipWork work) => ClosingTipMesh.Make(source, SolvedCellMeters, SolvedDomain, SolvedAngle, work);
+        var counted = new ClosingTipWork(TestContext.Current.CancellationToken, _ => Interlocked.Increment(ref all));
+        Build(counted);
+        foreach (double share in new[] { 0, 0.25, 0.5, 0.75, 1 })
+        {
+            using var stop = new CancellationTokenSource();
+            int at = 1 + (int)(share * (all - 2)), last = 0;
+            Assert.ThrowsAny<OperationCanceledException>(() => Build(new ClosingTipWork(stop.Token, number =>
+            {
+                if (number == at) stop.Cancel();
+                int seen;
+                while (number > (seen = Volatile.Read(ref last)) && Interlocked.CompareExchange(ref last, number, seen) != seen) { }
+            })));
+            Assert.InRange(last, at, at + Environment.ProcessorCount);
+        }
+
+        const double FirstCell = 2e3 * SolvedCellMeters;
+        var wing = new ClosingTipWing(source, TestContext.Current.CancellationToken);
+        var surface = ClosingTipSurface.Build(wing, FirstCell, counted);
+        var volume = ClosingTipVolume.Build(wing, surface, ClosingTipLayers.March(surface, FirstCell, counted), SolvedDomain, SolvedAngle, FirstCell, counted);
+        int before = all, cells = volume.Cells.Length / 8;
+        int[] beyond = ClosingTipMesh.Neighbours(volume, counted);
+        int between = all;
+        ClosingTipMesh.Assemble(volume, beyond, surface, 1, FirstCell, counted);
+        // Three walks over the six faces of every cell; then one over the cells and one over their faces for each of the three patches.
+        Assert.True(between - before >= 3 * 6 * (cells / ClosingTipWork.Part) && all - between >= (1 + 3 * 6) * (cells / ClosingTipWork.Part), $"{between - before} and {all - between} looks for {cells} cells");
+    }
+
     /// <summary>A cancel in the middle of the work ends it, and each stage looks for one by itself, so that none of them runs on to its end.</summary>
     [Fact]
     public async Task ClosingTip_ACancel_EndsEveryStage()
@@ -118,7 +225,7 @@ public class ClosingTipMeshTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => work);
 
         const double FirstCell = 2e3 * SolvedCellMeters;
-        var (running, cancelled) = (new ParallelOptions(), new ParallelOptions { CancellationToken = stop.Token });
+        var (running, cancelled) = (new ClosingTipWork(TestContext.Current.CancellationToken), new ClosingTipWork(stop.Token));
         var wing = new ClosingTipWing(source, TestContext.Current.CancellationToken);
         var surface = ClosingTipSurface.Build(wing, FirstCell, running);
         var fronts = ClosingTipLayers.March(surface, FirstCell, running);
@@ -127,8 +234,9 @@ public class ClosingTipMeshTests
             () => _ = new ClosingTipWing(source, stop.Token),
             () => ClosingTipSurface.Build(wing, FirstCell, cancelled),
             () => ClosingTipLayers.March(surface, FirstCell, cancelled),
-            () => ClosingTipVolume.Build(wing, surface, fronts, SolvedDomain, SolvedAngle, cancelled),
-            () => ClosingTipMesh.RequireNoInvertedCell(surface.Points, [0, 1, 2, 3, 4, 5, 6, 7], wing.Half, cancelled)
+            () => ClosingTipVolume.Build(wing, surface, fronts, SolvedDomain, SolvedAngle, FirstCell, cancelled),
+            () => ClosingTipMesh.RequireNoInvertedCell(surface.Points, [0, 1, 2, 3, 4, 5, 6, 7], wing.Half, cancelled),
+            () => ClosingTipFaces.Require(surface.Points, [0, 1, 2, 3, 4, 5, 6, 7], [-1, -1, -1, -1, -1, -1], cancelled)
         }) Assert.ThrowsAny<OperationCanceledException>(stage);
     }
 
@@ -139,9 +247,22 @@ public class ClosingTipMeshTests
         return files.ToDictionary(f => f.Key, f => Convert.ToHexStringLower(f.Value.Hash!), StringComparer.Ordinal);
     }
 
-    /// <summary>The sum of x, y and z over each block of nodes.</summary>
+    /// <summary>The sums of x, y and z over each block of nodes: plain, and then with the weights of sums.py, in which two opposite moves do not cancel.</summary>
     private static double[][] Sums(StructuredWingMeshData mesh) =>
-        [.. Enumerable.Range(0, (mesh.Points + Block - 1) / Block).Select(b => new[] { mesh.X, mesh.Y, mesh.Z }.Select(axis => axis.Skip(b * Block).Take(Block).Aggregate(0.0, (sum, v) => sum + v)).ToArray())];
+        [.. Enumerable.Range(0, (mesh.Points + Block - 1) / Block).Select(b =>
+        {
+            var sums = new double[6];
+            for (int k = b * Block; k < Math.Min(mesh.Points, (b + 1) * Block); k++)
+            {
+                double weight = (k - b * Block + 1) * 0.6180339887498949 % 1;
+                foreach (var (axis, v) in new[] { (0, mesh.X[k]), (1, mesh.Y[k]), (2, mesh.Z[k]) })
+                {
+                    sums[axis] += v;
+                    sums[axis + 3] += weight * v;
+                }
+            }
+            return sums;
+        })];
 
     /// <summary>The block that is farthest from the reference, or nothing when all are within the tolerance. A sum that is no number is the farthest.</summary>
     private static string WorstSum(double[][] now, double tolerance)

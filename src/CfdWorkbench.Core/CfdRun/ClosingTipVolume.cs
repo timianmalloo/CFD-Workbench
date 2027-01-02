@@ -11,6 +11,14 @@ namespace CfdWorkbench.Core.CfdRun;
 internal sealed class ClosingTipVolume
 {
     private const double Growth = 1.2;
+    /// <summary>
+    /// The first cells round the shell take their height from its last layer, read at one node of the upper face: so many cells in from the core's front
+    /// corner at the root, along the chord and along the span. There the wall is smooth and far from the rim, so the layer has its plain height; the
+    /// core has never fewer than 20 cells along the span and 50 along the chord. They are a little higher than that layer, by less than its growth of
+    /// 1.18: the gate counts this step too, and its limit is 1.2.
+    /// </summary>
+    private const int ProbeCells = 9;
+    private const double ProbeStep = 1.1;
     /// <summary>The way over which a cut turns from square to the rim to its place on the far field (mm).</summary>
     private const double Bend = 60;
     /// <summary>What the slab's half thickness gains for each length, what the first cells of a corner block widen, and how the top block's side leans out.</summary>
@@ -32,7 +40,7 @@ internal sealed class ClosingTipVolume
     private readonly List<int> upperNodes = [], lowerNodes = [];
     private readonly int upperAt, lowerAt, slabAt, upperCornerAt, lowerCornerAt;
     private readonly MeshVector[][] upperSide, lowerSide;  // the lines up the side of each top block, one for each cut
-    private readonly ParallelOptions workers;
+    private readonly ClosingTipWork work;
 
     /// <summary>The nodes, and eight of them for each cell: its base quad, then the quad over it.</summary>
     public MeshVector[] Points { get; }
@@ -45,9 +53,9 @@ internal sealed class ClosingTipVolume
     /// <summary>The faces on the far field: the outer ends of every block that reaches it.</summary>
     public int FarFaces { get; private set; }
 
-    public static ClosingTipVolume Build(ClosingTipWing wing, ClosingTipSurface surface, MeshVector[][] fronts, DomainExtents domain, double wakeAngleDegrees, ParallelOptions workers)
+    public static ClosingTipVolume Build(ClosingTipWing wing, ClosingTipSurface surface, MeshVector[][] fronts, DomainExtents domain, double wakeAngleDegrees, double firstCell, ClosingTipWork work)
     {
-        var volume = new ClosingTipVolume(wing, surface, fronts, domain, workers, out var far);
+        var volume = new ClosingTipVolume(wing, surface, fronts, domain, firstCell, work, out var far);
         volume.PlaceRoundTheRim(far);
         volume.PlaceTop(true);
         volume.PlaceTop(false);
@@ -56,18 +64,21 @@ internal sealed class ClosingTipVolume
         return volume;
     }
 
-    private ClosingTipVolume(ClosingTipWing wing, ClosingTipSurface surface, MeshVector[][] fronts, DomainExtents domain, ParallelOptions workers, out (double X, double Y)[] far)
+    private ClosingTipVolume(ClosingTipWing wing, ClosingTipSurface surface, MeshVector[][] fronts, DomainExtents domain, double firstCell, ClosingTipWork work, out (double X, double Y)[] far)
     {
-        (this.surface, this.workers, front, levels) = (surface, workers, fronts[^1], fronts.Length - 1);
-        int probe = surface.Core(true, 9, 9), nodes = surface.Points.Length, cuts = surface.Cuts;
-        first = 1.1 * (front[probe] - fronts[^2][probe]).Length;
+        (this.surface, this.work, front, levels) = (surface, work, fronts[^1], fronts.Length - 1);
+        work.Look();
+        int probe = surface.Core(true, ProbeCells, ProbeCells), nodes = surface.Points.Length, cuts = surface.Cuts;
+        first = ProbeStep * (front[probe] - fronts[^2][probe]).Length;
         double chord = wing.Chord(0), x0 = surface.Points.Min(p => p.X) - domain.UpstreamChords * chord, aft = surface.Points.Max(p => p.X);
         double x1 = aft + domain.DownstreamChords * chord, span = wing.Half * (1 + domain.LateralHalfSpans);
         middle = 0.5 * (surface.Points.Min(p => p.Z) + surface.Points.Max(p => p.Z));
         top = middle + domain.VerticalChords * chord;
         bottom = middle - domain.VerticalChords * chord;
-        outward = CellsFor(first, x1 - aft);
-        up = CellsFor(first, domain.VerticalChords * chord);
+        double cellsOut = CellsFor(first, x1 - aft), cellsUp = CellsFor(first, domain.VerticalChords * chord), wall = surface.Quads.Length;
+        if (cellsOut < 1 || cellsUp < 1) throw ClosingTipMesh.Refused("the water round it is no larger than its wall layers");
+        ClosingTipWork.RequireRoom(ClosingTipMesh.NodesACell * (wall * (levels + cellsUp) + cuts * cellsOut * (SlabLines - 1 + 2 * cellsUp)), firstCell);
+        (outward, up) = ((int)cellsOut, (int)cellsUp);
         far = FarTargets(x0, x1, span);
 
         upperColumn = new int[nodes];
@@ -124,7 +135,7 @@ internal sealed class ClosingTipVolume
         {
             MeshVector t = front[surface.Band(i, k + 1)] - front[surface.Band(i, k - 1)];
             double run = t.X * directions[i].X + t.Y * directions[i].Y;
-            return Math.Atan2(-run, t.Z) * 180 / Math.PI;
+            return Degrees(Math.Atan2(-run, t.Z));
         }
         double[] upperTurn = [.. Enumerable.Range(0, cuts + 1).Select(i => Turn(i, SlabHigh))], lowerTurn = [.. Enumerable.Range(0, cuts + 1).Select(i => -Turn(i, SlabLow))];
         Ease(upperTurn, TurnPasses);
@@ -142,7 +153,7 @@ internal sealed class ClosingTipVolume
         }
         double ToFar(MeshVector p, int i) => Hypotenuse(far[i].X - p.X, far[i].Y - p.Y);
 
-        Parallel.For(0, cuts + 1, workers, i =>
+        work.Each(cuts + 1, i =>
         {
             bool root = i == 0 || i == cuts;
             double full = ToFar(front[surface.Band(i, Middle)], i);
@@ -152,7 +163,7 @@ internal sealed class ClosingTipVolume
             for (int k = SlabLow; k <= SlabHigh; k++)
             {
                 double turn = Turn(i, k), edge = k >= Middle ? upperTurn[i] : lowerTurn[i], start = edge > 1 ? turn * Math.Max(0, edge - 30) / edge : 0;
-                double end = Math.Atan(SlabSlope * (k - Middle) / HalfRim) * 180 / Math.PI;
+                double end = Degrees(Math.Atan(SlabSlope * (k - Middle) / HalfRim));
                 MeshVector p = front[surface.Band(i, k)];
                 double scale = ToFar(p, i) / ways[outward], z = 0;
                 for (int r = 1; r <= outward; r++)
@@ -169,7 +180,7 @@ internal sealed class ClosingTipVolume
                 int line = upper ? SlabHigh : SlabLow;
                 double sign = upper ? 1 : -1, edge = upper ? upperTurn[i] : lowerTurn[i];
                 MeshVector c = front[surface.Band(i, line)];
-                double height = upper ? top - c.Z : c.Z - bottom, own = ToFar(c, i), upright = 90 - Math.Atan(TopSlope) * 180 / Math.PI;
+                double height = upper ? top - c.Z : c.Z - bottom, own = ToFar(c, i), upright = 90 - Degrees(Math.Atan(TopSlope));
                 double[] heights = Graded(first, height, up);
                 var ways2 = new double[up + 1];      // how far the top block's side leans out at each height
                 var side = new MeshVector[up + 1];
@@ -194,7 +205,7 @@ internal sealed class ClosingTipVolume
                     }
                 }
             }
-        });
+        }, ClosingTipWork.Cuts);
     }
 
     /// <summary>The direction in plan in which each cut leaves the rim, as an angle from +y: -90 degrees at the root's leading edge to 90 at its trailing edge.</summary>
@@ -216,7 +227,7 @@ internal sealed class ClosingTipVolume
     /// <summary>A top block: every line rises with its share of the height, from its node on the front to its place on the far field's top or bottom.</summary>
     private void PlaceTop(bool upper)
     {
-        workers.CancellationToken.ThrowIfCancellationRequested();
+        work.Look();
         int corner = upper ? SlabHigh : SlabLow, last = upper ? AcrossRim : 0;
         double sign = upper ? 1 : -1;
         var plan = TopPlan(upper);
@@ -230,8 +241,10 @@ internal sealed class ClosingTipVolume
                 nearest[id] = (i, (front[id] - front[from]).Length / (front[to] - front[from]).Length,
                     Hypotenuse(plan[id].X - plan[from].X, plan[id].Y - plan[from].Y) / Hypotenuse(plan[to].X - plan[from].X, plan[to].Y - plan[from].Y));
             }
-        Parallel.ForEach(upper ? upperNodes : lowerNodes, workers, id =>
+        var nodes = upper ? upperNodes : lowerNodes;
+        work.Each(nodes.Count, n =>
         {
+            int id = nodes[n];
             var (cut, share, topShare) = nearest[id];
             if (cut >= 0 && share == 0) return;       // the side itself
             MeshVector p = front[id];
@@ -250,7 +263,7 @@ internal sealed class ClosingTipVolume
                 }
                 Points[TopNode(upper, id, j)] = new(x, surface.Root[id] ? 0 : y, p.Z + sign * f * height);
             }
-        });
+        }, ClosingTipWork.Part / up + 1);
     }
 
     /// <summary>Where the nodes of a top block end in plan: its outline is each cut's own curve; the band and the core are spread inside it.</summary>
@@ -309,7 +322,7 @@ internal sealed class ClosingTipVolume
         int[] free = [.. nodes.Where(k => k >= band || k % (AcrossRim + 1) != outline)];
         for (int pass = 0; pass < Passes; pass++)
         {
-            workers.CancellationToken.ThrowIfCancellationRequested();
+            work.Look();
             double most = 0;
             foreach (int id in free)
             {
@@ -335,9 +348,10 @@ internal sealed class ClosingTipVolume
     private void LiftWake(double degrees)
     {
         const double Soft = 0.15;
-        double slope = Math.Tan(degrees * Math.PI / 180), start = front.Max(p => p.X) + 0.5;
-        Parallel.For(upperAt, Points.Length, workers, id =>
+        double slope = Math.Tan(Radians(degrees)), start = front.Max(p => p.X) + 0.5;
+        work.Each(Points.Length - upperAt, k =>
         {
+            int id = upperAt + k;
             MeshVector p = Points[id];
             double run = p.X - start;
             if (run <= 0) return;
@@ -362,18 +376,26 @@ internal sealed class ClosingTipVolume
             at += corners.Length;
         }
         for (int l = 0; l < levels; l++)
+        {
+            work.Look();
             foreach (int[] q in surface.Quads)
             {
                 int low = l * nodes, high = (l + 1) * nodes;
                 Add([low + q[0], low + q[1], low + q[2], low + q[3], high + q[0], high + q[1], high + q[2], high + q[3]]);
             }
+        }
         for (int j = 0; j < up; j++)
+        {
+            work.Look();
             foreach (var (q, upper) in footings)
             {
                 int Node(int e, int level) => TopNode(upper, q[e], level);
                 Add([Node(0, j), Node(1, j), Node(2, j), Node(3, j), Node(0, j + 1), Node(1, j + 1), Node(2, j + 1), Node(3, j + 1)]);
             }
+        }
         for (int r = 0; r < outward; r++)
+        {
+            work.Look();
             for (int i = 0; i < cuts; i++)
             {
                 for (int k = SlabLow; k < SlabHigh; k++)
@@ -387,9 +409,11 @@ internal sealed class ClosingTipVolume
                             CornerNode(upper, i, low, r + 1), CornerNode(upper, i, high, r + 1), CornerNode(upper, i + 1, high, r + 1), CornerNode(upper, i + 1, low, r + 1)]);
                 }
             }
+        }
     }
 
-    private static int CellsFor(double first, double length) => (int)Math.Ceiling(Math.Log(1 + length * (Growth - 1) / first) / Math.Log(Growth));
+    /// <summary>How many cells fill the length, as it is asked: it may be more than a mesh can hold.</summary>
+    private static double CellsFor(double first, double length) => Math.Ceiling(Math.Log(1 + length * (Growth - 1) / first) / Math.Log(Growth));
 
     /// <summary>The places of so many cells, of which the first has this size and each grows by one ratio, so that they fill the length.</summary>
     private static double[] Graded(double first, double length, int cells)
@@ -418,7 +442,7 @@ internal sealed class ClosingTipVolume
     {
         const int Parts = 8;
         double step = (to - from) / Parts, sum = 0;
-        for (int k = 0; k < Parts; k++) sum += step * Math.Tan((end + (start - end) * Math.Exp(-(from + (k + 0.5) * step) / length)) * Math.PI / 180);
+        for (int k = 0; k < Parts; k++) sum += step * Math.Tan(Radians(end + (start - end) * Math.Exp(-(from + (k + 0.5) * step) / length)));
         return sum;
     }
 

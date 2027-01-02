@@ -22,7 +22,7 @@ summary: >-
 |---|---|---|
 | 1 | Nothing open | The mesher is in Core. Nothing calls it |
 | 2 | 1 | Its distance from the drawing is measured and recorded |
-| 3 | 2, M3 slice 1 joined (same files) | The switch. `cfd-run run --mesher closing-tip`, behind `--experiment` only |
+| 3 | 2, M3 slice 1 joined (same files) | Such a run can be made, in the tests alone. Every entry asks the switch, and it says no |
 | 4 | 3 | Pictures, charts, exports, time, disk, retry and resume are right for such a run |
 | 5 | 4, M1 joined | With the switch on in the tests, the class picks it and the card offers it. In the product still off |
 | 6 | 5 | Window, Studio, console and sweep offer the same. Its last commit takes the switch out (Ruling 463) |
@@ -35,17 +35,20 @@ summary: >-
   input (`6ee42e64...`), and meshes that. So no second wing is needed.
 - **x64:** the last digits may differ, as they do for today's mesher. There the connectivity is held exactly (faces, owner, neighbour, boundary: their SHA-256), and the coordinates against a
   reference in the repository: the sums of x, y and z over each 16,384 nodes, made by [sums.py](../proof/closing-tip-mesh/first-solve/sums.py) from the solved file and not by the mesher.
-  `assume:` on x64 they agree within 1e-8 m a sum; the first hosted run shows it. If they do not, the difference is read before the tolerance is touched.
+  Each sum stands there twice, plain and with a weight for each node, so that two nodes that move against each other are seen too.
+  The first hosted run passed on x64 within 1e-8 m a sum (commit b8024cd8a, plain sums). Whether its points were equal by hash was not recorded; the check now prints it in a line `CLOSING-TIP`.
 - Also red first: the outline of Bell ends in `CFD-MESH-TIP`, never in a mesh with inverted cells; a cancel ends every stage.
 - Plants: one node moved by 0.01 mm; two layers exchanged; no look for inverted cells; a stage that does not look for a cancel.
 - **Built and measured** (ARM64, 20 processors): the five files are the solved ones, hash for hash, in 7 seconds and 1.7 GB with the writing. So are those of the 5 % gull at 1.15 um and
   -4 degrees, and of the edited Swept at 1.25 um and 10 degrees, against the proof program. That program takes 20 s and 3.2 GB for the mesh.
-- All 100 family wings and 12 odd sizes and angles of the ellipse end in a mesh or in `CFD-MESH-TIP`, none in another error. **A mesh is no pass:** three recipe wings come out without a
-  folded cell, and the gate has still to judge them. The class keeps such wings away from this mesher.
+- All 100 family wings and 44 odd sizes, angles and domains of the ellipse end in a mesh or in a typed refusal, none in another error. First cells from 1e-300 m up are among them: counts
+  are looked at before they become integers. Of the family only the ellipse and its gull give a mesh. Four wings without a folded cell are refused for 20 to 91 bad tetrahedral splits.
+- **A cancel is heard within one part of the work on each processor**, a part being 16,384 nodes or cells. The check counts the looks for a cancel; it uses no clock.
+- **The switch is off and nothing in the product calls the mesher.** The check reads the source for it, and the command line refuses the name with and without `--experiment`.
 - The proof program stays as it is: the three grids need a ratio that the product has no use for.
 - **Two mends may follow as one slice of their own** (the look at the cut tips, M6): shorter cells round the tip where a wall quad is bent, and layers that end earlier over a hollow. Each has
   one place: the two cell lengths are read in `RimSpacing.Of` alone, and the volume takes as many fronts as `ClosingTipLayers.March` gives it.
-- **Files:** new `ClosingTipWing.cs`, `ClosingTipSurface.cs`, `ClosingTipLayers.cs`, `ClosingTipVolume.cs`, `ClosingTipMesh.cs`. `StructuredWingMesh.cs` is untouched: the columns of its record stay empty.
+- **Files:** new `ClosingTipWing.cs`, `ClosingTipSurface.cs`, `ClosingTipLayers.cs`, `ClosingTipVolume.cs`, `ClosingTipFaces.cs`, `ClosingTipWork.cs`, `ClosingTipMesh.cs`. `StructuredWingMesh.cs` is untouched: the columns of its record stay empty.
 
 ## 2. Distance and rounding
 
@@ -55,13 +58,13 @@ summary: >-
 
 ## 3. A case of its own, started by name
 
-- **Red first**, the switch: with it off, every entry is asked for this mesher and none names or takes it, and `--mesher closing-tip` without `--experiment` ends in `CFD-MESHER-EXPERIMENT`.
+- **Red first**, the switch: with it off, every entry is asked for this mesher and none names or takes it, and `--mesher closing-tip` is refused with `--experiment` too.
 - Also red first, `MeshHashInvarianceTests.cs`: two angles on this mesher give two mesh hashes, and on today's mesher one. Red: both share one.
 - `CaseRevisionTests.cs`: wakes at -2, 0 and 3 degrees survive the dictionary; the schemes say `corrected`. Red: 0 and -2 are refused, the schemes are capped.
 - `CfdRunPipelineTests.cs` on the fake substrate: foil staged, distance recorded, core count checked, wall law as for today's mesher, `CFD-MESH-TIP` carried to the end.
 - One test for "the product's own wing mesher" replaces the six comparisons with `Structured`, in one place.
 - **Files:** `TypedCaseModel.cs`, `StructuredCase.cs`, `OpenFoamCaseEmitter.cs`, `CfdCaseModels.cs`, `CfdCasePipelineService.cs`, `ICfdRunSubstrate.cs`, `CfdRunVerb.cs`.
-- **Live proof, by the Coordinator:** the mesh step and the gate in WSL, no solve.
+- **Live proof, by the Coordinator:** the mesh step and the gate in WSL, no solve, on the proof program's mesh, which is the product's byte for byte.
 
 ## 4. What reads the run
 

@@ -55,14 +55,14 @@ internal sealed class ClosingTipSurface
     }
 
     /// <param name="firstCell">The height of the first cell (mm).</param>
-    public static ClosingTipSurface Build(ClosingTipWing wing, double firstCell, ParallelOptions workers)
+    public static ClosingTipSurface Build(ClosingTipWing wing, double firstCell, ClosingTipWork work)
     {
         // The largest cell of the wall: 760 first cells long, under the limit of 1000 for the aspect ratio.
         double largest = 760 * firstCell;
         var rail = new Rail(wing);
         var (leading, trailing) = CoreCorners(wing, rail);
-        workers.CancellationToken.ThrowIfCancellationRequested();
-        var spacing = RimSpacing.Of(rail, leading.At, trailing.At, largest);
+        work.Look();
+        var spacing = RimSpacing.Of(rail, leading.At, trailing.At, largest, firstCell);
         int side = spacing.Side, chordwise = spacing.Chordwise, cuts = CutsOf(side, chordwise);
 
         var rim = new (double X, double Y)[cuts + 1];
@@ -91,7 +91,7 @@ internal sealed class ClosingTipSurface
                 core[a, b] = (p.X + f * (q.X - p.X), p.Y + f * (q.Y - p.Y));
             }
 
-        var cutLines = BandCuts(wing, rim, inward, inner, core, side, chordwise, workers);
+        var cutLines = BandCuts(wing, rim, inward, inner, core, side, chordwise, work);
         HoldLowerFaceEdge(cutLines, rim, wing.Half);
         var points = new MeshVector[(cuts + 1) * (AcrossRim + 1) + 2 * (chordwise - 1) * side];
         var root = new bool[points.Length];
@@ -201,7 +201,7 @@ internal sealed class ClosingTipSurface
         public double Heading(double s)
         {
             var (x, y) = Along(s, 0.05);
-            double heading = Math.Atan2(x, y) * 180 / Math.PI;
+            double heading = Degrees(Math.Atan2(x, y));
             return heading < -90 ? heading + 360 : heading;
         }
 
@@ -249,9 +249,9 @@ internal sealed class ClosingTipSurface
                 foreach (double off in (ReadOnlySpan<double>)[0.14, 0.17, 0.2, 0.23])
                     for (double turn = -40; turn <= 40; turn += 10)
                     {
-                        var (sin, cos) = Math.SinCos((heading + 90 + turn) * Math.PI / 180);
+                        var (sin, cos) = Math.SinCos(Radians(heading + 90 + turn));
                         // The side of the core runs along the rim; the band's line arrives half turned (the parabola of RimCut).
-                        double band = heading - 90 + Math.Atan(2 * Math.Tan(turn * Math.PI / 180)) * 180 / Math.PI;
+                        double band = heading - 90 + Degrees(Math.Atan(2 * Math.Tan(Radians(turn))));
                         places.Add((at, (r.X + off * near * sin, r.Y + off * near * cos), leading ? heading + 180 : heading, band));
                     }
             }
@@ -274,7 +274,7 @@ internal sealed class ClosingTipSurface
             foreach (var t in trailingPlaces)
             {
                 if (t.Core.X - l.Core.X < 0.4 * near) continue;
-                double tip = Math.Atan2(t.Core.X - l.Core.X, t.Core.Y - l.Core.Y) * 180 / Math.PI;
+                double tip = Degrees(Math.Atan2(t.Core.X - l.Core.X, t.Core.Y - l.Core.Y));
                 double widest = Math.Max(Widest(l.Back, l.Band, tip), Widest(t.Back, t.Band, tip + 180));
                 if (widest < best - 1e-9) (best, chosen) = (widest, ((l.At, l.Core), (t.At, t.Core)));
             }
@@ -285,7 +285,7 @@ internal sealed class ClosingTipSurface
     /// <param name="ToLeading">From the leading corner inboard to each cut of that side (mm); <paramref name="ToTrailing"/> the same for the other.</param>
     private sealed record RimSpacing(double[] Arc, int Side, int Chordwise, double[] ToLeading, double[] ToTrailing)
     {
-        public static RimSpacing Of(Rail rail, double leading, double trailing, double largest)
+        public static RimSpacing Of(Rail rail, double leading, double trailing, double largest, double firstCell)
         {
             double TipSize(double s) => Math.Min(TipCell, FaceEndCell + Growth * Math.Min(Math.Abs(s - rail.FaceStart), Math.Abs(s - rail.FaceEnd)));
             const int Fine = 4000;
@@ -295,7 +295,10 @@ internal sealed class ClosingTipSurface
             double leadingCell = TipSize(leading) * sum[Fine] / chordwise, trailingCell = TipSize(trailing) * sum[Fine] / chordwise;
             // Spacing cell + growth x distance, held at the largest; the cells of a side share the integral.
             double Cells(double length, double cell) => Math.Log(largest / cell) / Growth + (length - (largest - cell) / Growth) / largest;
-            int side = (int)Math.Ceiling(Math.Max(Cells(leading, leadingCell), Cells(rail.Length - trailing, trailingCell)));
+            double cellsOut = Math.Ceiling(Math.Max(Cells(leading, leadingCell), Cells(rail.Length - trailing, trailingCell)));
+            // The cells of the wall layers alone, before the first list of that many: the blocks round them hold more, and are counted when they are made.
+            ClosingTipWork.RequireRoom(ClosingTipMesh.NodesACell * ((2 * cellsOut + chordwise) * AcrossRim + 2 * chordwise * cellsOut) * ClosingTipLayers.Levels(firstCell), firstCell);
+            int side = (int)cellsOut;
             double[] Places(double length, double cell)
             {
                 double knee = (largest - cell) / Growth, atKnee = Math.Log(largest / cell) / Growth, all = atKnee + (length - knee) / largest;
@@ -381,7 +384,7 @@ internal sealed class ClosingTipSurface
 
     /// <summary>The cuts of the band. Each spaces its own nodes; the spacings are then eased along the rim, so that neighbouring cuts agree.</summary>
     private static RimCut[] BandCuts(ClosingTipWing wing, (double X, double Y)[] rim, (double X, double Y)[] inward, (double X, double Y)[] inner,
-        (double X, double Y)[,] core, int side, int chordwise, ParallelOptions workers)
+        (double X, double Y)[,] core, int side, int chordwise, ClosingTipWork work)
     {
         int cuts = CutsOf(side, chordwise);
         double Step((double X, double Y) a, (double X, double Y) b) => Hypotenuse(a.X - b.X, a.Y - b.Y);
@@ -392,7 +395,7 @@ internal sealed class ClosingTipSurface
             : Step(core[i - side, side], core[i - side, side - 1]))];
         Ease(end, 6);
         var lines = new RimCut[cuts + 1];
-        Parallel.For(0, cuts + 1, workers, i => lines[i] = RimCut.Of(wing, rim[i], inward[i], inner[i], end[i]));
+        work.Each(cuts + 1, i => lines[i] = RimCut.Of(wing, rim[i], inward[i], inner[i], end[i]), ClosingTipWork.Cuts);
         // Eased in mm from the rim, so that a change of a cut's length does not slide the nodes round the edge; what is then missing or over at the
         // cut's two ends is spread with the square of the distance from the edge.
         double[] Eased(int k)
@@ -440,6 +443,14 @@ internal sealed class ClosingTipSurface
         }
     }
 
+    /// <summary>
+    /// Angles in the order of operations of the mesh that was solved: <see cref="PlacementRule.RadiansPerDegree"/> differs in the last digit, and its
+    /// nodes would move by it. These two are the only conversions of this mesher.
+    /// </summary>
+    public static double Degrees(double radians) => radians * 180 / Math.PI;
+
+    public static double Radians(double degrees) => degrees * Math.PI / 180;
+
     public static double Square(double v) => v * v;
 
     public static double Hypotenuse(double a, double b) => Math.Sqrt(a * a + b * b);
@@ -483,7 +494,7 @@ internal sealed class ClosingTipSurface
                 turn[k] = turn[k - 1];
                 if (k == 1 || k == count - 1) continue;
                 MeshVector a = (line[k] - line[k - 1]).Unit(), b = (line[k + 1] - line[k]).Unit();
-                turn[k] += Math.Atan2(a.Cross(b).Length, a.Dot(b)) * 180 / Math.PI;
+                turn[k] += Degrees(Math.Atan2(a.Cross(b).Length, a.Dot(b)));
             }
             double floor = Math.PI * Radius * RimTurn / 180;
             var size = new double[count];

@@ -43,8 +43,8 @@ internal sealed class ClosingTipWing
         var (mode, half) = Placement.TipOf(source);
         if (mode != "open") throw ClosingTipMesh.Refused($"it takes an open tip, and the tip of this wing is '{mode}'");
         Half = half * 1e3;
-        double[] etas = [.. Enumerable.Range(0, Spanwise).Select(i => { double t = i / (Spanwise - 1.0); return 1 - t * t; })];
-        double[] xs = [.. Enumerable.Range(0, Chordwise).Select(i => { double u = i / (Chordwise - 1.0); return u * u; })];
+        double[] etas = [.. Enumerable.Range(0, Spanwise).Select(StationAt)];
+        double[] xs = [.. Enumerable.Range(0, Chordwise).Select(ChordAt)];
         var sections = Placement.PlacedSections(source, etas, xs, cancellation);
         for (int i = 0; i < Spanwise; i++)
             for (int j = 0; j < Chordwise; j++)
@@ -56,6 +56,15 @@ internal sealed class ClosingTipWing
                 lowerZ[at] = sections[i].Lower[j].Z * 1e3;
             }
     }
+
+    /// <summary>The share of the half span at which a station of the table stands, and of the chord at which a column of it does.</summary>
+    internal static double StationAt(int i) => 1 - ClosingTipSurface.Square(i / (Spanwise - 1.0));
+
+    internal static double ChordAt(int j) => ClosingTipSurface.Square(j / (Chordwise - 1.0));
+
+    /// <summary>What the table holds of the drawing (mm), for the check that it is the placement's own.</summary>
+    internal (double UpperX, double UpperZ, double LowerX, double LowerZ) Sample(int station, int column) =>
+        station * Chordwise + column is var at ? (upperX[at], upperZ[at], lowerX[at], lowerZ[at]) : default;
 
     /// <summary>The half span.</summary>
     public double Half { get; }

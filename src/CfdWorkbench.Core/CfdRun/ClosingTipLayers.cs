@@ -9,10 +9,13 @@ internal static class ClosingTipLayers
     private const double Growth = 1.18, Stack = 3, Lean = 0.5, Ratio = 1.25;
     private const int SmoothingPasses = 6, SlidingPasses = 30;
 
+    /// <summary>How many layers a first cell of this height (mm) gives, as it is asked: it may be more than a mesh can hold, and none when the cell is too thick.</summary>
+    public static double Levels(double firstCell) => Math.Ceiling(Math.Log(1 + Stack * (Growth - 1) / firstCell) / Math.Log(Growth));
+
     /// <summary>The fronts from the wall out; the first is the wall itself. <paramref name="firstCell"/>: the height of the first cell (mm).</summary>
-    public static MeshVector[][] March(ClosingTipSurface surface, double firstCell, ParallelOptions workers)
+    public static MeshVector[][] March(ClosingTipSurface surface, double firstCell, ClosingTipWork work)
     {
-        int nodes = surface.Points.Length, levels = (int)Math.Ceiling(Math.Log(1 + Stack * (Growth - 1) / firstCell) / Math.Log(Growth));
+        int nodes = surface.Points.Length, levels = (int)Levels(firstCell);
         var around = new List<(int Quad, int Corner)>[nodes];
         for (int k = 0; k < nodes; k++) around[k] = new(4);
         for (int q = 0; q < surface.Quads.Length; q++)
@@ -23,14 +26,14 @@ internal static class ClosingTipLayers
         double step = firstCell, height = 0;
         for (int level = 1; level <= levels; level++, height += step, step *= Growth)
         {
-            workers.CancellationToken.ThrowIfCancellationRequested();
+            work.Look();
             var from = fronts[level - 1];
             var directions = new MeshVector[nodes];
-            Parallel.For(0, nodes, workers, k => directions[k] = Normal(surface, from, around[k], k));
-            for (int pass = 0; pass < SmoothingPasses; pass++) directions = Smoothed(surface, from, directions, beside, height, workers);
+            work.Each(nodes, k => directions[k] = Normal(surface, from, around[k], k));
+            for (int pass = 0; pass < SmoothingPasses; pass++) directions = Smoothed(surface, from, directions, beside, height, work);
             var to = new MeshVector[nodes];
             for (int k = 0; k < nodes; k++) to[k] = from[k] + step * directions[k];
-            Slide(surface, to, Lean * step, workers);
+            Slide(surface, to, Lean * step, work);
             fronts[level] = to;
         }
         return fronts;
@@ -39,10 +42,10 @@ internal static class ClosingTipLayers
     /// <summary>
     /// Directions averaged with a neighbour's where that neighbour is nearer than the front is high: a front keeps no detail smaller than its height.
     /// </summary>
-    private static MeshVector[] Smoothed(ClosingTipSurface surface, MeshVector[] front, MeshVector[] directions, List<int>[] beside, double height, ParallelOptions workers)
+    private static MeshVector[] Smoothed(ClosingTipSurface surface, MeshVector[] front, MeshVector[] directions, List<int>[] beside, double height, ClosingTipWork work)
     {
         var smoothed = new MeshVector[directions.Length];
-        Parallel.For(0, directions.Length, workers, k =>
+        work.Each(directions.Length, k =>
         {
             MeshVector sum = directions[k];
             double all = 1;
@@ -78,8 +81,8 @@ internal static class ClosingTipLayers
         return 1 / Math.Max(least, 1 / 1.6) * normal;
     }
 
-    private static void Slide(ClosingTipSurface surface, MeshVector[] front, double most, ParallelOptions workers) =>
-        Parallel.For(0, surface.Cuts + 1, workers, i =>
+    private static void Slide(ClosingTipSurface surface, MeshVector[] front, double most, ClosingTipWork work) =>
+        work.Each(surface.Cuts + 1, i =>
         {
             const int N = ClosingTipSurface.AcrossRim;
             var line = new MeshVector[N + 1];
@@ -103,5 +106,5 @@ internal static class ClosingTipLayers
                 line = next;
             }
             for (int k = 1; k < N; k++) front[surface.Band(i, k)] = i == 0 || i == surface.Cuts ? line[k] with { Y = 0 } : line[k];
-        });
+        }, ClosingTipWork.Cuts);
 }

@@ -26,10 +26,11 @@ summary: >-
 
 ## One switch, off until the last slice
 
-**Nobody reaches this mesher before slice 6 is whole.** One place in Core says whether it is offered, `FoilClassRule.ClosingTipOffered`, and it says no.
+**Nobody reaches this mesher before slice 6 is whole.** One place in Core says whether it is offered, `ClosingTipMesh.Offered`, and it says no.
 
 - While it says no, `ProvenMesher` answers as if the mesher did not exist. So no class picks it, no card offers it, and setup, sweep, resume and the window do not name it.
-- The command line takes `--mesher closing-tip` only behind `--experiment`, by the guard that M3 slice 1 brings for the other meshers (`CFD-MESHER-EXPERIMENT`).
+- **Also not as an experiment.** `--mesher closing-tip` is refused with `--experiment` and without it, like a mesher that does not exist. Until the switch goes, the proof program
+  ([mesher](../proof/closing-tip-mesh/mesher)) is the way to such a mesh, and the tests call the product's code directly.
 - One check goes through every entry with the switch off and looks for the mesher: class, card, setup, sweep, resume, window, command line. A new entry that forgets the switch is red there.
 - The last commit of slice 6 takes the switch out. It is no setting, and no option stays behind.
 
@@ -63,7 +64,10 @@ Those are the product's four first cells; the thin ones belong to the higher spe
 | `Mesh.cs`, faces and order (about 140 of 339) | `ClosingTipMesh.Build`. Returns `StructuredWingMeshData`; `StructuredWingMesh.Write` writes it unchanged |
 | `Measure.cs`, `Nearest.cs`, `Compare.cs`, `Draw.cs`, `Program.cs`, the scripts | Stay proof. The gate and `WingShapeDeviation` measure in the product |
 
-Where the spike throws an untyped error, the product says `CFD-MESH-TIP` with a reason.
+Where the spike throws an untyped error, the product says `CFD-MESH-TIP` with a reason, and `CFD-FIRST-CELL-INVALID` where the first cell asks for more cells than one mesh can hold.
+
+**What the proof program refuses, the product's mesher refuses too:** a folded cell, a face that splits into folded tetrahedra, and a lean over 65 degrees between two cells (Ruling 465
+keeps the 65). Each says where. So a wing like the edited Swept at 1.15 um ends in `CFD-MESH-TIP` before a file is written, and not at the gate. The gate itself is unchanged.
 
 ## What the gate says of this mesh
 
