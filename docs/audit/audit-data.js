@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:41:28Z",
+  "generated": "2027-01-02T13:41:17Z",
   "audit": [
     {
       "actor": null,
@@ -64552,6 +64552,45 @@ window.AUDIT_DATA = {
         "branch": "w9/m1-rank",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MBBA45S9GF8EVHN8MRV8C55M",
+      "shortname": "design-failure-card-ranking-v2",
+      "datetime": "2027-01-02T13:41:16Z",
+      "session": "m1-rank2",
+      "prompt": "# W9 M1, ranking on the failure card: second version of the design\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, head 28cfa1af6. No heredocs; never push, no sub-agents, no code. The adversarial reader (Codex GPT-6.3 Astra) says BLOCK: D:/Projects/CFD-Workbench-handoff/findings/m1-rank-astra.md. Rewrite docs/design/failure-card-ranking.md, at most 110 lines, by these decisions of the Coordinator:\n1. NO FREE PROSE from the model. The answer is an order of action ids and for each ONE reason id out of a closed list that belongs to that action (three to five reasons an action, each a sentence that the app renders itself, with typed facts of the card, and only offered when its facts hold). So the codes that police prose (numbers, promises, markup, links, sentences) fall away; say which few codes are left.\n2. The packet is built from allow-listed typed facts only, never from rendered sentences of the card (MeshCard.cs:81, 233, 326 put unknown text into them).\n3. Money: a model without a known price is refused for this; 'Try again' opens the cost consent anew with a new request id; no retries.\n4. No own service, no speculative actions for what M2 will bring, no 'every action works offline'; the existing 'accept a proposal' control does not appear for a ranking.\n5. The eval: the baseline of the app's own order and of a sorted echo are scored first and the model must be clearly better than both, else the feature is not worth its money and is NOT joined: say the number; offered lists are generated from the real cards on main; the accepted orders are marked 'proposed by Gemini, to be confirmed by the CFD lens' (the Coordinator asks it). The budget is reserved by the real token limit.\nAdd one honest paragraph: what a person gains over the card's own order. If it is little, say so; the Owner then decides whether it is built.\n`py -3.15 tools/check-docs.py` green. Commit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 100 words, with the baseline scores.",
+      "summary": "Rewrote docs/design/failure-card-ranking.md (107 lines) and HTML/index companions addressing Astra BLOCK findings and Coordinator decisions 1-5; baselines appOrder=13/14 and sortedEcho=11/14.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rewrite docs/design/failure-card-ranking.md (<=110 lines) per Coordinator decisions 1-5 and Astra BLOCK findings, compute real baseline scores, pass check-docs.py, and commit cleanly.",
+      "done_when": "failure-card-ranking.md <=110 lines satisfies decisions 1-5 + honest gain paragraph, graph/HTML/audit synced, py -3.15 tools/check-docs.py green, committed on w9/m1-rank with clean tree, reply <100 words with baseline scores.",
+      "tier": "T1",
+      "main_calls": 15,
+      "main_budget": 20,
+      "main_over_budget": false,
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2027-01-02T13:24:52Z",
+      "duration_seconds": 984.0,
+      "git": {
+        "sha": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "short": "28cfa1af6",
+        "branch": "w9/m1-rank",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -66105,6 +66144,29 @@ window.AUDIT_DATA = {
         "pushed": null,
         "commits": []
       }
+    },
+    {
+      "id": "cl-01MBBA4551DH5K3RRMCH7SWDQE",
+      "datetime": "2027-01-02T13:41:16Z",
+      "session": "m1-rank2",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "W9 M1 failure-card action ranking design rev 2 (Ruling 470 D4)",
+      "prompt": "# W9 M1, ranking on the failure card: second version of the design\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, head 28cfa1af6. No heredocs; never push, no sub-agents, no code. The adversarial reader (Codex GPT-6.3 Astra) says BLOCK: D:/Projects/CFD-Workbench-handoff/findings/m1-rank-astra.md. Rewrite docs/design/failure-card-ranking.md, at most 110 lines, by these decisions of the Coordinator:\n1. NO FREE PROSE from the model. The answer is an order of action ids and for each ONE reason id out of a closed list that belongs to that action (three to five reasons an action, each a sentence that the app renders itself, with typed facts of the card, and only offered when its facts hold). So the codes that police prose (numbers, promises, markup, links, sentences) fall away; say which few codes are left.\n2. The packet is built from allow-listed typed facts only, never from rendered sentences of the card (MeshCard.cs:81, 233, 326 put unknown text into them).\n3. Money: a model without a known price is refused for this; 'Try again' opens the cost consent anew with a new request id; no retries.\n4. No own service, no speculative actions for what M2 will bring, no 'every action works offline'; the existing 'accept a proposal' control does not appear for a ranking.\n5. The eval: the baseline of the app's own order and of a sorted echo are scored first and the model must be clearly better than both, else the feature is not worth its money and is NOT joined: say the number; offered lists are generated from the real cards on main; the accepted orders are marked 'proposed by Gemini, to be confirmed by the CFD lens' (the Coordinator asks it). The budget is reserved by the real token limit.\nAdd one honest paragraph: what a person gains over the card's own order. If it is little, say so; the Owner then decides whether it is built.\n`py -3.15 tools/check-docs.py` green. Commit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 100 words, with the baseline scores.",
+      "summary": "Rewrote docs/design/failure-card-ranking.md (107 lines) per Coordinator decisions 1-5 and Astra BLOCK findings: closed action + 3-4 per-action reason IDs rendered locally (no model prose; 6 prose codes dropped, 10 codes left), allow-listed typed packet only, unpriced-model refusal + fresh RequestId consent reopen on Try again + zero retries, no own service or M2 speculation or Accept button, real-limit CouncilPurse eval with appOrder=13/14 and sortedEcho=11/14 baselines + >= +2-card join gate, and honest low-gain paragraph.",
+      "rationale": "Eliminates free-prose validation gaps and rendered MeshCard untyped text (MeshCard.cs:81,233,326), refuses unpriced sends and direct retries (AssistantConsentPreviewDialog.axaml.cs:89), drops unreleased M2 actions, and gates join on beating both deterministic baselines (13/14 and 11/14) by >= 2 cards.",
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "after": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "branch": "w9/m1-rank",
+        "pushed": null,
+        "commits": []
+      },
+      "supersedes": "cl-01MBB6PHTXRX39S0B981C78YFN"
     }
   ],
   "messages": [

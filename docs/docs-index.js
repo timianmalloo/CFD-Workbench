@@ -5204,10 +5204,10 @@ window.DOCS_INDEX = {
       "type": "design",
       "status": "proposed",
       "owner": "M1",
-      "phase": "Wave 9 · step M1, last part",
+      "phase": "Wave 9 · step M1, last part (rev 2)",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
-      "summary": "Opt-in single structured BYOK request that ranks a failed-mesh card's offered actions and explains each in one plain sentence below the unchanged five-part card, with pre-send cost bound, closed-list/mesher/numeral validation, and a 14-card family evaluation before join (Ruling 470 D4).",
+      "summary": "Opt-in single BYOK call ordering a failed-mesh card's offered action IDs with one closed per-action reason ID rendered locally from allow-listed typed facts, unpriced-model refusal, and baseline-gated evaluation.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -5249,7 +5249,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2e43c47485e58af11d226719afca13e0630009a921fa1280d175f42c1897e10f"
+      "sourceSha256": "1b5dc875a34c0dba641bb5c0459cf1644d89c8506a68d061a2e1da12af2d409d"
     },
     {
       "id": "design-foil-classes",
@@ -40101,5 +40101,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "781114c2b865b21b26a576863ce54bc75f7d1bd8e02763eea1362001949c9d9e"
+  "graphSha256": "2cc5d0d068a73988f2e42991d330ca7432d72379e1925265c5629ac06d99ee38"
 };
