@@ -102,7 +102,7 @@ public sealed partial class StudioWorkspaceView
     internal InfeasibleGrillInput WalkthroughInput()
     {
         var previous = controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault(d => d.StandingVetoes?.Count > 0);
-        var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible && !IsNotDecided(c)).Select(WingGuardReason) ?? [])
+        var failures = ((WingIsCurrent() ? activeWingGoalSeek : null)?.Candidates.Where(c => !c.Feasible && !IsNotDecided(c)).Select(WingGuardReason) ?? [])
             .Concat(previous?.StandingVetoes ?? []).Distinct().ToArray();
         bool imperial = DisplayUnits.System == Units.Imperial;
         return InfeasibleParameterGriller.FromFoilReq2(BriefAsTyped ?? DefaultFoilReq2.Value, failures, imperial, StandingWingBrief, activeWingRequest?.Typed);

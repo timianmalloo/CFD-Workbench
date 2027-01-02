@@ -105,6 +105,7 @@ internal sealed class WingCandidatePane : StackPanel
     {
         if (current == (value, taken)) return;
         current = (value, taken);
+        table.IsVisible = value || taken is not null;
         if (NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary"))
             primary.IsEnabled = value;
         state.Text = !value && taken is not null ? StudioCopy.WingTableTaken(taken)
@@ -205,7 +206,7 @@ internal sealed class WingCandidatePane : StackPanel
         delta.Text = "";
         detail.Text = "";
         inspect.IsEnabled = current is { Current: true } && Selected is { Feasible: true };
-        if (Selected is not { } c) return;
+        if (current is { Current: false, Taken: null } || Selected is not { } c) return;
         // A wing that misses a stated speed is promoted by a button that names it, and one outside a constraint by none (Rulings 426 and 428).
         double[] unmet = UnmetSpeeds(c);
         Promote.Content = unmet.Length > 0 && c.Misses < 2 ? StudioCopy.WingPromoteAlthough(string.Join(" and ", unmet.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " kn") + (c.TipStrips is null ? "" : " and " + StudioCopy.WingTipNotJudged) : c.TipStrips is not null && c.Misses < 2 ? StudioCopy.WingPromoteTip : "Promote";

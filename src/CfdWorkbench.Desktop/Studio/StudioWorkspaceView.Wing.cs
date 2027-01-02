@@ -1717,7 +1717,7 @@ public partial class StudioWorkspaceView
     private static string And(IReadOnlyList<double> speeds) => speeds.Count < 2 ? string.Join("", speeds.Select(N)) : string.Join(", ", speeds.SkipLast(1).Select(N)) + " and " + N(speeds[^1]);
 
     /// <summary>The load of the brief in the person's own figures, as the verdict says it.</summary>
-    private StudioLocalLoad? WingLoad() => TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq);
+    private StudioLocalLoad? WingLoad() => TypedLoad() ?? StudioLocalLoad.Of(BriefAsTyped);
 
     /// <summary>The stated speeds that a wing cannot fly, the speed from which it does, and the speeds without a drag (Ruling 426 D1).</summary>
     private static IEnumerable<string> SpeedLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load, UnitPreferences? units)
@@ -1733,7 +1733,7 @@ public partial class StudioWorkspaceView
                 yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
             if (wing.LowestSpeed is { } lowestSpeed)
             {
-                yield return load is not null && Math.Abs(load.Newtons - lowestSpeed.LoadN) < 1 ? StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, load, units) : StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, new(lowestSpeed.LoadN, false));
+                yield return load is not null && Math.Abs(load.Newtons - lowestSpeed.LoadN) < 1 ? StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, load, units) : StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, new(lowestSpeed.LoadN, load?.Assumed ?? false), units);
                 if (wing.SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady) is { } added && WingLowestSpeed.BetweenWords(added.SpeedKn, lowestSpeed) is { } between) yield return between;
                 if (WingLowestSpeed.TightWords(lowestSpeed, limits) is { } tight) yield return tight;
             }
