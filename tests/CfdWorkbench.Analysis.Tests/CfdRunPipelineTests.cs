@@ -380,6 +380,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade", Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade);
         Check("Pipeline_ClosingTip_RunsAsTheProductsOwnMesherDoes", ClosingTipRuns);
         Check("Pipeline_ClosingTip_ItsRefusalIsTheEndOfTheRun", ClosingTipRefused);
+        Check("Pipeline_TheFilesForTheMesh_AreTheStagedOnes_OrThereIsNoMesh", ChangedMeshFilesAreRefused);
         Check("CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo", CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
@@ -856,6 +857,59 @@ internal static class CfdRunPipelineTests
             Equal((null, "closing-tip", 1), (run.ShapeDeviation, run.MeshChoice!.Mesher, session.ReadCfdLedger().Runs.Count), "no distance, its own mesher, one run");
             Equal(false, distro.Commands.Any(c => c.Contains("checkMesh", StringComparison.Ordinal) || c.Contains("Foam", StringComparison.Ordinal)), "no app: " + string.Join(" | ", distro.Commands));
             Equal(0, Directory.EnumerateFiles(root, "points", SearchOption.AllDirectories).Count(), "no mesh on the disk");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// The mesh step makes the mesh of the staged case or none: a dictionary or a foil that somebody changed, replaced or deleted after the staging is refused
+    /// in words, before any mesher, for both of our meshers; so is our dictionary in the folder of another mesher. Files left alone go on to the mesher, which the time limit ends.
+    /// </summary>
+    private static void ChangedMeshFilesAreRefused()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-changed-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (session, closing) = ClosingTip(FamilyWing("recipe-Tapered"));
+            using var _ = session;
+            byte[] foil = session.Snapshot().Source;
+            var today = CfdCaseModels.WingRun(session, closing.Op, closing.Water);
+            var gmsh = CfdCaseModels.WingRun(session, closing.Op, closing.Water, CfdCaseModels.UnstructuredWingMesh(MeshGenerator.Gmsh));
+            string named = StructuredCase.BuildDict(closing), plain = StructuredCase.BuildDict(today);
+            int cases = 0;
+            SubstrateProcessResult After(TypedCaseModel model, Action<string, string> change, TimeSpan? timeout = null)
+            {
+                var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here"));
+                var local = new LocalCfdRunSubstrate(Path.Combine(root, $"{++cases}"), distro, SetupOs.Windows, RouteCatalogue.WslDistroName);
+                var stage = local.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), new Dictionary<string, byte[]> { [StructuredCase.FoilPath] = foil }, CancellationToken.None).GetAwaiter().GetResult();
+                change(Path.Combine(stage.CaseDirectory, StructuredCase.DictPath), Path.Combine(stage.CaseDirectory, StructuredCase.FoilPath));
+                var step = local.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory, CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh, Timeout: timeout), CancellationToken.None).GetAwaiter().GetResult();
+                Equal(0, distro.Commands.Count, "no app: " + string.Join(" | ", distro.Commands));
+                return step;
+            }
+            void Refused(string what, TypedCaseModel model, Action<string, string> change)
+            {
+                var step = After(model, change);
+                Equal((1, "CFD-MESH-DICT", true), (step.ExitCode, step.FailureCode, step.FailureReason?.StartsWith($"No mesh was made: {(what.EndsWith("foil", StringComparison.Ordinal) ? StructuredCase.FoilPath : StructuredCase.DictPath)} in the run's folder is not the file this run wrote.", StringComparison.Ordinal) ?? false), what + ": " + step.FailureReason);
+            }
+            Refused("today's, with the other mesher and an angle added by hand", today, (dict, _) => File.AppendAllText(dict, "mesher closingTip;\nwakeAngleDegrees 3;\n"));
+            foreach (var (model, other) in new[] { (closing, plain), (today, named) })
+            {
+                string mesher = model.EffectiveMesh.Mesher.ToString();
+                Refused(mesher + ", edited", model, (dict, _) => File.WriteAllText(dict, File.ReadAllText(dict).Replace("lateralHalfSpans ", "lateralHalfSpans 1", StringComparison.Ordinal)));
+                Refused(mesher + ", replaced by the other's", model, (dict, _) => File.WriteAllText(dict, other));
+                Refused(mesher + ", a space more", model, (dict, _) => File.AppendAllText(dict, " "));
+                Refused(mesher + ", deleted", model, (dict, _) => File.Delete(dict));
+                Refused(mesher + ", another foil", model, (_, wing) => File.WriteAllBytes(wing, FamilyWing("closing-sheared-ellipse")));
+                Refused(mesher + ", no foil", model, (_, wing) => File.Delete(wing));
+            }
+            Refused("another angle of the wake", closing, (dict, _) => File.WriteAllText(dict, StructuredCase.BuildDict(closing with { Op = closing.Op with { AlphaDeg = -3 } })));
+            Refused("our dictionary in a case of Gmsh", gmsh, (dict, _) => File.WriteAllText(dict, named));
+            foreach (var model in new[] { closing, today })
+            {
+                var late = After(model, (_, _) => { }, TimeSpan.FromMilliseconds(1));
+                Equal((true, false, null), (late.TimedOut, late.Cancelled, late.FailureReason), model.EffectiveMesh.Mesher + ", left alone: goes to the mesher, and the clock ends it");
+            }
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

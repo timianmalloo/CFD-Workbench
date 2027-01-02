@@ -184,6 +184,9 @@ public class ClosingTipMeshTests
         Assert.Equal(["StructuredCase.cs"], With("ClosingTipMesh.Build(", "ClosingTipMesh.Make("));
         Assert.Equal(["CfdCaseModels.cs", "CfdCasePipelineService.cs", "StructuredCase.cs", "TypedCaseModel.cs"], With("MeshGenerator.ClosingTip"));
         Assert.Equal(["CfdCasePipelineService.cs", "WingShapeDeviation.ClosingTip.cs"], With("MeasureClosingTip("));
+        // One way leads from a folder to a mesh, and it takes the dictionary of the staged case, not the folder's (Pipeline_TheFilesForTheMesh_AreTheStagedOnes_OrThereIsNoMesh).
+        Assert.Equal(["ICfdRunSubstrate.cs"], With("StructuredCase.BuildMesh("));
+        Assert.Equal(["StructuredCase.cs"], With("WakeAngleOf("));
     }
 
     /// <summary>
@@ -197,6 +200,30 @@ public class ClosingTipMeshTests
         string source = Path.Combine(PlacementTests.RepoRoot(), "src");
         foreach (string file in new[] { "CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs", "CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs", "CfdWorkbench.Analysis/CfdRun/CfdCaseModels.cs" })
             Assert.DoesNotContain("== MeshGenerator.Structured", File.ReadAllText(Path.Combine(source, file)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The wake of a mesh lies at the angle that its dictionary names, down as well as up. Against the mesh at no angle: only heights differ, nothing ahead of
+    /// the wing's last point moves, and at the outlet the wake has come down by the tangent of the angle over the way from there, but for the length over which it turns.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_ItsWakeLiesAtTheSignedAngleOfItsDictionary()
+    {
+        byte[] source = Wing("closing-sheared-ellipse");
+        StructuredWingMeshData At(double angle) => StructuredCase.BuildMesh(StructuredCase.BuildDict(Case(angle)), source, TestContext.Current.CancellationToken).Mesh;
+        var (level, down) = (At(0), At(-4));
+        Assert.True(level.X.AsSpan().SequenceEqual(down.X) && level.Y.AsSpan().SequenceEqual(down.Y), "a node moved along or across");
+        var wall = level.Patches.Single(p => p.Name == "wing");
+        int from = level.FaceStart[wall.Start], to = level.FaceStart[wall.Start + wall.Count];
+        double last = level.FaceNodes.Skip(from).Take(to - from).Max(n => level.X[n]), outlet = level.X.Max(), most = 0, least = 0;
+        for (int k = 0; k < level.X.Length; k++)
+        {
+            double rise = down.Z[k] - level.Z[k];
+            if (rise != 0 && level.X[k] <= last) Assert.Fail($"node {k} ahead of the wing's end moved by {rise} m");
+            (most, least) = (Math.Max(most, rise), Math.Min(least, rise));
+        }
+        Assert.Equal(0, most);
+        Assert.InRange(least / (Math.Tan(-4 * Math.PI / 180) * (outlet - last)), 0.85, 1.0);
     }
 
     /// <summary>

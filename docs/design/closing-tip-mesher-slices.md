@@ -70,6 +70,8 @@ summary: >-
 - One test for "the product's own wing mesher" replaces the six comparisons with `Structured`, in one place.
 - **Built:** the case is today's but for two lines of `system/structuredMeshDict`, `mesher closingTip;` and `wakeAngleDegrees`; today's dictionary says nothing new. The mesh step reads
   the mesher there. The solved mesh is now held hash for hash through that dictionary. `StructuredCase.Meshes` is the one test for the product's own meshers.
+- **The mesh is the staged case's or there is none:** the mesh step takes the mesher, the first cell, the domain and the angle from the staged case. A dictionary or a foil in the folder
+  that is not what the run wrote is refused in words, for both of our meshers. The step has an app's 30 minutes. A limit on memory cannot be had for a part of one program; a lack of it is told.
 - **No entry learned the name.** Command line, Studio's setup, plan, sweep and slash command refuse it like a mesher that does not exist, with `--experiment` too. Only four files below them know
   the mesher, and a check holds that list. So no entry asks the switch yet: the first one that learns the name does (slices 5 and 6).
 - **`ProvenMesher` names it since M1**, which was written before this page. Nobody reads the name there: the setup line, the card and the edit ask only whether today's mesher is proven. Slice 5
