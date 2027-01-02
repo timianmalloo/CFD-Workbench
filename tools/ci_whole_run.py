@@ -206,19 +206,11 @@ def slow_modes(platform, ran):
             for one in ran if one["seconds"] > SLOW_MODE_S]
 
 
-def slow_line(ran):
-    """One warning, first of all, because GitHub keeps ten of a step: tools/check-hosted-run.py hands it to the audit entry of the join."""
-    slow = [f"{one['mode']} {one['seconds']} s on {platform}" for platform, one in ran if one["seconds"] > ci_desktop.LAPTOP_LIMIT_S]
-    return [f"::warning::SLOW {', '.join(slow)}: over the {ci_desktop.LAPTOP_LIMIT_S} s of the laptop"] if slow else []
-
-
 def verify(folder):
     jobs = []
     for path in sorted(folder.glob("checks-*/checks.json")):
         platform = re.fullmatch(r"checks-(.+)-\d+", path.parent.name)
         jobs.append((platform[1] if platform else "?", json.loads(path.read_text(encoding="utf-8"))))
-    for line in slow_line([(platform, one) for platform, job in jobs for one in job.get("desktop", [])]):
-        print(line)
     for platform, job in jobs:
         what = [f"{project}{' %d/%d' % tuple(one['part']) if one['part'] else ''} {len(one['names'])} checks" for project, one in job["projects"].items()]
         what += [f"Desktop {len(job['desktop'])} modes, {sum(len(one['names']) for one in job['desktop'])} checks"] if job.get("desktop") else []
@@ -333,7 +325,6 @@ def self_test():
         rows.append(("the machine of a job", [] if machine in ("x64", "arm64") else [str(machine)], None))
         rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "arch": {"Core": "arm64"}, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
     rows += [("a slow Desktop suite", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S + 1}]), "::warning::x: --a took"),
-             ("the suites over the laptop's limit", slow_line([("x", {"mode": "--a", "seconds": ci_desktop.LAPTOP_LIMIT_S}), ("y", {"mode": "--b", "seconds": ci_desktop.LAPTOP_LIMIT_S + 1})]), f"::warning::SLOW --b {ci_desktop.LAPTOP_LIMIT_S + 1} s on y: over the {ci_desktop.LAPTOP_LIMIT_S} s of the laptop"),
              ("a Desktop suite with room", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S}]), None)]
     text = "jobs:\n" + WHOLE_JOB
     rows += [("the job in the workflow", [workflow_problem(text) or ""], ""),
