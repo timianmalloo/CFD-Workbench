@@ -29,10 +29,27 @@ public static class CfdCaseRun
         var model = priorRun.Section is { } prior
             ? CfdCaseModels.Section(session, StationNames.Resolve(prior.Station, etas) ?? 0, priorRun.Op, priorRun.Water)
             : CfdCaseModels.WingRun(session, priorRun.Op, priorRun.Water);
-        return model.ComputeCaseKey() == priorRun.RunKey
-            ? model
-            : throw new ContractError(RetryChanged,
-                "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
+        if (model.ComputeCaseKey() == priorRun.RunKey) return model;
+        if (priorRun.Section is null && UnstructuredMesherOf(session, priorRun) is { } oldMesher)
+            throw new ContractError(RetryChanged,
+                $"This run was meshed with {CfdCaseModels.WingMesherDisplayName(oldMesher)}, and the Run area solves a 3D wing on the structured mesh only. Press Run to solve on the structured mesh, or run cfd-run run --experiment --mesher {CfdCaseModels.WingMesherFlag(oldMesher)} on the command line."); // COPY-2082
+        throw new ContractError(RetryChanged,
+            "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
+    }
+
+    private static MeshGenerator? UnstructuredMesherOf(AuthoringSession session, CfdRunRecord priorRun)
+    {
+        if (priorRun.Inputs.SurfaceHash != session.Snapshot().SurfaceHash) return null;
+        foreach (var candidate in new[] { MeshGenerator.Gmsh, MeshGenerator.CfMesh, MeshGenerator.SnappyHexMesh })
+        {
+            var unstructured = CfdCaseModels.WingRun(session, priorRun.Op, priorRun.Water, CfdCaseModels.UnstructuredWingMesh(candidate));
+            if (unstructured.ComputeCaseKey() == priorRun.RunKey || (priorRun.MeshHash is not null && unstructured.ComputeMeshHash() == priorRun.MeshHash))
+                return candidate;
+        }
+        var legacyDefault = CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, priorRun.Op, priorRun.Water);
+        return legacyDefault.ComputeCaseKey() == priorRun.RunKey || (priorRun.MeshHash is not null && legacyDefault.ComputeMeshHash() == priorRun.MeshHash)
+            ? MeshGenerator.SnappyHexMesh
+            : null;
     }
 
     /// <summary>

@@ -141,6 +141,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private readonly string runsRoot;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TypedCaseModel> stagedModels = new(StringComparer.OrdinalIgnoreCase);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
@@ -177,6 +178,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), Encoding.UTF8.GetBytes(content));
         foreach (var (relPath, bytes) in binaryFiles)
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), bytes);
+        stagedModels[Path.GetFullPath(prepared.RunDirectory)] = model;
 
         string manifestPath = Path.Combine(prepared.RunDirectory, "cfdw-manifest.json");
         string manifestHash = CfdOutputHarvester.ComputeFileBlake3(manifestPath);
@@ -255,6 +257,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
                 return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
         }
+        WriteMadeRoute(request.CaseDirectory, request.Backend,
+            cfMesh ? "cfmesh" : File.Exists(Path.Combine(request.CaseDirectory, "system", "snappyHexMeshDict")) ? "snappy" : "section-cgrid");
         var check = await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
         return check;
     }
@@ -288,6 +292,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         {
             return Combine(done, convert) with { FailureReason = e.Message };
         }
+        WriteMadeRoute(dir, request.Backend, "gmsh");
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
     }
 
@@ -326,6 +331,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
         }
         watch.Stop();
+        WriteMadeRoute(dir, request.Backend, "structured");
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
         return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
@@ -692,6 +698,20 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    private void WriteMadeRoute(string caseDirectory, CfdBackendKind backend, string routeMade)
+    {
+        string recordPath = Path.Combine(caseDirectory, CfdCaseIdentity.FileName);
+        CfdCaseIdentity? identity = stagedModels.TryGetValue(Path.GetFullPath(caseDirectory), out var model)
+            ? CfdCaseIdentity.Of(backend, model, routeMade)
+            : CfdCaseIdentity.Parse(ReadIfExists(caseDirectory, CfdCaseIdentity.FileName) ?? "") is { } prior
+                ? prior with { Route = routeMade }
+                : null;
+        if (identity is null) return;
+        try { File.WriteAllText(recordPath, identity.Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void TryWriteLog(string caseDirectory, string name, string text, bool append = false)

@@ -19,8 +19,7 @@ public sealed record StudioSolvePoint(string ScenarioId, OperatingPoint Op, bool
 /// turbulence model, estimated bounds and 15 C viscosity at every temperature), so a setting the wing run does not have is refused here.
 /// </summary>
 public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, WaterRecord Water, double HalfSpanMeters,
-    IReadOnlyList<FlowProfileStation> Stations, IReadOnlyList<StudioSolvePoint> Points, bool Experiment = false,
-    MeshGenerator Mesher = MeshGenerator.Structured)
+    IReadOnlyList<FlowProfileStation> Stations, IReadOnlyList<StudioSolvePoint> Points, bool Experiment = false)
 {
     /// <summary>
     /// The speeds Studio runs, in knots (Ruling 333 D1, Ruling 372): <see cref="MinTargetKnots"/> to <see cref="MaxPlainKnots"/> plainly
@@ -75,13 +74,16 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
             "snappy" => MeshGenerator.SnappyHexMesh,
             _ => null
         };
-        if (mesher is { } chosen && chosen != MeshGenerator.Structured && !experiment)
+        if (mesher is null)
+            throw new ContractError(SettingCode, $"Unknown verification.mesher '{v.Mesher}'; the meshers are structured, gmsh, cfmesh, snappy.");
+        if (mesher.Value != MeshGenerator.Structured)
         {
-            string mesherLabel = CfdCaseModels.WingMesherDisplayName(chosen);
+            string mesherLabel = CfdCaseModels.WingMesherDisplayName(mesher.Value);
+            string flag = CfdCaseModels.WingMesherFlag(mesher.Value);
             throw new ContractError(SettingCode,
-                $"Studio does not run {mesherLabel} on a wing as a result: {mesherLabel} is not the route for a 3D wing, which uses the structured mesh. Type {ExperimentCommand} to try it as an experiment, or /solve to use the structured mesh."); // COPY-2079
+                $"Studio and sweeps solve a 3D wing on the structured mesh only, so {mesherLabel} is not run here. Nothing was written. Use cfd-run run --experiment --mesher {flag} on the command line, or /solve for the structured mesh."); // COPY-2079
         }
-        double expectedYPlusP95Max = mesher == MeshGenerator.Structured && points.Any(p => StructuredWingMesh.RequiresSpaldingWallLaw(p.Op.Speed, water.Nu, p.Op.AlphaDeg))
+        double expectedYPlusP95Max = points.Any(p => StructuredWingMesh.RequiresSpaldingWallLaw(p.Op.Speed, water.Nu, p.Op.AlphaDeg))
             ? MeshGateEvaluator.SpaldingYPlusP95Limit
             : MeshGateEvaluator.WallResolvedYPlusP95Limit;
         bool loadPromotedToSpalding = expectedYPlusP95Max == MeshGateEvaluator.SpaldingYPlusP95Limit
@@ -90,12 +92,12 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
                 StructuredWingMesh.RequiresSpaldingWallLaw(mps, water.Nu, RefusalAlphaDeg(s.TrimKind, s.TrimValue.Value)));
         bool validYPlusTarget = v.YPlusP95Max == expectedYPlusP95Max
             || (loadPromotedToSpalding && v.YPlusP95Max == MeshGateEvaluator.WallResolvedYPlusP95Limit);
-        if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || mesher is null || v.Density != "standard" ||
+        if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || v.Density != "standard" ||
             !validYPlusTarget || v.ClHalfBand != wing.ClHalfBandCap || v.CdHalfBand != wing.CdHalfBandCap ||
             v.MaxIterations != wing.MaxIterations || doc.Execution.InSituInterval != SurfaceInterval)
             throw new ContractError(SettingCode, "This setup asks for solver or mesh settings the wing run does not have. Type /solve to make a new one."); // COPY-1072
         var stations = FoilSource.Parse(snapshot.Source).Authored().Assignments.Select(a => new FlowProfileStation(a.Eta, a.ProfileName)).ToArray();
-        return new(snapshot.AcceptedId, snapshot.SurfaceHash, water, Placement.TipOf(snapshot.Source).HalfSpanMeters, stations, points, experiment, mesher.Value);
+        return new(snapshot.AcceptedId, snapshot.SurfaceHash, water, Placement.TipOf(snapshot.Source).HalfSpanMeters, stations, points, experiment);
     }
 
     /// <summary>The speed as Studio shows it, to one decimal: the speed rule reads this, so 5.96 knots (shown 6) runs and 25.06 (shown 25.1) does not.</summary>
@@ -205,7 +207,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         // The points solve for hours, one after another: one that starts after an edit would be a run of another wing under this plan's name.
         if (session.Snapshot().AcceptedId != AcceptedId)
             throw new ContractError(ChangedCode, "The foil has changed since the setup was confirmed. Type /solve to set up a run of this version."); // COPY-1077
-        return CfdCaseModels.WingRun(session, point.Op, Water, Mesher == MeshGenerator.Structured ? null : CfdCaseModels.UnstructuredWingMesh(Mesher));
+        return CfdCaseModels.WingRun(session, point.Op, Water);
     }
 
     /// <summary>What reads <paramref name="model"/>'s flow from its case directory, while it solves and after.</summary>
@@ -222,11 +224,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         string checkedOn = experimentAbove3
             ? "Above 25 knots, the wing run was checked on two reference wings at 3° in salt water at 15 °C only. Another angle, water, or wing shape above 25 knots can fail its mesh or wall checks, or not reach the convergence target, and that shows only at the end." // COPY-1558
             : "The wing run was checked on the example and tapered wings up to 25 knots, from -4° to 10°, in salt and fresh water up to 24.5 °C. Another wing shape or condition can still fail its mesh or wall checks, or not reach the convergence target."; // COPY-1557
-        var parts = new List<string>(4);
-        if (CfdCaseModels.WingMesherExperimentWarning(Mesher) is { } mesherWarning) parts.Add(mesherWarning);
-        parts.AddRange(SpeedNotes(Points.Select(p => p.SpeedKnots), Experiment));
-        parts.Add(checkedOn);
-        return string.Join(" ", parts);
+        return string.Join(" ", [.. SpeedNotes(Points.Select(p => p.SpeedKnots), Experiment), checkedOn]);
     }
 
     /// <summary>The highest angle with evidence on the thin wall layer: FR-084b at 6° (Ruling 343 item 4).</summary>

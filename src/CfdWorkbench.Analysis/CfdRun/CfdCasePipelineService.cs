@@ -486,6 +486,14 @@ public sealed class CfdCasePipelineService
                 null, events, [], killed);
         }
 
+        string caseRecordPath = Path.Combine(stage.CaseDirectory, CfdCaseIdentity.FileName);
+        if (Directory.Exists(stage.CaseDirectory) && !File.Exists(caseRecordPath))
+        {
+            await File.WriteAllTextAsync(caseRecordPath,
+                CfdCaseIdentity.Of(capability.Backend, model, CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher)).Text(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), CancellationToken.None);
+        }
+
         // 3b. Every mesh route ends in checkMesh, which prints the banner the solver prints: a changed build stops here, not after the solve
         // (FR-213). The check after the solve stays.
         var meshBanner = SolverLauncherPolicy.ParseMasterBanner(meshStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);

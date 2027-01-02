@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T04:24:26Z",
+  "generated": "2027-01-02T05:57:32Z",
   "audit": [
     {
       "actor": null,
@@ -63357,6 +63357,40 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
         "short": "53944df01",
+        "branch": "w9/m3-slice1",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBAFK0JGJ97V5896CQ2HM0DE",
+      "shortname": "w9-m3-slice1-reader-fixes",
+      "datetime": "2027-01-02T05:57:31Z",
+      "session": "m3-slice1b",
+      "prompt": "# Wave 9 M3, slice 1, after its reader\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m3-slice1`; its last commit e937c91e is yours. Read `AGENTS.md` first. Smallest correct change; each test red first; no heredocs; never `git push`, no sub-agents.\nGPT-6.2 Sol blocks on three points (lines of this tree). Check each yourself; where the reader is wrong, say so with file and line.\n1. Studio and sweeps. Studio makes the structured mesh even with `--experiment`; `compile-simreq` reads a chosen mesher and cannot pass the consent; a sweep hashes the chosen route, drops it and builds structured at start and resume, and the mismatch fails only after files were written (StudioOrchestrator.cs:678, StudioVerb.cs:487, StudioSweepQueue.cs:66, 86, 195, 255, StudioStudy.cs:67).\n   Simplest right answer: in Studio and in sweeps there is NO other mesher for a wing. A request for one there is refused with words BEFORE any write, naming the command line with `--experiment` as the place; the sweep neither hashes nor stores a route that it does not use. Old sweeps open and go on as before.\n2. The label. Only emit writes `Route`; a pipeline run lacks it, and an SU2 emit labels the planned structured route though it writes only a configuration (CfdRunVerb.cs:322, 545, 723, Su2CaseEmitter.cs:65). The label says what WAS made, in every way that makes a mesh; where no mesh was made there is no label.\n3. Harvest and retry. An SU2 case without a record at high speed now fails harvest on Spalding; an old Gmsh run's Retry rebuilds structured and is refused as a mismatch (CfdRunVerb.cs:569, 586, Su2CaseEmitter.cs:21, CfdCaseRun.cs:31, CfdCasePipelineService.cs:555, 608). Harvest reads what is there and never judges the mesher of a case that it did not make. Retry of an old Gmsh run: as on main, or a sentence that says why not and what to do; not a bare mismatch.\nRows, take them: an unknown mesher's name gets a sentence and the list of names; the warning text says that the mesh failed before any check: say only what is known (\"This mesher has not passed the mesh checks on a wing\"); the test of the experiment run proves WHICH mesher ran (the dictionary or program of the route), not only exit 6.\nBuild and test through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh [--desktop] $AGENT_SESSION ...`: single checks with `CFD_TEST_ONLY`; a solve runs beside you, waits are normal; no whole suites: GitHub runs them. `py -3.15 tools/check-docs.py` green.\nCommit `fix(cfd): W9 M3 slice 1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 200 words: each point with red seen and green seen.",
+      "summary": "Refused non-structured wing meshers before any write across Studio, compile-simreq, and sweeps naming cfd-run --experiment while keeping StudioStudyDefinition unchanged so old sweeps open and resume; wrote Route in cfdw-case.json only where a mesh was actually made (substrate/pipeline) and omitted it on emit and failed meshes; kept SU2 WingRun WallResolved at high speed, dropped upfront harvest mesher rejection so harvest reads what is in the folder, and explained Retry refusals on old unstructured wing runs; added unknown-mesher sentence with valid names, accurate experiment warning copy, and route-dictionary/program assertions (Planned 5 nodes / Actual 5 nodes, 0 rework passes).",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Verify and address GPT-6.2 Sol's three blocking points and three rows on w9/m3-slice1 (e937c91e) with smallest correct fixes, red-first single checks via heavy.sh, green check-docs.py, and a clean commit.",
+      "done_when": "Every point/row is verified against code (noting any wrong reader line/claim with file:line), each behavior change has a red-then-green single test via heavy.sh, py -3.15 tools/check-docs.py passes, audit entry is recorded, and fix(cfd): W9 M3 slice 1 - ... is committed on a clean tree.",
+      "tier": "T0",
+      "main_calls": 43,
+      "main_budget": 45,
+      "main_over_budget": false,
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "git": {
+        "sha": "e937c91e4d68a0f32721610b3de04dfa823ea024",
+        "short": "e937c91e4",
         "branch": "w9/m3-slice1",
         "pushed": null
       }

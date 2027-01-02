@@ -338,7 +338,7 @@ internal static class StudioSolvePlanTests
             "fixed-angle Spalding point refuses mismatched 1.0 target");
     }
 
-    /// <summary>W9 M3 slice 1 (1): Studio defaults to OpenFOAM on the structured mesh; Gmsh, cfMesh and snappy are refused without --experiment and warn with it.</summary>
+    /// <summary>W9 M3 slice 1 (Point 1): Studio and sweeps have no other wing mesher even with --experiment; refusals name cfd-run --experiment before any write, and old sweeps resume unchanged.</summary>
     private static void WingMesherExperimentGuard()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
@@ -350,35 +350,68 @@ internal static class StudioSolvePlanTests
         Equal(MeshGenerator.Structured, defaultModel.EffectiveMesh.Mesher, "Studio plan builds the structured wing mesh");
         Must(!defaultPlan.CheckedOn().Contains("not the route for a", StringComparison.Ordinal), "default structured plan has no mesher warning");
 
-        foreach (var (name, expected) in new[]
+        string sweepRoot = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-stu-nomesh-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
         {
-            ("gmsh", MeshGenerator.Gmsh),
-            ("cfmesh", MeshGenerator.CfMesh),
-            ("snappy", MeshGenerator.SnappyHexMesh),
-        })
-        {
-            string formatted = SimReqSerializer.Format(doc with { Verification = doc.Verification with { Mesher = name, MesherTag = new FoilReqTag("@stated") } });
-            var parsed = SimReqParser.Parse(formatted);
-            Must(parsed.IsValid && parsed.Document is not null, $"SimReqParser accepts {name}: {parsed.ErrorMessage}");
+            var store = new StudioStudyStore(sweepRoot);
+            foreach (string name in new[] { "gmsh", "cfmesh", "snappy" })
+            {
+                string formatted = SimReqSerializer.Format(doc with { Verification = doc.Verification with { Mesher = name, MesherTag = new FoilReqTag("@stated") } });
+                var parsed = SimReqParser.Parse(formatted);
+                Must(parsed.IsValid && parsed.Document is not null, $"SimReqParser accepts {name}: {parsed.ErrorMessage}");
 
-            var refused = Throws(() => StudioSolvePlan.From(session, parsed.Document!, experiment: false));
-            Equal(StudioSolvePlan.SettingCode, refused.Code, $"{name} without --experiment is refused");
-            bool cleanRefused = StudioNarrativeBuilder.IsCopyClean(refused.Reason, out string? whyRefused);
-            Must(refused.Reason!.Contains("structured", StringComparison.OrdinalIgnoreCase)
-                && refused.Reason.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal)
-                && cleanRefused,
-                $"{name} refusal names structured and /solve --experiment ({whyRefused}): {refused.Reason}");
+                foreach (bool exp in new[] { false, true })
+                {
+                    var refused = Throws(() => StudioSolvePlan.From(session, parsed.Document!, experiment: exp));
+                    Equal(StudioSolvePlan.SettingCode, refused.Code, $"{name} (experiment={exp}) is refused in Studio");
+                    bool cleanRefused = StudioNarrativeBuilder.IsCopyClean(refused.Reason, out string? whyRefused);
+                    Must(refused.Reason!.Contains("cfd-run", StringComparison.Ordinal)
+                        && refused.Reason.Contains("--experiment", StringComparison.Ordinal)
+                        && refused.Reason.Contains(name, StringComparison.OrdinalIgnoreCase)
+                        && !refused.Reason.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal)
+                        && cleanRefused,
+                        $"{name} (experiment={exp}) refusal names cfd-run --experiment, not /solve --experiment ({whyRefused}): {refused.Reason}");
 
-            var allowed = StudioSolvePlan.From(session, parsed.Document!, experiment: true);
-            var model = allowed.Model(session, allowed.Points.Single());
-            Equal(expected, model.EffectiveMesh.Mesher, $"{name} with --experiment builds {expected}");
-            string said = allowed.CheckedOn();
-            bool cleanSaid = StudioNarrativeBuilder.IsCopyClean(said, out string? whySaid);
-            Must(said.Contains("not the route for a", StringComparison.Ordinal)
-                && said.Contains("wing", StringComparison.Ordinal)
-                && cleanSaid,
-                $"{name} with --experiment warns cleanly ({whySaid}): {said}");
+                    var sweepRefused = Throws(() => StudioSweepQueue.Define(session, parsed.Document!, [12.0, 16.0], experiment: exp, stopOnFail: false, DateTimeOffset.UnixEpoch));
+                    Equal(StudioSolvePlan.SettingCode, sweepRefused.Code, $"sweep Define refuses {name} (experiment={exp}) before any write");
+                    Must(!Directory.Exists(store.StudiesFolder), $"refused sweep Define ({name}, experiment={exp}) wrote nothing");
+                }
+
+                foreach (string cmd in new[]
+                {
+                    $"/solve --experiment --mesher {name}",
+                    $"/solve sweep --experiment --speeds 12,16 --angle 3deg --mesher {name}"
+                })
+                {
+                    var cmdParsed = StudioSlashCommandParser.Parse(cmd);
+                    Must(!cmdParsed.IsValid && cmdParsed.ErrorMessage is { } msg
+                        && msg.Contains("cfd-run", StringComparison.Ordinal)
+                        && msg.Contains("--experiment", StringComparison.Ordinal),
+                        $"slash command '{cmd}' must refuse naming cfd-run --experiment: {cmdParsed.ErrorCode} {cmdParsed.ErrorMessage}");
+                }
+            }
+
+            // Old sweep study.json + facts.jsonl (no route field) opens and resumes cleanly.
+            var oldDef = StudioSweepQueue.Define(session, doc, [12.0, 16.0], experiment: false, stopOnFail: false, DateTimeOffset.UnixEpoch);
+            using (var hold = store.Create(oldDef, DateTimeOffset.UnixEpoch)) { }
+            string rawStudyJson = File.ReadAllText(Path.Combine(store.StudiesFolder, oldDef.StudyId, StudioStudyStore.DefinitionFile));
+            Must(!rawStudyJson.Contains("mesher", StringComparison.OrdinalIgnoreCase) && !rawStudyJson.Contains("route", StringComparison.OrdinalIgnoreCase),
+                "sweep study.json stores no mesher or route: " + rawStudyJson);
+            var reopened = store.Read(oldDef.StudyId);
+            Must(reopened is not null && reopened.Definition.ContentHash() == oldDef.ContentHash(), "old sweep study opens with unchanged DefinitionHash");
         }
+        finally { if (Directory.Exists(sweepRoot)) Directory.Delete(sweepRoot, recursive: true); }
+
+        // Unknown mesher in SimReqParser lists known names.
+        string badSimReq = SimReqSerializer.Format(doc).Replace("mesher: structured", "mesher: octree", StringComparison.Ordinal);
+        var badParsed = SimReqParser.Parse(badSimReq);
+        Must(!badParsed.IsValid && badParsed.ErrorMessage is { } badMsg
+            && badMsg.Contains("octree", StringComparison.Ordinal)
+            && badMsg.Contains("structured", StringComparison.Ordinal)
+            && badMsg.Contains("gmsh", StringComparison.Ordinal)
+            && badMsg.Contains("cfmesh", StringComparison.Ordinal)
+            && badMsg.Contains("snappy", StringComparison.Ordinal),
+            $"unknown SimReq mesher lists known names: {badParsed.ErrorMessage}");
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>

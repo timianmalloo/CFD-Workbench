@@ -63,6 +63,7 @@ internal static class CfdRunVerb
         string? runsRoot = null;
         string? distro = null;
         string? mesherName = null;
+        string? rawMesherName = null;
         string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
@@ -108,7 +109,7 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
-                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
+                case "--mesher": rawMesherName = args[++i]; mesherName = rawMesherName.ToLowerInvariant(); break;
                 case "--section": sectionName = args[++i]; break;
                 case WingShapeRule.AcceptedFlag when sub == "run" && Positive(args[i + 1]) is { } mm: squaredTip = mm; i++; break;
                 case "--wall-treatment": wallTreatmentName = args[++i].ToLowerInvariant(); break;
@@ -176,11 +177,6 @@ internal static class CfdRunVerb
         }
 
         MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
-        if (mesher is null)
-        {
-            await output.WriteLineAsync("{\"code\":\"CFD-MESHER-UNKNOWN\"}");
-            return 2;
-        }
 
         if (backendName is not ("openfoam" or "su2"))
         {
@@ -191,6 +187,8 @@ internal static class CfdRunVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
+            if (mesher is null)
+                throw new ContractError("CFD-MESHER-UNKNOWN", string.Format(CultureInfo.InvariantCulture, UnknownMesherRefused, rawMesherName ?? mesherName));
             if (sub == "status")
                 return await StatusAsync(input, output, cancellation);
 
@@ -205,7 +203,7 @@ internal static class CfdRunVerb
             }
             if (backend == CfdBackendKind.Su2 && sectionName is not null)
                 throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
-            if (backend == CfdBackendKind.Su2 && mesher.Value != MeshGenerator.Structured)
+            if (sub is ("emit" or "run") && backend == CfdBackendKind.Su2 && mesher.Value != MeshGenerator.Structured)
                 throw new ContractError("CFD-MESHER-UNSUPPORTED", string.Format(CultureInfo.InvariantCulture, Su2MesherRefused, mesherName));
             if (sub is ("emit" or "run") && backend == CfdBackendKind.OpenFoamEsi && sectionName is null && mesher.Value != MeshGenerator.Structured && !experiment)
                 throw new ContractError("CFD-MESHER-EXPERIMENT",
@@ -271,9 +269,13 @@ internal static class CfdRunVerb
     private const string WingMesherRequiresExperiment =
         "{0} is not the mesh route for a 3D wing; the wing uses the structured mesh. Nothing was written. Remove --mesher to use the structured mesh, or add --experiment to try {0} as an experiment."; // COPY-2077
 
-    /// <summary>FR-290 (W9 M3 slice 1): SU2 accepts only the structured wing mesh route.</summary>
+    /// <summary>FR-290 (W9 M3 slice 1): SU2 emit and run accept only the structured wing mesh route.</summary>
     private const string Su2MesherRefused =
         "SU2 does not support --mesher {0}; an SU2 wing uses the structured mesh only. Nothing was written. Omit --mesher or use --mesher structured."; // COPY-2080
+
+    /// <summary>W9 M3 slice 1: an unknown --mesher name gets a sentence and the list of valid names.</summary>
+    private const string UnknownMesherRefused =
+        "--mesher {0} is not a known mesher; the meshers are structured, gmsh, cfmesh, snappy."; // COPY-2081
 
     /// <summary>The folder, then what a step wrote in it.</summary>
     private const string EmitOverResults =
@@ -319,13 +321,12 @@ internal static class CfdRunVerb
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
             await File.WriteAllTextAsync(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
         }
-        await File.WriteAllTextAsync(Path.Combine(outDir, CaseRecordFile), CaseIdentity.Of(backend, model).Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
+        await File.WriteAllTextAsync(Path.Combine(outDir, CaseRecordFile), CfdCaseIdentity.Of(backend, model, routeMade: null).Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
 
         await Cli.WriteAsync(output, new
         {
             schemaVersion = 1,
             backend = model.BackendPin.Backend,
-            route = RouteLabel(model.EffectiveMesh.Mesher),
             model.Water, water.SalinitySource, water.TemperatureSource,
             version = model.BackendPin.Version,
             runKey = model.ComputeCaseKey(),
@@ -486,90 +487,27 @@ internal static class CfdRunVerb
         return 0;
     }
 
-    /// <summary>The identity record emit leaves in a case folder; not a case file, so not in <c>cfdw-manifest.json</c>.</summary>
-    internal const string CaseRecordFile = "cfdw-case.json";
-
-    /// <summary>The route label written in <c>cfdw-case.json</c>; passive metadata only, never used to select or start an executable.</summary>
-    private static string RouteLabel(MeshGenerator mesher) => mesher switch
-    {
-        MeshGenerator.Structured => "structured",
-        MeshGenerator.Gmsh => "gmsh",
-        MeshGenerator.CfMesh => "cfmesh",
-        MeshGenerator.SnappyHexMesh => "snappy",
-        MeshGenerator.SectionCGrid => "section-cgrid",
-        _ => mesher.ToString().ToLowerInvariant()
-    };
-
-    /// <summary>What an emitted folder holds: its hashes, and the settings that name a difference between two cases (FR-231).
-    /// <paramref name="Route"/> is a passive label only (Security condition): nothing may be started because of it.</summary>
-    private sealed record CaseIdentity(
-        string Backend, string Mesher, int MesherRevision, string SurfaceHash, double AlphaDeg, double SpeedMetersPerSecond, double TemperatureC,
-        double SalinityGPerKg, WallTreatmentKind WallTreatment, double FirstLayerHeightMeters, string CaseModelHash, string MeshHash, string RunKey,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Route = null)
-    {
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() } };
-
-        public static CaseIdentity Of(CfdBackendKind backend, TypedCaseModel model) => new(
-            backend.ToString(), model.EffectiveMesh.Mesher.ToString(), TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
-            model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
-            model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey(),
-            RouteLabel(model.EffectiveMesh.Mesher));
-
-        public static CaseIdentity LegacySu2Of(TypedCaseModel model) => new(
-            CfdBackendKind.Su2.ToString(), "none", TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
-            model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
-            model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey(),
-            Route: null);
-
-        public string Text() => JsonSerializer.Serialize(this, Json);
-
-        /// <summary>Null when the text is not a whole record.</summary>
-        public static CaseIdentity? Parse(string text)
-        {
-            try { return JsonSerializer.Deserialize<CaseIdentity>(text, Json) is { RunKey: not null, MeshHash: not null, CaseModelHash: not null } read ? read : null; }
-            catch (JsonException) { return null; }
-        }
-
-        /// <summary>What differs between this folder's case and the one the options describe, in words; empty when they are one case.</summary>
-        public IReadOnlyList<string> DifferencesFrom(CaseIdentity options)
-        {
-            var differences = new List<string>();
-            void Differs<T>(string what, T folder, T now)
-            {
-                if (!EqualityComparer<T>.Default.Equals(folder, now)) differences.Add(string.Create(CultureInfo.InvariantCulture, $"{what} ({folder} in the folder, {now} here)"));
-            }
-            if (SurfaceHash != options.SurfaceHash) differences.Add("the design");
-            Differs("the backend", Backend, options.Backend);
-            Differs("the mesher", Mesher, options.Mesher);
-            if (Route is not null && options.Route is not null) Differs("the route", Route, options.Route);
-            if (Mesher == options.Mesher) Differs("the mesher's revision", MesherRevision, options.MesherRevision);
-            Differs("the angle in degrees", AlphaDeg, options.AlphaDeg);
-            Differs("the speed in m/s", SpeedMetersPerSecond, options.SpeedMetersPerSecond);
-            Differs("the water temperature in C", TemperatureC, options.TemperatureC);
-            Differs("the water salinity in g/kg", SalinityGPerKg, options.SalinityGPerKg);
-            if (differences.Count == 0 && (CaseModelHash, MeshHash, RunKey) != (options.CaseModelHash, options.MeshHash, options.RunKey))
-                differences.Add("a setting that this program version writes differently");
-            return differences;
-        }
-    }
+    /// <summary>The identity record in a case folder; not a case file, so not in <c>cfdw-manifest.json</c>.</summary>
+    internal const string CaseRecordFile = CfdCaseIdentity.FileName;
 
     /// <summary>
     /// The folder's own identity, and the model it describes (FR-231). With a record: what harvest has no option for (first cell, wall
-    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that a run wrote, the
-    /// identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
+    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that emit/run did not write,
+    /// the identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
     /// </summary>
-    private static async Task<(TypedCaseModel Model, CaseIdentity? Identity)> FolderCaseAsync(AuthoringSession session, CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
+    private static async Task<(TypedCaseModel Model, CfdCaseIdentity? Identity)> FolderCaseAsync(AuthoringSession session, CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
     {
         if (!Directory.Exists(caseDir)) throw new ContractError("CFD-HARVEST-CASE", HarvestCaseFolderMissing);
-        CaseIdentity? identity = null;
+        CfdCaseIdentity? identity = null;
         string record = Path.Combine(caseDir, CaseRecordFile);
         if (File.Exists(record))
         {
-            identity = CaseIdentity.Parse(await ReadTextAsync(record, cancellation)) ?? throw Mismatch(CaseRecordFile);
+            identity = CfdCaseIdentity.Parse(await ReadTextAsync(record, cancellation)) ?? throw Mismatch(CaseRecordFile);
             bool legacySu2 = backend == CfdBackendKind.Su2 && identity is { Route: null, Mesher: "none" };
             var basis = legacySu2 ? CfdCaseModels.Wing(session, backend, model.Op, model.Water) : model;
             model = basis with { WallTreatment = identity.WallTreatment, Mesh = basis.EffectiveMesh with { FirstLayerHeightMeters = identity.FirstLayerHeightMeters } };
-            var differences = identity.DifferencesFrom(legacySu2 ? CaseIdentity.LegacySu2Of(model) : CaseIdentity.Of(backend, model));
+            string? expectedRoute = identity.Route is null ? null : CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher);
+            var differences = identity.DifferencesFrom(legacySu2 ? CfdCaseIdentity.LegacySu2Of(model) : CfdCaseIdentity.Of(backend, model, expectedRoute));
             if (differences.Count > 0)
                 throw Differs(string.Join(", ", differences));
         }
@@ -588,6 +526,9 @@ internal static class CfdRunVerb
         {
             if (rel is not ("cfdw-manifest.json" or GmshCase.GeoPath) && !rel.EndsWith("MeshDict", StringComparison.OrdinalIgnoreCase)) continue;
             string path = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (backend == CfdBackendKind.Su2 && identity is null && rel == "cfdw-manifest.json" && !File.Exists(path)
+                && !Directory.Exists(Path.Combine(caseDir, "system")) && !Directory.Exists(Path.Combine(caseDir, "0")))
+                continue;
             if (!File.Exists(path) || await ReadTextAsync(path, cancellation) != content) throw Mismatch(rel);
         }
         return (model, identity);

@@ -75,6 +75,139 @@ internal static class CfdRunPipelineTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
+    /// <summary>W9 M3 slice 1 (Point 2 &amp; Row 3): every way that makes a mesh writes Route in cfdw-case.json and proves which mesher ran; where no mesh was made there is no label.</summary>
+    private static void Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-route-made-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            using var session = OpenDefault();
+            var op = OperatingPoints.Custom(7.0, 3.0, 0.5);
+            var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
+
+            // 1. Pipeline runs on FakeCfdRunSubstrate (as Studio, sweeps, and Run area drive): Route is written when Mesh succeeds, absent when Mesh fails.
+            foreach (var (tag, model, expectedRoute) in new (string, TypedCaseModel, string)[]
+            {
+                ("pipe-wing", CfdCaseModels.WingRun(session, op, water), "structured"),
+                ("pipe-sec", CfdCaseModels.Section(session, 0, op, water), "section-cgrid"),
+            })
+            {
+                var okSub = new FakeCfdRunSubstrate(Path.Combine(root, tag + "-ok"), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = 16 };
+                var okOut = new CfdCasePipelineService(session, okSub).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                Equal(CfdRunState.Completed, okOut.Run.CurrentState, tag + " completed");
+                string okRecord = Path.Combine(okSub.LastCaseDirectory!, "cfdw-case.json");
+                Require(File.Exists(okRecord), tag + " wrote cfdw-case.json");
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(okRecord)))
+                    Equal(expectedRoute, doc.RootElement.GetProperty("Route").GetString(), tag + " Route label");
+
+                var failSub = new FakeCfdRunSubstrate(Path.Combine(root, tag + "-fail"), cancelDuringSolve: false, writeValidOutputsOnSolve: false) { DistroCores = 16, MeshExitCode = 1 };
+                var failOut = new CfdCasePipelineService(session, failSub).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                Equal(CfdRunState.Failed, failOut.Run.CurrentState, tag + " failed mesh");
+                string failRecord = Path.Combine(failSub.LastCaseDirectory!, "cfdw-case.json");
+                Require(!File.Exists(failRecord) || !System.Text.Json.JsonDocument.Parse(File.ReadAllText(failRecord)).RootElement.TryGetProperty("Route", out _),
+                    tag + " failed mesh must write no Route label");
+            }
+
+            // 2. LocalCfdRunSubstrate across all unstructured experiment routes + section: proves WHICH mesher program ran and writes Route only when mesh succeeded.
+            const string boundary =
+                "3\n(\n    farfield\n    {\n        type            patch;\n        nFaces          1;\n        startFace       0;\n    }\n" +
+                "    symmetry\n    {\n        type            patch;\n        nFaces          1;\n        startFace       1;\n    }\n" +
+                "    wing\n    {\n        type            patch;\n        nFaces          1;\n        startFace       2;\n    }\n)\n";
+            foreach (var (mesher, expectedApps, expectedRoute) in new (MeshGenerator, string, string)[]
+            {
+                (MeshGenerator.Gmsh, "gmsh,gmshToFoam,checkMesh", "gmsh"),
+                (MeshGenerator.CfMesh, "surfaceFeatureEdges,cartesianMesh,checkMesh", "cfmesh"),
+                (MeshGenerator.SnappyHexMesh, "blockMesh,snappyHexMesh,checkMesh", "snappy"),
+            })
+            {
+                var expModel = CfdCaseModels.WingRun(session, op, water, CfdCaseModels.UnstructuredWingMesh(mesher));
+                var seen = new List<string>();
+                string[] known = ["gmshToFoam", "gmsh", "surfaceFeatureEdges", "cartesianMesh", "snappyHexMesh", "blockMesh", "checkMesh"];
+                var okRunner = new ScriptedProcessRunner(req =>
+                {
+                    string hit = known.FirstOrDefault(k => req.Arguments.Any(a => a == k || a.EndsWith("/" + k, StringComparison.Ordinal))) ?? "?";
+                    seen.Add(hit);
+                    if (hit == "gmshToFoam")
+                    {
+                        Directory.CreateDirectory(Path.Combine(req.WorkingDirectory, "constant", "polyMesh"));
+                        File.WriteAllText(Path.Combine(req.WorkingDirectory, "constant", "polyMesh", "boundary"), boundary);
+                    }
+                    return new ProcessRunResult(0, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "\tMaximum resident set size (kbytes): 1000\n", false, false, 5);
+                });
+                var okLocal = new LocalCfdRunSubstrate(Path.Combine(root, $"local-ok-{mesher}"), okRunner, SetupOs.Windows, "cfdw-openfoam2512-arm64");
+                new CfdCasePipelineService(session, okLocal).ExecuteAsync(expModel, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                Equal(expectedApps, string.Join(",", seen.Take(3)), $"{mesher} pipeline ran exact mesher programs");
+                string caseDir = Path.Combine(root, $"local-ok-{mesher}", "runs", expModel.ComputeCaseKey());
+                string recPath = Path.Combine(caseDir, "cfdw-case.json");
+                Require(File.Exists(recPath), $"{mesher} wrote cfdw-case.json");
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(recPath)))
+                    Equal(expectedRoute, doc.RootElement.GetProperty("Route").GetString(), $"{mesher} Route label");
+
+                // Failed mesher process makes no mesh -> no Route label.
+                var failRunner = new ScriptedProcessRunner(_ => new ProcessRunResult(1, "", "mesher failed\n", false, false, 5));
+                var failLocal = new LocalCfdRunSubstrate(Path.Combine(root, $"local-fail-{mesher}"), failRunner, SetupOs.Windows, "cfdw-openfoam2512-arm64");
+                new CfdCasePipelineService(session, failLocal).ExecuteAsync(expModel, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+                string failCaseDir = Path.Combine(root, $"local-fail-{mesher}", "runs", expModel.ComputeCaseKey());
+                string failRecPath = Path.Combine(failCaseDir, "cfdw-case.json");
+                Require(!File.Exists(failRecPath) || !System.Text.Json.JsonDocument.Parse(File.ReadAllText(failRecPath)).RootElement.TryGetProperty("Route", out _),
+                    $"{mesher} failed mesher must write no Route label");
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>W9 M3 slice 1 (Point 3): Retry of an old Gmsh/cfMesh/snappy wing run gives a plain sentence saying why not and what to do, while generic changed runs keep COPY-1070.</summary>
+    private static void CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo()
+    {
+        using var session = OpenDefault();
+        var op = OperatingPoints.Custom(7.0, 3.0, 0.5);
+        var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
+        foreach (var (mesher, displayName, flag) in new[]
+        {
+            (MeshGenerator.Gmsh, "Gmsh", "gmsh"),
+            (MeshGenerator.CfMesh, "cfMesh", "cfmesh"),
+            (MeshGenerator.SnappyHexMesh, "snappyHexMesh", "snappy"),
+        })
+        {
+            var oldModel = CfdCaseModels.WingRun(session, op, water, CfdCaseModels.UnstructuredWingMesh(mesher));
+            string runId = Guid.NewGuid().ToString("D");
+            var events = CfdRunStateMachine.TransitionToFailed([CfdRunStateMachine.CreatePending(runId, DateTimeOffset.UtcNow)], DateTimeOffset.UtcNow, "CFD-SOLVE-FAILED", "stopped");
+            var oldRun = CfdRunRecords.Seal(new CfdRunRecord(
+                runId, null, null, 0, oldModel.ComputeCaseKey(), "", oldModel.ComputeCaseModelHash(), oldModel.ComputeMeshHash(),
+                CfdCaseModels.OpenFoamPin, oldModel.Inputs, oldModel.Water, oldModel.Op, oldModel.Reference,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events));
+            ContractError? caught = null;
+            try { CfdCaseRun.Model(session, CfdCaseKind.Wing, op, water, priorRun: oldRun); }
+            catch (ContractError err) { caught = err; }
+            Require(caught is not null && caught.Code == CfdCaseRun.RetryChanged, $"expected {CfdCaseRun.RetryChanged} for {mesher}");
+            Require(caught!.Reason is { } reason
+                && reason.Contains(displayName, StringComparison.Ordinal)
+                && reason.Contains("structured mesh", StringComparison.Ordinal)
+                && reason.Contains("Press Run", StringComparison.Ordinal)
+                && reason.Contains($"--experiment --mesher {flag}", StringComparison.Ordinal)
+                && CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(reason, out string? why),
+                $"old {mesher} Retry refusal must explain why and what to do: {caught.Reason}");
+        }
+
+        // Unrelated changed key keeps COPY-1070.
+        var structured = CfdCaseModels.WingRun(session, op, water);
+        string id2 = Guid.NewGuid().ToString("D");
+        var ev2 = CfdRunStateMachine.TransitionToFailed([CfdRunStateMachine.CreatePending(id2, DateTimeOffset.UtcNow)], DateTimeOffset.UtcNow, "CFD-SOLVE-FAILED", "stopped");
+        var unrelated = CfdRunRecords.Seal(new CfdRunRecord(
+            id2, null, null, 0, CfdRunRecords.ComputeRunKey(structured.Inputs, water, op, CfdCaseModels.OpenFoamPin, new string('7', 64)),
+            "", new string('7', 64), new string('8', 64), CfdCaseModels.OpenFoamPin, structured.Inputs, water, op, structured.Reference,
+            null, null, new CfdRunResources(null, 0, 0, null, null), null, ev2));
+        ContractError? generic = null;
+        try { CfdCaseRun.Model(session, CfdCaseKind.Wing, op, water, priorRun: unrelated); }
+        catch (ContractError err) { generic = err; }
+        Equal("This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one.", generic?.Reason, "generic changed run keeps COPY-1070");
+    }
+
+    private sealed class ScriptedProcessRunner(Func<ProcessRunRequest, ProcessRunResult> handler) : IProcessRunner
+    {
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken) => Task.FromResult(handler(request));
+    }
+
     private static void Require(bool condition, string what)
     {
         if (!condition) throw new InvalidOperationException(what);
@@ -152,6 +285,8 @@ internal static class CfdRunPipelineTests
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
         Check("Pipeline_HeldSampler_SaysSamplingPhaseWithElapsed_FailedSampleKeepsForces", HeldSamplerSaysPhase_FailureKeepsForces);
         Check("Pipeline_Su2Backend_RefusedBeforeStagingOrStarting", Pipeline_RefusesSu2BeforeStagingOrStarting);
+        Check("Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade", Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade);
+        Check("CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo", CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
         CfdRunPathTests.Run();
