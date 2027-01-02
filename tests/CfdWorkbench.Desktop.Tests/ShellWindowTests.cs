@@ -132,7 +132,7 @@ public static class ShellWindowTests
                     host.LayoutFactory.MainDocumentDock.ActiveDockable = document;
                     Settle(window);
                     if (!ReferenceEquals(surface.GetVisualRoot(), window) || !surface.IsEffectivelyVisible ||
-                        surface.Bounds.Width <= 0 || surface.Bounds.Height <= 0 || !ready())
+                        !(surface.Bounds.Width > 0) || !(surface.Bounds.Height > 0) || !ready())
                         throw new InvalidOperationException($"Re-entered {document.Title} has no realized content");
                 }
             }
@@ -166,7 +166,7 @@ public static class ShellWindowTests
                 emittedRows.Add((theme, row));
                 Console.WriteLine(FormattableString.Invariant(
                     $"THEME-ROW {theme}/{row} fg=#{foreground.ToUInt32():X8} bg=#{background.ToUInt32():X8} ratio={ratio:F4} floor={floor}"));
-                if (ratio < floor) rowFailures.Add($"{theme}/{row} {foreground} on {background} = {ratio:F2} < {floor}");
+                if (!(ratio >= floor)) rowFailures.Add($"{theme}/{row} {foreground} on {background} = {ratio:F2} < {floor}");
             }
             void Probe(string theme, string row, Action probe)
             {
@@ -496,7 +496,7 @@ public static class ShellWindowTests
                         double ratio;
                         try { ratio = Contrast(Solid(presenter.Foreground, "mutated ink"), backdrop); }
                         finally { presenter.ClearValue(Avalonia.Controls.Documents.TextElement.ForegroundProperty); }
-                        if (ratio >= 4.5) throw new InvalidOperationException("Painter oracle accepted a low-contrast mutation");
+                        if (!(ratio < 4.5)) throw new InvalidOperationException("Painter oracle accepted a low-contrast mutation");
                     });
                     TextBoxStates(theme, "span", span, window, sidebar, editable: true);
                     if (!span.Focus(NavigationMethod.Tab)) throw new InvalidOperationException("Span field refused keyboard focus");
@@ -647,7 +647,7 @@ public static class ShellWindowTests
                 extRows++;
                 Console.WriteLine(FormattableString.Invariant(
                     $"THEME-EXT-ROW {theme}/{row} fg=#{foreground.ToUInt32():X8} bg=#{background.ToUInt32():X8} ratio={ratio:F4} floor={floor}"));
-                if (ratio < floor)
+                if (!(ratio >= floor))
                     failures.Add($"{theme}/{row} {foreground} on {background} = {ratio:F2} < {floor}");
             }
 
@@ -851,7 +851,7 @@ public static class ShellWindowTests
                         controller.Select(new Selection.Station(0, 0));
                         Settle(window);
                         double before = (row.TranslatePoint(default, outer)?.Y ?? throw new InvalidOperationException("Browser row has no position")) + row.Bounds.Height;
-                        if (before <= outer.Viewport.Height + .01)
+                        if (!(before > outer.Viewport.Height + .01))
                             throw new InvalidOperationException(FormattableString.Invariant($"Precondition: the last row is not below the fold at scale {window.RenderScaling}"));
                         int last = rows.Length - 1;
                         controller.Select(new Selection.Station(last, controller.Inspection!.Authored.Assignments[last].Eta));
@@ -907,7 +907,7 @@ public static class ShellWindowTests
                     Settle(window);
                     var outer = viewers[^1];
                     double before = (row.TranslatePoint(default, outer)?.Y ?? throw new InvalidOperationException("Browser row has no position")) + row.Bounds.Height;
-                    if (before <= outer.Viewport.Height + .01)
+                    if (!(before > outer.Viewport.Height + .01))
                         throw new InvalidOperationException(FormattableString.Invariant(
                             $"Precondition: the last Browser row is not below the fold at scale {window.RenderScaling} (bottom {before:F2}, viewport {outer.Viewport.Height:F2})"));
 
@@ -1025,7 +1025,7 @@ public static class ShellWindowTests
                     var tab = host.DockHost.GetVisualDescendants().OfType<ToolTabStripItem>()
                         .Single(item => ReferenceEquals(item.DataContext, tool));
                     var tabTop = tab.TranslatePoint(default, pane)?.Y ?? double.PositiveInfinity;
-                    if (labels.Length != 1 || tabTop > 55)
+                    if (labels.Length != 1 || !(tabTop <= 55))
                         throw new InvalidOperationException($"{tool.Title} has {labels.Length} visible labels; tab top={tabTop}");
                 }
             }
@@ -1044,7 +1044,7 @@ public static class ShellWindowTests
                     window.Show();
                     Settle(window);
                     var pane = host.DockHost.GetVisualDescendants().OfType<ToolDockControl>().Single();
-                    if (Math.Abs(pane.Bounds.Width - 260) > 1)
+                    if (!(Math.Abs(pane.Bounds.Width - 260) <= 1))
                         throw new InvalidOperationException($"At {width} DIP, left pane is {pane.Bounds.Width} DIP rather than 260");
                 }
                 finally { window.Close(); }
@@ -1359,6 +1359,8 @@ public static class ShellWindowTests
                 throw new InvalidOperationException("Unhandled stderr leaked the marker or lost its exit contract");
         });
 
+        AppRecordTests.Run();
+
         DesktopChecks.Check("Telemetry_MarkerPaths_SeparatorShapeCreatesFolder", () =>
         {
             string root = ScratchPath("cfdw-markerpaths-" + Guid.NewGuid().ToString("N"));
@@ -1517,7 +1519,7 @@ public static class ShellWindowTests
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 while (!fresh.Rendered.IsCompleted && !timeout.IsCancellationRequested)
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                if (!fresh.Rendered.IsCompletedSuccessfully || !tab.IsFocused || tab.Bounds.Width <= 0 || adorner.Bounds.Width <= 0)
+                if (!fresh.Rendered.IsCompletedSuccessfully || !tab.IsFocused || !(tab.Bounds.Width > 0) || !(adorner.Bounds.Width > 0))
                     throw new InvalidOperationException("Fresh Dock focus batch did not render a visible focused tab");
             }
             finally
@@ -2009,7 +2011,7 @@ public static class ShellWindowTests
                 Settle(window);
                 host.SetPaneSize("properties", "Wide");
                 Settle(window);
-                if (Math.Abs(host.LayoutFactory.LeftToolDock.Proportion - 0.35) > 1e-6 ||
+                if (!(Math.Abs(host.LayoutFactory.LeftToolDock.Proportion - 0.35) <= 1e-6) ||
                     !FocusedToolTab(host, "properties"))
                     throw new InvalidOperationException("Size menu did not resize the tool dock and return focus");
             }
@@ -2834,7 +2836,7 @@ public static class ShellWindowTests
                     throw new InvalidOperationException("type change did not add one undo step");
                 var plan = controller.Planform ?? throw new InvalidOperationException("planform missing");
                 double gap = U2CurveGap(plan, now);
-                if (gap > 0.002)
+                if (!(gap <= 0.002))
                     throw new InvalidOperationException("curve misses the anchor by " + gap.ToString("G4", inv) + " m");
                 var status = StatusStripTests.Text(host);
                 // PG-26 / DR-STATUS-1: the type report from the operation is in the strip, and the row shows no message.
@@ -2943,6 +2945,7 @@ public static class ShellWindowTests
                 U2Key(aft, Key.Enter);
                 U2WaitIdle(controller, window);
                 var now = U2Reload(controller, point.Curve, point.Id);
+                if (double.IsNaN(now.SpanMeters - point.SpanMeters) || double.IsNaN(now.Ordinate - point.Ordinate)) throw new InvalidOperationException($"Invalid move from {point} to {now}");
                 if (Math.Abs(now.SpanMeters - point.SpanMeters) < 0.005 && Math.Abs(now.Ordinate - point.Ordinate) < 0.001)
                     throw new InvalidOperationException("typed span and aft did not move the point");
                 U2Near(U2ParseMm(span.Text), now.SpanMeters, "echoed span");
@@ -2951,7 +2954,7 @@ public static class ShellWindowTests
                 controller.Undo();
                 Settle(window);
                 var restored = U2Reload(controller, point.Curve, point.Id);
-                if (Math.Abs(restored.SpanMeters - point.SpanMeters) > 0.0001 || Math.Abs(restored.Ordinate - point.Ordinate) > 0.0001)
+                if (!(Math.Abs(restored.SpanMeters - point.SpanMeters) <= 0.0001) || !(Math.Abs(restored.Ordinate - point.Ordinate) <= 0.0001))
                     throw new InvalidOperationException("one undo did not restore span and aft");
             }
             finally { window.Close(); }
@@ -2975,7 +2978,7 @@ public static class ShellWindowTests
                 double angle = double.Parse(angleBox.Text ?? "", inv);
                 double length = U2ParseMm(lengthBox.Text);
                 var shown = CfdWorkbench.Core.Planform.HandleTarget(controller.Planform!, handle.Curve, handle.Id, angle, length);
-                if (Math.Abs(shown.SpanMeters - handle.SpanMeters) > 5e-4 || Math.Abs(shown.Ordinate - handle.Ordinate) > 5e-4)
+                if (!(Math.Abs(shown.SpanMeters - handle.SpanMeters) <= 5e-4) || !(Math.Abs(shown.Ordinate - handle.Ordinate) <= 5e-4))
                     throw new InvalidOperationException("shown angle/length is not the handle");
                 lengthBox.Text = ((length + 0.02) * 1000).ToString("0.##", inv);
                 lengthBox.Focus();
@@ -2983,14 +2986,15 @@ public static class ShellWindowTests
                 U2WaitIdle(controller, window);
                 var moved = U2Reload(controller, handle.Curve, handle.Id);
                 var expected = CfdWorkbench.Core.Planform.HandleTarget(controller.Planform!, handle.Curve, handle.Id, angle, U2ParseMm(lengthBox.Text));
-                if (Math.Abs(expected.SpanMeters - moved.SpanMeters) > 5e-4 || Math.Abs(expected.Ordinate - moved.Ordinate) > 5e-4)
+                if (!(Math.Abs(expected.SpanMeters - moved.SpanMeters) <= 5e-4) || !(Math.Abs(expected.Ordinate - moved.Ordinate) <= 5e-4))
                     throw new InvalidOperationException("committed handle is not HandleTarget");
+                if (double.IsNaN(moved.SpanMeters - handle.SpanMeters) || double.IsNaN(moved.Ordinate - handle.Ordinate)) throw new InvalidOperationException($"Invalid move from {handle} to {moved}");
                 if (Math.Abs(moved.SpanMeters - handle.SpanMeters) < 0.005 && Math.Abs(moved.Ordinate - handle.Ordinate) < 0.005)
                     throw new InvalidOperationException("handle did not move");
                 controller.Undo();
                 Settle(window);
                 var restored = U2Reload(controller, handle.Curve, handle.Id);
-                if (Math.Abs(restored.SpanMeters - handle.SpanMeters) > 5e-4 || Math.Abs(restored.Ordinate - handle.Ordinate) > 5e-4)
+                if (!(Math.Abs(restored.SpanMeters - handle.SpanMeters) <= 5e-4) || !(Math.Abs(restored.Ordinate - handle.Ordinate) <= 5e-4))
                     throw new InvalidOperationException("one undo did not restore the handle");
             }
             finally { window.Close(); }
@@ -3033,7 +3037,7 @@ public static class ShellWindowTests
             {
                 U2Open(host, window);
                 var accepted = controller.Estimates ?? throw new InvalidOperationException("open foil has no estimates");
-                if (accepted.TipChordMeters <= 1e-9)
+                if (!(accepted.TipChordMeters > 1e-9))
                     throw new InvalidOperationException("example tip is already closed");
                 var closing = accepted with { TipChordMeters = 0 };
                 var projected = PropertiesView.Build(new Selection.Foil(), controller.Inspection?.Authored, closing, ShellMode.Workspace);
@@ -3445,7 +3449,7 @@ public static class ShellWindowTests
                 bool combBefore = controller.CombVisible;
                 string statusBefore = StatusStripTests.Text(host).Text ?? "";
                 U2Invoke(host, "RunCommand", "view.zoom-in");
-                if (controller.PlanCamera.PixelsPerMeter <= zoomBefore)
+                if (!(controller.PlanCamera.PixelsPerMeter > zoomBefore))
                     throw new InvalidOperationException("zoom in did not change the camera");
                 U2Invoke(host, "RunCommand", "view.zoom-out");
                 U2Invoke(host, "RunCommand", "view.comb");
@@ -3733,7 +3737,7 @@ public static class ShellWindowTests
 
     private static void U2Near(double actual, double expected, string label)
     {
-        if (Math.Abs(actual - expected) > 5e-5)
+        if (!(Math.Abs(actual - expected) <= 5e-5))
             throw new InvalidOperationException(label + " " + actual.ToString("G6") + " vs " + expected.ToString("G6"));
     }
 
@@ -3894,10 +3898,10 @@ public static class ShellWindowTests
         Color? backing = null;
         foreach (var layer in text.GetVisualAncestors().Reverse().Append(text))
         {
-            if (Math.Abs(layer.Opacity - 1) > 0.000001)
+            if (!(Math.Abs(layer.Opacity - 1) <= 0.000001))
                 throw new InvalidOperationException($"Unknown group opacity on {layer.GetType().Name}");
             if (PropertyBrush(layer, "Background") is not { } paint) continue;
-            if (paint is not ISolidColorBrush solid || Math.Abs(paint.Opacity - 1) > 0.000001)
+            if (paint is not ISolidColorBrush solid || !(Math.Abs(paint.Opacity - 1) <= 0.000001))
                 throw new InvalidOperationException($"Unknown background paint on {layer.GetType().Name}");
             if (solid.Color.A == 0) continue;
             if (solid.Color.A != 255)
@@ -3906,7 +3910,7 @@ public static class ShellWindowTests
             if (transform is not { } matrix || !PressScaleAccepted(matrix))
                 throw new InvalidOperationException($"Text transform to {layer.GetType().Name} is outside the pressed-scale range");
             var area = visibleBounds.TransformToAABB(matrix);
-            if (area.X < -.01 || area.Y < -.01 || area.Right > layer.Bounds.Width + .01 || area.Bottom > layer.Bounds.Height + .01)
+            if (!(area.X >= -.01) || !(area.Y >= -.01) || !(area.Right <= layer.Bounds.Width + .01) || !(area.Bottom <= layer.Bounds.Height + .01))
                 throw new InvalidOperationException($"Painted background does not enclose text on {layer.GetType().Name}" + BackingDiagnostic(area, layer, text));
             backing = solid.Color;
         }
@@ -3968,7 +3972,7 @@ public static class ShellWindowTests
             Settle(window);
             top = Top();
         }
-        if (top < -.01 || top + row.Bounds.Height > viewer.Viewport.Height + .01)
+        if (!(top >= -.01) || !(top + row.Bounds.Height <= viewer.Viewport.Height + .01))
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"Browser row could not be scrolled into view at scale {window.RenderScaling}: top {top:F2}, height {row.Bounds.Height:F2}, viewport {viewer.Viewport.Height:F2}, offset {viewer.Offset.Y:F2}"));
     }

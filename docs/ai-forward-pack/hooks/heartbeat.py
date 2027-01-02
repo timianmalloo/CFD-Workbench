@@ -9,6 +9,9 @@ per HEARTBEAT_SAMPLE (100 s, D13's renew cadence) - or on a stop-class event - t
 deltas are written as ONE `kind: heartbeat` row in the caller's ledger (`$AGENT_SESSION`). A
 zero-delta row is written on Stop on purpose: `coord track` renders it `stalled`, never `live`.
 
+After a write tool has FINISHED (`PostToolUse`), a path whose last verdict is `refused` gets one
+`refusal-not-honoured` row in the decisions store: the host was told no and wrote anyway.
+
 The row carries counts, never the paths (a path from stdin is data: relativised, counted, not
 stored, not opened). Tokens are `not recorded` - no host exposes usage at this seam.
 
@@ -69,11 +72,17 @@ def touched_files(core, payload: Dict[str, Any], host: str) -> List[str]:
     """Paths a WRITE-class tool named, as strings; the caller counts them and never opens them."""
     cwd = payload.get("cwd") or payload.get("workspaceRoot") or os.getcwd()
     try:
-        calls = core.parse_hook_request(payload, core.repo_root(cwd), host=host, cwd=cwd)
+        calls = core.parse_hook_request(payload, str(core.checkout_top(cwd)), host=host, cwd=cwd)
     except (OSError, ValueError):
         tool = str(payload.get("tool_name") or payload.get("toolName") or "").lower()
         return ["."] if tool in core._WRITE_TOOLS else []
     return [path for tool, path in calls if path and str(tool).lower() in core._WRITE_TOOLS]
+
+
+def failed_call(payload: Dict[str, Any]) -> bool:
+    """Copilot reports a refused or failed call after the fact too; only a finished write counts."""
+    result = payload.get("toolResult") or payload.get("tool_result")
+    return isinstance(result, dict) and result.get("resultType") in ("denied", "failure", "rejected")
 
 
 def main(argv=None) -> int:
@@ -116,8 +125,11 @@ def main(argv=None) -> int:
         stop = event in STOP_EVENTS
         agent = (str(payload.get("agentId") or payload.get("agent_id") or "").strip()
                  or os.environ.get("AGENT_NAME") or session)
+        files = touched_files(core, payload, args.host)
+        if event.lower() == "posttooluse" and not failed_call(payload):
+            core.note_unhonoured_refusals(root, session, agent, files, args.host)
         core.heartbeat_tick(root, repo, session, agent, time.time(),
-                            files=touched_files(core, payload, args.host), calls=0 if stop else 1,
+                            files=files, calls=0 if stop else 1,
                             host=args.host, event=event, cwd=cwd, flush=stop)
     except Exception:  # noqa: BLE001 - a heartbeat must never cost the session a tool call
         return 0

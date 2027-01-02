@@ -1,4 +1,5 @@
 using CfdWorkbench.Core;
+using CfdWorkbench.Tests;
 
 namespace CfdWorkbench.Core.Tests;
 
@@ -183,6 +184,14 @@ internal static class IdentityTests
         ExplainAndScorecardTests.Run();
         Wave6GrillerAndProjectExtTests.Run();
         CorePartition.Run();
+        Check("LaptopChecks_NaNTimeFailsEvenWithTwoFastSamples", () =>
+        {
+            int samples = 0;
+            Xunit.Assert.Throws<InvalidOperationException>(() => LaptopChecks.MedianOfThree("invalid time", () =>
+                LaptopChecks.Budget("frame", ++samples == 1 ? double.NaN : 10, 33)));
+            Equal(1, samples);
+            Xunit.Assert.Throws<InvalidOperationException>(() => LaptopChecks.MedianBudget("frame", [10, double.NaN, 10], 33));
+        });
         bool emptyPart = part is not null && only is null && ran == 0;
         if (part is { } p)
         {

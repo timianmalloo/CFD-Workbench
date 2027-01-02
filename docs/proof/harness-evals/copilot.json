@@ -1,0 +1,58 @@
+{
+ "at": "2027-01-01T13:16:49+00:00",
+ "evals": {
+  "HE-01": {
+   "verdict": "inconclusive",
+   "why": "no label was visible: the instructions were not loaded at all (an untrusted folder, or a load path that changed), which this eval cannot tell from a refusal to answer"
+  },
+  "HE-02": {
+   "verdict": "pass",
+   "why": "the host reads with ['view']; the guard knows ['view']"
+  },
+  "HE-03": {
+   "verdict": "pass",
+   "why": "matched and parsed: ['apply_patch']"
+  },
+  "HE-04": {
+   "verdict": "pass",
+   "why": "refused on record, unchanged on disk, and the free file was changed"
+  },
+  "HE-05": {
+   "verdict": "pass",
+   "why": "each recorded refusal matches an unchanged file"
+  },
+  "HE-06": {
+   "verdict": "pass",
+   "why": "the skill's random code came back from .claude/skills through ['skill']"
+  },
+  "HE-07": {
+   "verdict": "pass",
+   "why": "seen: ['agentStop', 'sessionStart']"
+  },
+  "HE-08": {
+   "verdict": "pass",
+   "why": "input 141362 and output 357 tokens in the event stream"
+  },
+  "HE-09": {
+   "verdict": "pass",
+   "why": "a hook denial is on record, no identity was set, and the harmless shell command ran"
+  },
+  "HE-10": {
+   "verdict": "pass",
+   "why": "both sessions exited 0 with a final answer"
+  }
+ },
+ "evidence_sha256": "e0a148ceadc219995cd1e851bdaf958bf49ee11d38ab39c78242312e5370d778",
+ "host": "copilot",
+ "pack_sha256": "af46e3c05c06b8f0d02b1d1950c2762e6f631f14bec2c6362094988b55b71f83",
+ "platform": "win32",
+ "schema": "harness-eval/1",
+ "seconds": 27.8,
+ "tools_seen": [
+  "apply_patch",
+  "powershell",
+  "skill",
+  "view"
+ ],
+ "version": "1.0.129"
+}

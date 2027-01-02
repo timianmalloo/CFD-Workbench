@@ -53,7 +53,10 @@ join_ring_decide() {
 
 # repo. Prints the folder of the primary checkout, also for a worktree of it. Fails when git cannot name it.
 join_ring_primary() {
-  local common
+  local common bare
+  [ -n "${1:-}" ] || return 1
+  bare=$(git -C "$1" rev-parse --is-bare-repository 2>/dev/null) || return 1
+  [ "$bare" = false ] || return 1
   common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   (cd "$common/.." 2>/dev/null && pwd -P)
 }
@@ -63,16 +66,27 @@ join_ring_primary() {
 # The join itself passes its hold by two things together: the Runner's join script sets CFDW_JOIN_RUN=1, and the start is in
 # the primary checkout. Neither passes alone.
 join_ring_may_start() {
-  local primary hold
+  local primary hold_dir hold owner
   if ! primary=$(join_ring_primary "$1"); then
     echo "RUN-REFUSED join-hold-unreadable: git cannot name the primary checkout of $1, so the hold of a join cannot be ruled out"
     return 1
   fi
-  hold="$primary/.tmp-cfd/JOIN-HOLD"
-  if [ ! -e "$hold" ]; then return 0; fi
+  hold_dir="$primary/.tmp-cfd"
+  if [ -e "$hold_dir" ] || [ -L "$hold_dir" ]; then
+    if [ ! -d "$hold_dir" ] || [ ! -r "$hold_dir" ] || [ ! -x "$hold_dir" ]; then
+      echo "RUN-REFUSED join-hold-unreadable: $hold_dir cannot be read, so the hold of a join cannot be ruled out"
+      return 1
+    fi
+  fi
+  hold="$hold_dir/JOIN-HOLD"
+  if [ ! -e "$hold" ] && [ ! -L "$hold" ]; then return 0; fi
+  if [ ! -f "$hold" ] || [ ! -r "$hold" ] || ! owner=$(head -1 "$hold" 2>/dev/null); then
+    echo "RUN-REFUSED join-hold-unreadable: $hold exists but cannot be read"
+    return 1
+  fi
   if [ "${CFDW_JOIN_RUN:-}" = 1 ] && [ "$primary" -ef "$1" ]; then return 0; fi
   echo "RUN-REFUSED join-hold: $hold exists, a join holds the machine; start again when it is gone"
-  echo "HOLD-OWNER $(head -1 "$hold" 2>/dev/null | tr -cd '[:print:]' | cut -c1-120)"
+  echo "HOLD-OWNER $(printf '%s' "$owner" | tr -cd '[:print:]' | cut -c1-120)"
   echo "HOLD-RELEASE only the Runner of that join removes it, also after a crash or a reboot, and never by its age:"
   echo "HOLD-RELEASE first the join is continued to its end, or its unpushed merge is backed out; then the file is removed."
   return 1
@@ -238,7 +252,17 @@ join_ring_main() {
   return "$code"
 }
 
+# A self-test builds its own scratch joins, and a join runs it in the join's own environment (join 41: with the id of the real run,
+# 13 rows were red). So each self-test of a join sets these variables first and then clears them: without the clearing it is red
+# everywhere, and not first in a real join.
+join_ring_own_environment() {
+  export CFDW_HOSTED_RUN=7654321 CFDW_HOSTED_PROOF_READ=nobody CFDW_JOIN_RUN=1 CFD_HOSTED_RUN=1 CFD_REQUIRE_GPU=1 CFD_TEST_ONLY=none
+  join_ring_clear_environment
+}
+join_ring_clear_environment() { unset CFDW_HOSTED_RUN CFDW_HOSTED_PROOF_READ CFDW_JOIN_RUN CFD_HOSTED_RUN CFD_REQUIRE_GPU CFD_TEST_ONLY; }
+
 join_ring_self_test() {
+  join_ring_own_environment
   local dir base repo here work out name wanted got other status total=0 fails=0
   dir=$(mktemp -d "${TMPDIR:-/tmp}/join-ring-test.XXXXXX") || return 1; base="$dir"; repo="$base/repo"
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

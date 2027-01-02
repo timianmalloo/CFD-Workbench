@@ -132,7 +132,7 @@ public static class StudioBriefWalkTests
                 double[] sent = [.. fields.GetProperty("operatingTargets").EnumerateArray().Select(t => t.GetProperty("speedKn").GetDouble())];
                 if (!sent.SequenceEqual(speeds)) wrong.Add($"{name}: the packet has the speeds {string.Join(", ", sent)}, the brief {string.Join(", ", speeds)}");
                 foreach (var (key, value) in new[] { ("loadN", compiled.LoadN), ("depthM", compiled.DepthM), ("maxSpanM", compiled.MaxSpanM), ("targetAreaM2", compiled.TargetAreaM2) })
-                    if (Math.Abs(fields.GetProperty(key).GetDouble() / value - 1) > 5e-4) wrong.Add($"{name}: the packet has another {key}");
+                    if (!(Math.Abs(fields.GetProperty(key).GetDouble() / value - 1) <= 5e-4)) wrong.Add($"{name}: the packet has another {key}");
 
                 // The stored document says what the brief says.
                 var document = studio.ActiveFoilReq!;

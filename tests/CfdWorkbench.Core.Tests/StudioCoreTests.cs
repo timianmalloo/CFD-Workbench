@@ -406,7 +406,7 @@ internal static class StudioCoreTests
         var old = Read(doc, before);
         var narrative = StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(old, "r1", 0.88, 0.08, 9.7, LocalVCritKnots: 24, LocalTakeoffKnots: 8));
         Must(old.FindObjective("cavitation_ceiling")!.Tag is { Kind: "@defaulted", Rationale: "Not known whether you stated it" } && !narrative.FullPlainText.Contains("28", StringComparison.Ordinal), narrative.FullPlainText);
-        Must(narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen").Status == "Computed" && narrative.GoalEvaluations.Single(r => r.GoalName == "Takeoff speed").Status == "Met", "the other goal still judges");
+        Must(narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen").Status == "Computed" && narrative.GoalEvaluations.Single(r => r.GoalName == "Lowest speed").Status == "Met", "the other goal still judges");
         Must(RevisionGoalTargets.FromFoilReq2(old).Defaulted.Contains("vcrit_kn"), "the scorecard shows it and judges nothing");
         Must(Read(doc, new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero)).FindObjective("cavitation_ceiling")!.Tag.Kind == "@stated", "a goal of today is the person's");
         var other = doc with { Objectives = [.. doc.Objectives.Select(o => o.Key == "cavitation_ceiling" ? o with { Quantity = new(24, "kn") } : o)] };
@@ -1626,6 +1626,12 @@ internal static class StudioCoreTests
                 var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek").Command!;
                 var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 2.0").Command!;
                 Must(!a.UnfreezeThickness && b.UnfreezeThickness, "Wing.UnfreezeThickness must perturb thickness unlock");
+            },
+            ["Solve.SquaredTipMillimetres"] = () =>
+            {
+                var a = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve confirm").Command!;
+                var b = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve confirm --squared-tip 4.6").Command!;
+                Must(a.SquaredTipMillimetres is null && b.SquaredTipMillimetres == 4.6, "Solve.SquaredTipMillimetres must carry the distance a person agreed to");
             },
             ["Wing.MaxDeflectionPercentSpan"] = () =>
             {

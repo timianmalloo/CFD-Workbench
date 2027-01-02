@@ -79,17 +79,18 @@ public static class SolverSetupProjection
         RouteDefinition? route,
         HostSurveyFact? survey,
         IReadOnlyList<SetupFactEnvelope> facts,
+        ReadRegistration now,
         string? sessionId = null,
         bool hasApiKey = false,
         IReadOnlySet<string>? shownTermsIds = null)
     {
-        var state = StepSelector.DeriveSessionState(route, survey, facts, sessionId);
-        var statusSummary = StepSelector.DeriveSolverStatus(route, survey, facts, sessionId);
+        var state = StepSelector.DeriveSessionState(route, survey, facts, now, sessionId);
+        var statusSummary = StepSelector.DeriveSolverStatus(route, survey, facts, now, sessionId);
         var assistantStatus = SetupAssistantValidator.OfflineStatus(hasApiKey);
 
         var surveyLines = BuildSurveyLines(survey, route, state);
         var otherRoutes = BuildOtherRoutes(survey, route);
-        var railItems = BuildRailItems(route, survey, facts, state, sessionId);
+        var railItems = BuildRailItems(route, survey, facts, now, state, sessionId);
         var currentCard = BuildCurrentCard(route, state, survey?.Arch, shownTermsIds);
 
         IReadOnlyList<string> clickPath = [];
@@ -187,7 +188,7 @@ public static class SolverSetupProjection
         if (survey.Os == SetupOs.Windows)
         {
             string wslText = survey.WslAvailable == true
-                ? $"Turned on (WSL {survey.WslDefaultVersion ?? 2})"
+                ? survey.VirtualMachineService == false ? SetupRunCopy.WslPartMissing : "Turned on"
                 : survey.WslAvailable == false ? "Not turned on yet" : "Not recorded";
             rows.Add(("WSL (Windows' built-in Linux)", wslText));
         }
@@ -214,7 +215,7 @@ public static class SolverSetupProjection
     private static IReadOnlyList<SolverSetupRailItem> BuildRailItems(
         RouteDefinition? route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         SetupSessionState state,
         string? sessionId)
     {
@@ -224,7 +225,7 @@ public static class SolverSetupProjection
         {
             var step = route.Steps[i];
             StepRailStatus status;
-            if (state.Ready || (survey is not null && StepSelector.IsStepDone(route, step.Id, survey, facts, sessionId)))
+            if (state.Ready || (survey is not null && StepSelector.IsStepDone(route, step.Id, survey, facts, now, sessionId)))
                 status = StepRailStatus.Done;
             else if (state.ActiveStepId == step.Id)
                 status = state.Screen switch

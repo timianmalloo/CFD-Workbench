@@ -48,7 +48,11 @@ public static class CfdCaseModels
     public static TypedCaseModel Wing(AuthoringSession session, CfdBackendKind backend, OperatingPoint op, WaterRecord water)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var snapshot = session.Snapshot();
+        return Wing(session.Snapshot(), backend, op, water);
+    }
+
+    private static TypedCaseModel Wing(SessionView snapshot, CfdBackendKind backend, OperatingPoint op, WaterRecord water)
+    {
         var parsed = FoilSource.Parse(snapshot.Source);
         var profiles = parsed.Authored().Assignments.Select(a => a.ProfileIdentity).ToArray();
         string evaluator = Evaluator.IdFor(snapshot.Source);
@@ -68,20 +72,32 @@ public static class CfdCaseModels
     public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
     {
         var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
-        var stlForBounds = resolvedMesh.Mesher == MeshGenerator.Structured
-            ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
-            : CfdCasePipelineService.BuildWingStl(session);
-        var c = StlExport.Check(stlForBounds.Bytes);
+        ArgumentNullException.ThrowIfNull(session);
+        var snapshot = session.Snapshot();   // once: the bounds and the identity are of the same wing
+        var stlForBounds = CfdCasePipelineService.WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: resolvedMesh.Mesher == MeshGenerator.Structured);
         var wallTreatment = resolvedMesh.Mesher == MeshGenerator.Structured && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
             ? WallTreatmentKind.SpaldingAllYPlus
             : WallTreatmentKind.WallResolved;
-        return Wing(session, CfdBackendKind.OpenFoamEsi, op, water) with
+        return Wing(snapshot, CfdBackendKind.OpenFoamEsi, op, water) with
         {
-            Bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0),
+            Bounds = BoundsOf(stlForBounds),
             Mesh = resolvedMesh,
             WallTreatment = wallTreatment
         };
     }
+
+    private static WingBounds BoundsOf(StlExportResult stl)
+    {
+        var c = StlExport.Check(stl.Bytes);
+        return new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0);
+    }
+
+    /// <summary>The structured wing case that <see cref="WingRun"/> makes at a saved run's conditions, from its record and its revision's bytes: for its mesh hash.</summary>
+    internal static TypedCaseModel WingOf(CfdRunRecord run, byte[] source) =>
+        new(run.Inputs, run.Reference, BoundsOf(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm)), run.Water, run.Op, run.BackendPin)
+        {
+            Mesh = StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(run.Op.Speed, run.Water.Nu, run.Op.AlphaDeg) }
+        };
 
     /// <summary>
     /// The 2D-section case (Ruling 317) of authored station <paramref name="station"/>: the station's .dat section

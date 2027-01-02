@@ -468,7 +468,7 @@ internal static class SweepTests
     private static void NearRel(double expected, double actual, double relTol, string label)
     {
         double scale = Math.Max(1.0, Math.Abs(expected));
-        if (Math.Abs(expected - actual) > relTol * scale)
+        if (!(Math.Abs(expected - actual) <= relTol * scale))
             throw new InvalidOperationException($"{label}: expected {expected:R}, actual {actual:R}");
     }
 

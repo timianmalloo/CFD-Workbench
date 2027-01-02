@@ -33,7 +33,7 @@ public sealed record StudioVerdictScreens(IReadOnlyList<StudioFlaggedSpeed> Flag
     /// verdict is on the view, and it changes neither its speed nor its values.
     /// </summary>
     public static StudioVerdictScreens Take(StudioVerdictRequest request, StudioLocalEvaluation verdict, CancellationToken cancellation = default) =>
-        Take(request, new StudioLocalPoint.Shape(request.FoilDslBytes, cancellation), verdict, cancellation);
+        Take(request, StudioLocalPoint.Shape.Of(request.FoilDslBytes, cancellation), verdict, cancellation);
 
     internal static StudioVerdictScreens Take(StudioVerdictRequest request, StudioLocalPoint.Shape shape, StudioLocalEvaluation verdict, CancellationToken cancellation)
     {

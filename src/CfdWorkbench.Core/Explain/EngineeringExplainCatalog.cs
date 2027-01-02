@@ -324,7 +324,7 @@ public static class EngineeringExplainCatalog
             "Riding Physics",
             "Minimum water speed at which the wing supports 1g vertical system weight within the attached-flow maximum lift envelope.",
             "Determines how early a rider lifts onto foil in light wind bumps or small swell without exhausting leg pumping energy.",
-            "Compare Takeoff speed across revisions in the Goal Scorecard; lower takeoff speed by adding projected area or moderate positive camber.",
+            "Compare the lowest speed across revisions in the Goal Scorecard; lower takeoff speed by adding projected area or moderate positive camber.",
             "V_stall = sqrt(2 * W / (rho * S * CL_max)) [kn]",
             "hydrodynamics"),
         new(

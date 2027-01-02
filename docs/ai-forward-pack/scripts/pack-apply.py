@@ -159,13 +159,50 @@ def _refresh_legacy_ownership(value):
     elif isinstance(value, list):
         for item in value:
             _refresh_legacy_ownership(item)
+        agy = "write_to_file|replace_file_content|multi_replace_file_content"
+        _refresh_matcher(value, launcher + "../scripts/coord-core.py hook --host agy", agy, "edit_file|write_file|" + agy)
+        grok = "Write|Edit|MultiEdit|NotebookEdit|{}write_file|edit_file|search_replace"
+        _refresh_matcher(value, launcher + "--caller-cwd ../scripts/coord-core.py hook --host grok",
+                         grok.format(""), grok.format("write|"))
+
+
+def _refresh_matcher(entries, command, old, new):
+    """HOST-V: a matcher we emitted misses a write tool the host has now (Antigravity up to revision 121,
+    Grok's `write` up to 123).
+
+    Only our handler moves. A handler somebody added to the same entry keeps the matcher it had."""
+    for entry in list(entries):
+        if not isinstance(entry, dict) or entry.get("matcher") != old or not isinstance(entry.get("hooks"), list):
+            continue
+        ours = [item for item in entry["hooks"] if isinstance(item, dict) and item.get("command") == command]
+        theirs = [item for item in entry["hooks"] if item not in ours]
+        if ours and theirs:
+            entry["hooks"] = theirs
+            entry = dict(entry, hooks=ours)
+            entries.append(entry)
+        if ours:
+            entry["matcher"] = new
 
 
 def merge_hook_ownership(current_text):
     """Refresh existing native opt-ins only; never create or enable an ownership hook."""
     config = json.loads(merge_claude_settings('{"hooks":{}}', current_text))
     _refresh_legacy_ownership(config)
+    _add_codex_identity_guard(config)
     return json.dumps(config, indent=2) + "\n"
+
+
+def _add_codex_identity_guard(config):
+    """Revision 125: a Codex hook file that already runs our lease guard gains the git-identity guard.
+
+    It goes last, so the entries the user approved keep their place and definition. Any other file is left
+    alone. Codex asks the user to approve the new entry before it runs."""
+    launcher = "git -c alias.aif-hook=!sh aif-hook docs/ai-forward-pack/hooks/run-hook.sh "
+    entries = config["hooks"].get("PreToolUse", [])
+    commands = [handler.get("command") for entry in entries for handler in entry["hooks"]]
+    guard = launcher + "dispatch.py --host codex --event PreToolUse"
+    if launcher + "--caller-cwd ../scripts/coord-core.py hook --host codex" in commands and guard not in commands:
+        entries.append({"matcher": "Bash", "hooks": [{"type": "command", "command": guard, "timeout": 10}]})
 
 
 def merge_claude_settings(source_text, current_text=None):
@@ -767,7 +804,7 @@ class Applier(object):
             self.place("bundle", f, os.path.join(dp, f), read(os.path.join(self.pack, f)))
         hooks = os.path.join(self.pack, "adapters", "hooks")
         for f in ("dispatch.py", "reread-guard.py", "session-start.py", "mail-doorbell.py", "heartbeat.py", "coord_identity.py",
-                  "owner-review-gate.py", "git-identity-guard.py", "run-hook.sh", "copilot.ai-forward-hooks.json",
+                  "owner-review-gate.py", "git-identity-guard.py", "shell-shape-guard.py", "run-hook.sh", "copilot.ai-forward-hooks.json",
                   "README.md"):
             self.place("hooks", "adapters/hooks/" + f, os.path.join(dp, "hooks", f), read(os.path.join(hooks, f)))
         self.place("hooks", "adapters/hooks/copilot.ai-forward-hooks.json",

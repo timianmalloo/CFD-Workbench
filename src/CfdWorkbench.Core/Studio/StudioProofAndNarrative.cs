@@ -198,7 +198,7 @@ public static class StudioNarrativeBuilder
                 : (input.LocalTakeoffKnots is not null ? "Computed" : "Pending");
             string qual = input.LocalWords?.LowestSpeed ?? (input.LocalTakeoffKnots is null ? "Not computed: the brief gives no load." // COPY-2449
                 : "The lowest speed inside the lift method. Stall is not modelled; the real lowest speed may be higher.");
-            rows.Add(new StudioGoalEvaluationRow("Takeoff speed", targetDisp, localDisp, null, null, qual, status));
+            rows.Add(new StudioGoalEvaluationRow("Lowest speed", targetDisp, localDisp, null, null, qual, status));
         }
 
         double? targetCavKn = CavitationTargetKnots(input.FoilReq);

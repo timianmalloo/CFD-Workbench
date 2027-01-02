@@ -72,7 +72,7 @@ internal static class TruthfulValuesTests
         {
             var at = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, depthRefMeters: depth, water: water);
             double expected = Math.Sqrt(2 * (101_325.0 + water.Rho * OperatingPoints.Gravity * depth - water.Pv) / (water.Rho * -at.MinCp!.Value)) / 0.5144444444444445;
-            if (at.Provenance.DepthRefMeters != depth || Math.Abs(at.MinVCritKnots!.Value - expected) > 1e-6)
+            if (at.Provenance.DepthRefMeters != depth || !(Math.Abs(at.MinVCritKnots!.Value - expected) <= 1e-6))
                 wrong.Add(FormattableString.Invariant($"a stated depth of {depth} m became {at.Provenance.DepthRefMeters} m, {at.MinVCritKnots:0.000} kn for {expected:0.000} kn"));
         }
         Equal("", string.Join("; ", wrong), "stated depths that were replaced");
@@ -112,7 +112,7 @@ internal static class TruthfulValuesTests
                     if (near[i] < 0) negative++;
                     double width = Math.Abs(strips[i].YHigh!.Value - strips[i].YLow!.Value);
                     double expected = near[i] / width + q * strips[i].Chord * strips[i].CdNcrit4.Value!.Value;
-                    if (Math.Abs(expected - arrow.DragPerMeterN) > 1e-6 * Math.Max(1, Math.Abs(expected)))
+                    if (!(Math.Abs(expected - arrow.DragPerMeterN) <= 1e-6 * Math.Max(1, Math.Abs(expected))))
                         hidden.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}, {alpha}°, span {arrow.Eta:0.00}: {arrow.DragPerMeterN:0.00} N/m for {expected:0.00}"));
                 }
             }

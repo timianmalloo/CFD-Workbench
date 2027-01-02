@@ -176,7 +176,10 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
-    private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    // Shared by all views: the key names everything that a verdict depends on, so the same shape, brief and speed are worked out once. UI thread only.
+    private static readonly Dictionary<StudioVerdictQuestion, StudioLocalEvaluation> localEvalCache = [];
+
+    internal static void ForgetVerdicts() => localEvalCache.Clear();
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
     private StudioTerminalHistory terminalHistory = new();
 
@@ -193,9 +196,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioSimReqGrillStep? activeSimReqStep;
     private StudioEditGrillSession? activeEditGrill;
     private PendingStudioByokConsent? pendingByokConsent;
-    private (string SurfaceHash, string Summary)? assistantVerdictOverride;
     private (string LabelA, byte[] BytesA, string SurfaceHashA, string LabelB, byte[] BytesB, string SurfaceHashB)? activeRevisionComparison;
-    private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
     private string? suppressedLocalPreviewSurfaceHash;
     private bool restoreFlowInFlight;
@@ -211,7 +212,6 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Builds the local section solver for a flow result, off the window's thread; a check swaps in one it holds or refuses.</summary>
     internal Func<byte[], FlowArtifactProvenance, Task<(StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable)>> SectionSolverFactory { get; set; } =
         (foil, at) => StudioSectionCpPlotView.CreateLocalSolver(foil, at);
-    private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
     private bool samplingVelocity;
@@ -347,8 +347,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopLiveGpuFlow(restoreStaticPreview: false);
             ProjectTitleText.Text = "CFD Studio";
             RevisionChipText.Text = "No wing";
-            StopVerdict();
-            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
+            ForgetVerdict();
             lastObservedSurfaceHash = null;
             FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
@@ -419,12 +418,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.IsFlowStale = bundleStale;
         FlowViewport.CandidateSurface = reviewSurface ?? ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
-        if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
+        if (latestLocalEval is null)
         {
             bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
-            StopVerdict();
-            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-            FlowViewport.StiffnessGhost = null;
+            // A run for this very question goes on: a refresh in its time must not begin it again.
+            if (verdictRun?.Question != QuestionNow?.Local) ForgetVerdict();
             if (studioActive && !executingStudioMutation)
                 _ = WorkOutVerdictAsync();
         }
@@ -462,7 +460,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage2GrillCard.IsVisible = state == StudioUxState.CfdGrilling;
         EditGrillCard.IsVisible = activeEditGrill is not null && state is not (StudioUxState.Grilling or StudioUxState.CfdGrilling);
 
-        FlowViewport.IsLoading = state == StudioUxState.Running;
+        ShowPreviewProgress();
         FlowViewport.IsFlowStale = !IsLiveGpuActive && (state == StudioUxState.Stale ||
             (latestFlowBundle is not null &&
              controller?.Inspection is { } insp &&
@@ -563,6 +561,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool stale = controller?.Inspection is { } insp &&
                      !string.Equals(bundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
         FlowViewport.IsFlowStale = stale;
+        if (latestLocalEval is null) _ = WorkOutVerdictAsync();   // a result that arrives behind another view is judged too
         RebuildNarrative();
         SetUxState(stale ? StudioUxState.Stale : StudioUxState.Complete);
         RefreshAllSurfaces();
@@ -909,8 +908,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (lowerVerb == "/verdict")
         {
             SetRightSurface(StudioRightSurface.Verdict);
-            await WorkOutVerdictAsync();
-            SetRightSurface(StudioRightSurface.Verdict);
+            var asked = QuestionNow?.Local;
+            var stands = WorkOutVerdictAsync();
+            bool fresh = !stands.IsCompleted;   // a run that ends draws the surface itself
+            var end = await stands;
+            if (end.Value is null || asked != QuestionNow?.Local)
+                return FailNaturalLanguageTurn(text, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
+            if (!fresh || ActiveRightSurface != StudioRightSurface.Verdict) SetRightSurface(StudioRightSurface.Verdict);
             bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
             bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
             if (!forceOffline && (forceAssistant || IsGuidedByokReady()))
@@ -961,7 +965,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" } confirming)
         {
             ApplyStatedWater(confirming);   // FR-172: /solve confirm --water fresh answers the setup, then confirms it
-            var confirmed = await ConfirmSimReqSetupAsync();
+            var confirmed = await ConfirmSimReqSetupAsync(confirming.SquaredTipMillimetres is { } mm && controller?.Inspection?.Authored.Binding.SurfaceHash is { } wing ? new SquaredTipConsent(wing, mm / 1000) : null);
             if (!confirmed.Succeeded) RecordDecision("solve.confirm", "refused", text, confirmed.ReceiptLine, sw.Elapsed.TotalMilliseconds);
             return confirmed;
         }
@@ -1005,7 +1009,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         if (parsed.Command is StudioSlashCommand.Edit or StudioSlashCommand.Tweak or StudioSlashCommand.Solve)
-            _ = RecordDecisionWithVerdictAsync(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
+            RecordDecision(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
         else if (parsed.Command is StudioSlashCommand.Visualize visRecorded)
             RecordDecision(
                 "visualize",
@@ -2237,7 +2241,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         return planOutcome;
     }
 
-    private async Task DeclineByokConsentAsync()
+    /// <summary>A prepared request holds the figures of one question. When that is no longer the one on the screen, it goes, and nothing of it is sent.</summary>
+    private bool DropOlderConsent()
+    {
+        if (pendingByokConsent?.Question is not { } asked || asked == QuestionNow) return false;
+        _ = DeclineByokConsentAsync(StudioVerdictWords.RequestIsOlder);
+        return true;
+    }
+
+    private async Task DeclineByokConsentAsync(string msg = "Cancelled assistant request before sending.")
     {
         if (pendingByokConsent is not { } pending)
             return;
@@ -2251,7 +2263,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (controller is not null)
             await controller.Assistant.RecordDeclinedAsync(pending.Call);
 
-        const string msg = "Cancelled assistant request before sending.";
         AppendStreamEntry("assistant-consent", pending.PromptLabel, msg);
         OnStatusReported?.Invoke(new StatusReport(msg));
         if (IsVisible)
@@ -2261,6 +2272,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     private async Task ConfirmByokConsentAsync()
     {
         if (isSubmittingCommand || pendingByokConsent is not { } pending || controller is null)
+            return;
+        if (DropOlderConsent())   // the last look before the send
             return;
 
         isSubmittingCommand = true;
@@ -2525,13 +2538,13 @@ public sealed partial class StudioWorkspaceView : UserControl
                     verdict.Call.Payload.PayloadSha256,
                     verdict.Ledger,
                     cancellation: busyCts.Token);
-                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal))
+                // An answer belongs to the question that it was asked for. A later one keeps its own words.
+                bool stillAsked = verdict.Question == QuestionNow;
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal) && stillAsked)
                 {
                     string cleanProse = SanitizeUserText(reply.Text);
-                    string curHash = latestLocalEval?.SurfaceHash ?? "";
-                    assistantVerdictOverride = (curHash, cleanProse);
-                    if (latestNarrative is not null)
-                        latestNarrative = latestNarrative with { QualitativeAndQuantitativeSummary = cleanProse };
+                    assistantSummary = (verdict.Question!, cleanProse);
+                    RebuildNarrative();
                     RefreshVerdictSurface();
                     const string vMsg = "Updated assessment summary with grounded assistant explanation.";
                     AppendStreamEntry("assistant-verdict", verdict.PromptLabel, vMsg);
@@ -2540,7 +2553,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 }
                 else
                 {
-                    const string withheldMsg = "Assistant narrative reply was withheld or unavailable; kept deterministic assessment.";
+                    string withheldMsg = stillAsked ? "Assistant narrative reply was withheld or unavailable; kept deterministic assessment." : StudioVerdictWords.AnswerIsOlder;
                     AppendStreamEntry("refusal", verdict.PromptLabel, withheldMsg);
                     OnStatusReported?.Invoke(new StatusReport(withheldMsg, ReportKind.Warning));
                     OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "verdict", withheldMsg, RefusalCode: reply.ErrorCode ?? "AI-WITHHELD"));
@@ -2554,6 +2567,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                     explainPending.Prepared,
                     explainPending.Call.Payload.PayloadSha256,
                     cancellation: busyCts.Token);
+                if (explainPending.Question != QuestionNow)
+                {
+                    FailNaturalLanguageTurn(explainPending.PromptLabel, "AI-BASE-DRIFT", StudioVerdictWords.AnswerIsOlder, showCfg: false);
+                    return;
+                }
                 string curHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
                 string? hashTag = curHash.Length >= 8
                     ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {curHash[..8]}"
@@ -2812,18 +2830,20 @@ public sealed partial class StudioWorkspaceView : UserControl
             return emptyFail;
         }
 
-        await WorkOutVerdictAsync();
+        // Only the assistant reads the verdict; the program's own explanation answers at once.
+        if (!explain.ForceOffline && IsGuidedByokReady()) await WorkOutWholeVerdictAsync();
         if (controller?.Inspection is null) return new StudioCommandOutcome(false, false, "explain", "The hydrofoil was closed.", RefusalCode: "DOC-EMPTY");
         var snap = controller.ActiveSession.Snapshot();
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var report = StudioExplainBuilder.BuildFromBytes(
             snap.Source,
             explain.Topic,
-            activeFoilReq,
+            BriefAsTyped,
             revLabel);
 
         if (!explain.ForceOffline && IsGuidedByokReady())
         {
+            var asked = QuestionNow;
             var flow = ActiveFreshFlowBundle();
             var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, ShownProof());
             var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
@@ -2848,6 +2868,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopStudioBusy();
             }
 
+            if (asked != QuestionNow)
+                return FailNaturalLanguageTurn(displayCommand, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
             if (prepared.Guided?.Call is { } call)
             {
                 if (pendingByokConsent is not null)
@@ -2855,7 +2877,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
                 string offlineCmd = BuildOfflineExplainCommand(explain.Topic);
                 ShowByokConsentCard(
-                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd),
+                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd) { Question = asked },
                     "Review redacted design explanation request before sending once.");
                 const string consentMsg = "Prepared redacted design explanation request. Confirm Send or click Show offline /explain.";
                 AppendStreamEntry("assistant-consent", displayCommand, consentMsg);
@@ -2913,14 +2935,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!controller.Assistant.HasApiKey)
             return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
 
-        await WorkOutVerdictAsync();
+        var end = await WorkOutWholeVerdictAsync();
         if (latestLocalEval is null || controller is null)
-            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
+            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
 
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
+        var asked = QuestionNow;
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
         StartStudioBusy(
@@ -2939,6 +2962,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             StopStudioBusy();
         }
 
+        if (asked != QuestionNow)
+            return FailNaturalLanguageTurn(commandLabel, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
         if (prepared.Guided?.Call is not { } call)
         {
             string blockMsg = prepared.Guided?.Blocked?.Message ?? "Assistant model is not evaluated or eligible yet.";
@@ -2947,7 +2972,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call),
+            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call) { Question = asked },
             "Review redacted assessment summary request before sending once.");
         const string msg = "Prepared redacted verdict explanation request. Confirm Send in the left stream.";
         AppendStreamEntry("assistant-consent", commandLabel, msg);
@@ -3162,26 +3187,28 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RebuildNarrative()
     {
-        narrativeUnits = DisplayUnits;
-        if (latestLocalEval is null)
+        if (latestLocalEval is not { } local || QuestionNow is not { } asked)
         {
-            latestNarrative = null;
+            narrated = null;
             return;
         }
 
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
+        // Beside a 3D result the local side is taken at the point of that run. Until it is there, and when it never comes, the row says so.
+        if (flow is not null && input is { LocalGlideLd: null, LocalDragNotAssessed: null })
+            input = input with { LocalDragNotAssessed = IsEstimatingAtFlow ? StudioVerdictWords.WorkingOut : "not computed" };
         var built = StudioNarrativeBuilder.BuildNarrative(input);
-        if (assistantVerdictOverride is { } over &&
-            string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
-        {
-            built = built with { QualitativeAndQuantitativeSummary = over.Summary };
-        }
-        latestNarrative = built;
+        if (assistantSummary is { } over && over.Question == asked)
+            built = built with { QualitativeAndQuantitativeSummary = over.Text };
+        narrated = (asked, local, DisplayUnits, controller?.CurrentRevisionOrdinal ?? 0, built);
     }
 
-    private (string FlowHash, StudioLocalEvaluation? Estimate)? localAtFlow;
+    private (string FlowHash, bool Done, StudioLocalEvaluation? Estimate)? localAtFlow;
+
+    /// <summary>True until the local estimate at the point of the shown 3D run is there.</summary>
+    internal bool IsEstimatingAtFlow => localAtFlow is { Done: false };
 
     /// <summary>The local estimate at the shown flow's own point. The first ask starts it and answers null; the verdict is written again when it is there.</summary>
     private StudioLocalEvaluation? LocalAtFlow(FlowArtifactBundle? flow)
@@ -3191,24 +3218,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         byte[] source;
         try { source = controller.ActiveSession.Snapshot().Source; }
         catch (ContractError) { return null; }   // an earlier estimate came back after the foil was closed
-        localAtFlow = (flow.ContentHash, null);
+        localAtFlow = (flow.ContentHash, false, null);
         _ = Task.Run(() =>
         {
-            try
+            StudioLocalEvaluation? estimate = null;
+            try { estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance); }
+            catch (Exception) { }   // the verdict then says beside the 3D result that there is no local one; no error may leave it at "working out"
+            Dispatcher.UIThread.Post(() =>
             {
-                var estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (localAtFlow?.FlowHash != flow.ContentHash) return;
-                    localAtFlow = (flow.ContentHash, estimate);
-                    RebuildNarrative();
-                    RefreshAllSurfaces();
-                }, DispatcherPriority.Background);
-            }
-            catch (ContractError)
-            {
-                // The verdict then shows the 3D result without a local one beside it.
-            }
+                if (localAtFlow?.FlowHash != flow.ContentHash) return;
+                localAtFlow = (flow.ContentHash, true, estimate);
+                RebuildNarrative();
+                RefreshAllSurfaces();
+            }, DispatcherPriority.Background);
         });
         return null;
     }
@@ -3486,7 +3508,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             if (TryRejectWhileStudioBusy(out _))
                 return;
-            _ = ConfirmSimReqSetupAsync();
+            _ = ConfirmSimReqSetupAsync(stage2Offer);
         };
         Stage2CancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("no");
         Stage2OtherApplyButton.Click += async (_, _) => await SubmitStage2OtherInputAsync();
@@ -5079,93 +5101,33 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.ShowSlicePlane = slicePlane;
     }
 
-    private void RefreshLocalFlowPreview()
-    {
-        if (controller?.Inspection is not { } inspection)
-        {
-            if (FlowViewport.Bundle is { IsLocalSynthesis: true })
-            {
-                FlowViewport.Bundle = null;
-                FlowViewport.IsFlowStale = false;
-            }
-            return;
-        }
-
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight || reviewSurface is not null)
-            return;
-
-        if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
-            return;
-
-        string currentSurfaceHash = inspection.Authored.Binding.SurfaceHash ?? "";
-        if (string.IsNullOrEmpty(currentSurfaceHash))
-            return;
-
-        if (string.Equals(suppressedLocalPreviewSurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
-
-        if (FlowViewport.Bundle is { IsLocalSynthesis: true } existing &&
-            string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
-
-        try
-        {
-            var snapshot = controller.ActiveSession.Snapshot();
-            if (snapshot.Source is not { Length: > 0 } || string.IsNullOrEmpty(snapshot.SurfaceHash))
-                return;
-
-            double speedKn = 16.0;
-            double alphaDeg = 3.5;
-            double? loadN = null;
-            // The depth of the verdict: the stated one, else the preset of the discipline.
-            double depthM = VerdictRequest() is { } request ? StudioLocalPoint.DepthOf(request).Meters : 0.45;
-
-            if (StandingWingBrief is { } wb)
-            {
-                if (wb.OperatingTargets.Count > 0)
-                    speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
-                loadN = wb.LoadN;
-                depthM = wb.DepthM;
-            }
-            else if (latestLocalEval is { } local &&
-                     string.Equals(local.SurfaceHash, snapshot.SurfaceHash, StringComparison.Ordinal))
-            {
-                speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
-                alphaDeg = local.AlphaDeg;
-            }
-
-            FlowViewport.Bundle = LocalFlowBundleSynthesizer.Synthesize(
-                snapshot.Source,
-                snapshot.AcceptedId,
-                snapshot.SurfaceHash,
-                speedKnots: speedKn,
-                alphaDeg: alphaDeg,
-                targetLoadNewtons: loadN,
-                depthRefMeters: depthM);
-            FlowViewport.IsFlowStale = false;
-        }
-        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
-        {
-            // Keep CandidateSurface 3D mesh fallback when transient geometry cannot be synthesized.
-        }
-    }
-
     private void RefreshAllSurfaces()
     {
         KeepVerdictCurrent();
-        if (narrativeUnits != DisplayUnits) RebuildNarrative();
+        DropOlderConsent();
         RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
-        var shownProof = ShownProof();
-        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
-        ShowProofTip(shownProof);
-        RefreshSetupStaleBand(shownProof);
+        RefreshProof();
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
         if (Stage1GrillCard.IsVisible) RefreshStage1GrillCard();
         if (Stage2GrillCard.IsVisible) RefreshStage2GrillCard();
         if (EditGrillCard.IsVisible) RefreshEditGrillCard();
+        RefreshActiveSurface();
+        drawn = (QuestionNow, latestLocalEval);
+    }
+
+    private void RefreshProof()
+    {
+        var shownProof = ShownProof();
+        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
+        ShowProofTip(shownProof);
+        RefreshSetupStaleBand(shownProof);
+    }
+
+    private void RefreshActiveSurface()
+    {
         if (ActiveRightSurface == StudioRightSurface.Table) RefreshTableSurface();
         if (ActiveRightSurface == StudioRightSurface.Verdict) RefreshVerdictSurface();
     }
@@ -5239,7 +5201,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// confirmed (P3), and the points then solve one after another (<see cref="SolvePlanAsync"/>). Without a solver the setup stays
     /// confirmed and the answer says what to do; nothing here claims a run that did not start.
     /// </summary>
-    public async Task<StudioCommandOutcome> ConfirmSimReqSetupAsync()
+    /// <param name="squaredTip">What the person agreed to: the wing and the distance that the button named, or by <c>/solve confirm --squared-tip</c> (Ruling 436).</param>
+    public async Task<StudioCommandOutcome> ConfirmSimReqSetupAsync(SquaredTipConsent? squaredTip = null)
     {
         if (IsSolveRunning || confirmingSolve || controller is { CfdRunInProgress: true })
             return FailSimReqConfirm(IsSolveRunning || confirmingSolve ? StudioCopy.SolveAlreadyRunning : StudioCopy.SolveRunningElsewhere, "STU-SOLVE-BUSY");
@@ -5247,7 +5210,20 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
-        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep);
+        confirmingSolve = true;
+        try
+        {
+            var measure = controller.MeasureTipAsync();
+            if (!measure.IsCompleted) OnStatusReported?.Invoke(new StatusReport(WingShapeCopy.Measuring));
+            await measure;
+        }
+        finally { confirmingSolve = false; }
+        if (controller.Inspection?.Authored.Binding.SurfaceHash is { } surface && WingShapeRule.SolveRefusal(surface, controller.TipShape, squaredTip) is { } unasked)
+        {
+            NameStage2Confirm();
+            return FailSimReqConfirm(unasked, WingShapeRule.RefusalCode);
+        }
+        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep, squaredTip);
         pendingSweep = null; // FR-162: a sweep asked on another surface or setup never rides on this confirm.
 
         var sw = Stopwatch.StartNew();
@@ -5286,7 +5262,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (IsLiveGpuActive)
             StopLiveGpuFlow(restoreStaticPreview: false);
         BeginSidePaneRun();
-        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
+        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId, squaredTip);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt));
         var outcome = new StudioCommandOutcome(true, false, "solve-confirm", receipt, AcceptedId: plan.AcceptedId, SurfaceHash: plan.SurfaceHash);
@@ -5326,8 +5302,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     private IReadOnlyList<SolvedPoint> solvedPoints = [];
 
     /// <summary>A point while it solves: what its strip says, its live monitor, and the flow shown before it.</summary>
-    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore)
+    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore, StudioVerdictQuestion? asked)
     {
+        public StudioVerdictQuestion? Asked { get; } = asked;
         public string Label { get; } = label;
         public FlowArtifactBundle? FlowBefore { get; } = flowBefore;
         public Stopwatch Clock { get; } = Stopwatch.StartNew();
@@ -5339,7 +5316,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     /// <summary>Solves the plan's points in order on this computer's solver, through the runner the command line uses too, and shows each
     /// while it solves. A stop, another foil or a point that could not start ends the plan.</summary>
-    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate, string? simReqId)
+    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate, string? simReqId, SquaredTipConsent? squaredTip)
     {
         using var stop = new CancellationTokenSource();
         solveCts = stop;
@@ -5353,7 +5330,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         try
         {
             await StudioPlanRunner.RunAsync(plan,
-                (build, progress, ct) => controller.RunCfdCaseAsync(substrate, build, null, progress, ct),
+                (build, progress, ct) => controller.RunCfdCaseAsync(substrate, build, null, progress, ct, squaredTip: squaredTip),
                 index => (current = StartPoint(plan, index, stop.Token)).Progress,
                 async result => await EndPointAsync(plan, result, current!, open, solved, simReqId) && !stop.IsCancellationRequested && stops == controller.CfdRunStops,
                 stop.Token);
@@ -5369,7 +5346,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private PointRun StartPoint(StudioSolvePlan plan, int index, CancellationToken stopped)
     {
-        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle);
+        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle, QuestionNow);
         if (FlowViewport.Bundle is { IsLocalSynthesis: true })
             FlowViewport.Bundle = latestFlowBundle;
         RunIterationText.Text = point.Label;
@@ -5464,8 +5441,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         // Ruling 336: the run's turn keeps the command it ran under, so an experiment stays labelled one wherever the run is read.
         string command = plan.Experiment ? StudioSolvePlan.ExperimentCommand : "/solve";
         AppendStreamEntry(kind, command, receipt, result.RunId?[..8]);
-        PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved), simReqId);
-        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan);
+        PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved, WingShapeRule.Flagged(result.Outcome?.Run.ShapeDeviation)), simReqId);
+        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan, asked: point.Asked);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt, report));
         return solved.Count == result.Index + 1;
@@ -5475,13 +5452,13 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// P4 and P5 once every point has ended: the solve is met only when all of them converged on a mesh that passed, the flow only with it.
     /// One fact per point, so each gate keeps every point's run and flow; they say the same, and the last decides the gate's state.
     /// </summary>
-    private static IReadOnlyList<StudioProofGateFact> SolveGates(StudioSolvePlan plan, List<SolvedPoint> solved)
+    private static IReadOnlyList<StudioProofGateFact> SolveGates(StudioSolvePlan plan, List<SolvedPoint> solved, bool offTheDesign)
     {
         if (solved.Count != plan.Points.Count) return [];
         bool converged = solved.TrueForAll(p => p.Converged), read = converged && solved.TrueForAll(p => p.Flow is not null);
         return
         [
-            .. solved.Select(p => SolveGate(plan, StudioProofGateIds.P4, converged ? StudioProofStatus.Met : StudioProofStatus.Refused, StudioCopy.SolveGate(converged), p)),
+            .. solved.Select(p => SolveGate(plan, StudioProofGateIds.P4, converged ? StudioProofStatus.Met : StudioProofStatus.Refused, StudioCopy.SolveGate(converged, offTheDesign), p)),
             .. solved.Select(p => SolveGate(plan, StudioProofGateIds.P5, read ? StudioProofStatus.Met : StudioProofStatus.Refused, StudioCopy.FlowGate(read), p)),
         ];
     }
@@ -6060,6 +6037,30 @@ public sealed partial class StudioWorkspaceView : UserControl
         Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
     }
 
+    /// <summary>What the confirm button says now; pressed, that is what the person agreed to.</summary>
+    private SquaredTipConsent? stage2Offer;
+
+    /// <summary>The confirm of a wing whose tip the mesh would square off names that, in place of the plain start (Ruling 436); the measure is made once a wing.</summary>
+    private void NameStage2Confirm()
+    {
+        var squared = controller?.SquaredTip;
+        stage2Offer = controller?.SquaredTipOffer;
+        Stage2ConfirmRunButton.Content = squared is null ? "Confirm & start solve" : WingShapeCopy.SolveSquared(squared);
+        if (activeSimReqStep is not { Ready: true }) return;
+        if (squared is not null) Stage2QuestionText.Text = WingShapeCopy.SetupSquared(squared);
+        else if (controller is { } open) _ = MeasureAsync(open);
+
+        async Task MeasureAsync(WorkbenchController measured)
+        {
+            var measure = measured.MeasureTipAsync();
+            string? ready = Stage2QuestionText.Text;
+            if (!measure.IsCompleted) Stage2QuestionText.Text = WingShapeCopy.Measuring;
+            bool changed = await measure;
+            if (Stage2QuestionText.Text == WingShapeCopy.Measuring) Stage2QuestionText.Text = ready;
+            if (changed && ReferenceEquals(controller, measured)) NameStage2Confirm();
+        }
+    }
+
     private void RefreshStage2GrillCard()
     {
         if (activeSimReqStep is null)
@@ -6128,6 +6129,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage2QuickAnswerButton.Content = quick.Label;
         Stage2QuickAnswerButton.IsVisible = !activeSimReqStep.Ready;
         Stage2ConfirmRunButton.IsEnabled = activeSimReqStep.Ready;
+        NameStage2Confirm();
     }
 
     private void PopulateStage2InteractiveOptions(StudioSimReqGrillStep step)
@@ -6286,7 +6288,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshTableSurface()
     {
-        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(activeFoilReq);
+        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(BriefAsTyped);
         // 1. Active Slice Station Readings (prefer solved 3D OpenFOAM RANS when fresh on active revision; otherwise badge Live GPU preview explicitly per E10)
         TableSliceRows.Children.Clear();
         var freshOpenFoam = ActiveFreshFlowBundle();
@@ -6378,15 +6380,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 AddKeyValueRow(TableComparisonRows, row.GoalName, GoalRowText(row));
             }
         }
-        else if (latestLocalEval is { } loc)
-        {
-            AddKeyValueRow(TableComparisonRows, "Local lift coefficient Cl", string.Create(CultureInfo.InvariantCulture, $"{loc.Cl:0.000} ({StudioOrchestrator.LocalPoint(loc)})"));
-            AddKeyValueRow(TableComparisonRows, "Local glide ratio L/D", (loc.GlideLd is { } ld ? string.Create(CultureInfo.InvariantCulture, $"{ld:0.0}") : loc.DragNotAssessed ?? "Pending") + $" ({StudioOrchestrator.LocalPoint(loc)})");
-            AddKeyValueRow(TableComparisonRows, "3D CFD result", "Not run yet");
-        }
         else
         {
-            TableComparisonRows.Children.Add(new TextBlock { Text = "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
+            TableComparisonRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : FailureNow ?? "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
         }
 
         // 4. Stiffness Sizing Rows (Ruling 329 D1 disclosure always shown above)
@@ -6411,7 +6407,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else
         {
-            TableStiffnessRows.Children.Add(new TextBlock { Text = "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
+            TableStiffnessRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
         }
 
         // 5. Item 28's revision compare, then item 16's plotted values (the compare is one of the plots).
@@ -6431,7 +6427,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         RefreshVerdictWords();
         if (latestNarrative is null)
         {
-            VerdictIntentText.Text = "Open or seed a hydrofoil to generate an assessment.";
+            VerdictIntentText.Text = IsWorkingOutVerdict ? "" : FailureNow ?? "Open or seed a hydrofoil to generate an assessment.";
             VerdictSummaryText.Text = IsWorkingOutVerdict ? "" : "No evaluation data available yet.";
             VerdictGoalRows.Children.Clear();
             VerdictActionsPanel.Children.Clear();
@@ -6580,6 +6576,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? OfflineFallbackLabel = null,
         StudioEditExecutionPlan? OfflineEditPlan = null)
     {
+        /// <summary>The question whose figures the request holds; null when it holds none.</summary>
+        public StudioVerdictQuestion? Question { get; init; }
+
         public sealed record InitialDecomp(
             string BriefText,
             PreparedAssistantCall Call,

@@ -67,7 +67,9 @@ internal static class SolverSetupVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var service = new SolverSetupService(storeDir);
+            // Which Linux is there is read for a named store too: one read of the registry, which starts and changes nothing.
+            var service = new SolverSetupService(storeDir,
+                registrationNow: SetupExecutor.ReadingFrom(ActionsFactory(SetupExecutorOptions.Product())));
 
             if (sub == "survey")
             {
@@ -86,6 +88,8 @@ internal static class SolverSetupVerb
                     hypervisorPresent = s.HypervisorPresent,
                     wslAvailable = s.WslAvailable,
                     wslDefaultVersion = s.WslDefaultVersion,
+                    virtualMachineService = s.VirtualMachineService,
+                    bootId = s.BootId,
                     wslDistros = s.WslDistros.Select(d => new { name = d.Name, state = d.State, version = d.Version, isDefault = d.IsDefault }).ToArray(),
                     recommendedRoute = res.RecommendedRoute?.Id,
                     availableRoutes = res.AvailableRoutes.Select(r => r.Id).ToArray(),
@@ -101,6 +105,15 @@ internal static class SolverSetupVerb
             {
                 var vm = service.Project(selectedRouteId: routeId, hasApiKey: false);
                 var st = vm.StatusSummary;
+                string? testWords = vm.RouteId is null or RouteCatalogue.WinWslOpenFoamId
+                    ? service.JudgeStoredTest() switch
+                    {
+                        StoredTest.CannotTell => SetupRunCopy.CannotTell,
+                        StoredTest.HasToRunAgain => storeDir is null ? SetupRunCopy.TestAgain : SetupRunCopy.StoreReadOnly,
+                        StoredTest.LinuxGone => storeDir is null ? SetupRunCopy.Gone : SetupRunCopy.StoreReadOnlyGone,
+                        _ => null
+                    }
+                    : null;
                 var payload = new
                 {
                     schemaVersion = 1,
@@ -115,10 +128,11 @@ internal static class SolverSetupVerb
                     currentStepId = vm.CurrentCard?.StepId,
                     currentStepNumber = st.CurrentStepNumber,
                     totalSteps = st.TotalSteps,
-                    reason = SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
+                    reason = testWords ?? SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
                 };
                 if (json) await Cli.WriteAsync(output, payload);
                 else await output.WriteLineAsync($"{payload.stripLabel} (route={payload.routeId ?? "none"}, screen={payload.screen})");
+                if (!json && testWords is not null) await output.WriteLineAsync(testWords);
                 return 0;
             }
 
@@ -180,6 +194,7 @@ internal static class SolverSetupVerb
             {
                 foreach (string undo in route.UndoStepIds)
                     service.RecordConsent(sessionId, route.Id, undo, undo, null, false);
+                if (!json) await output.WriteLineAsync(SetupRunCopy.RemoveNotice(options.DistroName, options.ImportFolder));
                 result = await executor.RemoveAsync(sessionId, progress, cancellation);
             }
             else
@@ -228,6 +243,8 @@ internal static class SolverSetupVerb
             {
                 foreach (var r in result.Steps)
                     await output.WriteLineAsync(StepLine(r));
+                if (result.Steps.Any(r => SetupExecutor.LeavesLinuxAlone(r.CauseCode)))
+                    await output.WriteLineAsync("To remove it yourself: " + SetupCommands.RemoveYourself(options.DistroName));
                 await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Setup: {result.Outcome} in {result.TotalMs} ms."));
             }
             return result.Outcome switch
@@ -237,6 +254,11 @@ internal static class SolverSetupVerb
                 SetupRunOutcome.Cancelled => 130,
                 _ => 1
             };
+        }
+        catch (SetupNotesException e)
+        {
+            await output.WriteLineAsync(e.Message);
+            return 1;
         }
         catch (Core.ContractError err)
         {
@@ -250,12 +272,26 @@ internal static class SolverSetupVerb
         string.Create(CultureInfo.InvariantCulture, $"{r.StepNumber}. {r.Title}: {r.Message} [{r.StepId} {r.Outcome} {r.DurationMs} ms {r.Bytes} B") +
         (r.CauseCode is null ? "]" : " " + r.CauseCode + "]");
 
-    /// <summary>Prints a line when a step starts, so a long step is seen running; byte counts are left to the end line.</summary>
+    /// <summary>
+    /// Prints a line when a step starts, so a long step is seen running, and at most every 30 s what a waiting step waits for (Ctrl+C stops
+    /// it); byte counts are left to the end line.
+    /// </summary>
     private sealed class LineProgress(TextWriter output) : IProgress<SetupProgress>
     {
+        private string? started;
+        private long lastWaitAt = long.MinValue;
+
         public void Report(SetupProgress value)
         {
-            if (value.Outcome is null && value.BytesDone is null)
+            if (value.Wait is { } wait)
+            {
+                if (lastWaitAt != long.MinValue && Environment.TickCount64 - lastWaitAt < 30_000) return;
+                lastWaitAt = Environment.TickCount64;
+                output.WriteLine(wait.Text);
+                return;
+            }
+            if (value.Outcome is not null || value.BytesDone is not null || value.StepId == started) return;
+            started = value.StepId;
                 output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Step {value.StepNumber} of {value.TotalSteps}: {value.Title}…"));
         }
     }

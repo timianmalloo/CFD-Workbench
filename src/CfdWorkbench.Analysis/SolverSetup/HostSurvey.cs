@@ -11,7 +11,8 @@ namespace CfdWorkbench.Analysis.SolverSetup;
 
 public interface IHostSurveyProbe
 {
-    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken);
+    /// <param name="watcher">Set where a person looks on: a WSL that does not answer is then waited for until it does or the person stops.</param>
+    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null);
 }
 
 /// <summary>
@@ -20,12 +21,8 @@ public interface IHostSurveyProbe
 public static class HostSurveyParsers
 {
     private static readonly Regex WslDistroLine = new(
-        @"^\s*(\*)?\s*(\S+)\s+(\S+)\s+(\d+)\s*$",
+        @"^\s*(\*)?\s*(\S.*?)\s{2,}(\S.*?)\s+(\d+)\s*$",
         RegexOptions.CultureInvariant);
-
-    private static readonly Regex WslDefaultVersionRegex = new(
-        @"Default\s+Version\s*:\s*(\d+)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Decodes wsl.exe raw stdout bytes whether UTF-16 LE (with or without BOM) or UTF-8.</summary>
     public static string DecodeWslOutput(byte[] raw)
@@ -52,19 +49,6 @@ public static class HostSurveyParsers
         }
 
         return Encoding.UTF8.GetString(raw);
-    }
-
-    public static (bool Available, int? DefaultVersion) ParseWslStatus(int exitCode, string decodedText)
-    {
-        if (exitCode != 0 && string.IsNullOrWhiteSpace(decodedText))
-            return (false, null);
-
-        var verMatch = WslDefaultVersionRegex.Match(decodedText);
-        int? version = verMatch.Success && int.TryParse(verMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int v)
-            ? v
-            : null;
-        bool available = exitCode == 0 || version is >= 2;
-        return (available, version);
     }
 
     public static IReadOnlyList<WslDistroInfo> ParseWslListVerbose(string decodedText)
@@ -100,7 +84,32 @@ public static class HostSurveyParsers
 /// </summary>
 public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 {
-    public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken)
+    private static readonly TimeSpan FirstLimit = TimeSpan.FromMilliseconds(2500);
+    /// <summary>The second look at a WSL that did not answer, where nobody watches: its service may only be starting.</summary>
+    private static readonly TimeSpan UnseenLimit = TimeSpan.FromSeconds(15);
+    private readonly Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl;
+    private readonly Func<bool?> virtualMachineService;
+    private readonly Func<bool?> linuxRegistered;
+    private readonly Func<bool?> wslInstalled;
+    private readonly Func<IReadOnlyDictionary<string, string>> registrations;
+    private readonly SetupPace pace;
+
+    public WindowsHostSurveyProbe() : this(RunReadOnlyWslAsync, ReadVirtualMachineService) { }
+
+    /// <summary>A check gives WSL's answers, the service's presence and whether any Linux is registered; the rest is read from this computer.</summary>
+    internal WindowsHostSurveyProbe(Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService,
+        Func<bool?>? linuxRegistered = null, SetupPace? pace = null,
+        Func<bool?>? wslInstalled = null, Func<IReadOnlyDictionary<string, string>>? registrations = null)
+    {
+        this.registrations = registrations ?? ReadRegistrations;
+        this.wslInstalled = wslInstalled ?? ReadWslInstalled;
+        this.linuxRegistered = linuxRegistered ?? ReadLinuxRegistered;
+        this.pace = pace ?? SetupPace.Normal;
+        this.wsl = wsl;
+        this.virtualMachineService = virtualMachineService;
+    }
+
+    public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null)
     {
         var sw = Stopwatch.StartNew();
 
@@ -135,23 +144,26 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 
         if (OperatingSystem.IsWindows())
         {
-            var statusRun = await RunReadOnlyWslAsync(["--status"], cancellationToken);
+            var statusRun = await AskAsync(["--status"], watcher, cancellationToken);
             if (statusRun is not null)
             {
-                string decoded = HostSurveyParsers.DecodeWslOutput(statusRun.Value.RawOut);
-                var parsed = HostSurveyParsers.ParseWslStatus(statusRun.Value.ExitCode, decoded);
-                wslAvailable = parsed.Available;
-                wslDefaultVersion = parsed.DefaultVersion;
-                if (parsed.DefaultVersion >= 2 && hypervisorPresent is null)
-                    hypervisorPresent = true;
+                // The exit code only: WSL translates every line it prints here. An error of a WSL that is installed says that something is
+                // wrong, not that WSL is off; it is off only where it is not installed.
+                wslAvailable = statusRun.Value.ExitCode == 0 ? true : wslInstalled() == false ? false : null;
+                if (wslAvailable == true) wslDefaultVersion = ReadWslDefaultVersion();
             }
 
-            var listRun = await RunReadOnlyWslAsync(["--list", "--verbose"], cancellationToken);
-            if (listRun is not null)
+            var listRun = statusRun is null ? null : await AskAsync(["--list", "--verbose"], watcher, cancellationToken);
+            // With no Linux at all WSL ends the list with an error too, so its own record tells an empty list from a failed one.
+            if (listRun is { ExitCode: 0 })
             {
                 string decoded = HostSurveyParsers.DecodeWslOutput(listRun.Value.RawOut);
-                distros = HostSurveyParsers.ParseWslListVerbose(decoded);
+                var ids = registrations();
+                distros = [.. HostSurveyParsers.ParseWslListVerbose(decoded).Select(d => d with { Registration = ids.GetValueOrDefault(d.Name) })];
             }
+            // WSL is on, but nobody knows which Linux is there: that is no answer, and not an empty list.
+            else if (wslAvailable == true && (listRun is null || linuxRegistered() != false))
+                wslAvailable = null;
         }
 
         var existingInstalls = DetectLocalSu2Installs();
@@ -175,10 +187,84 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             DeviceMaker: maker,
             ManagedDeviceHint: managedHint,
             ProxyDetected: null,
-            DurationMs: sw.ElapsedMilliseconds);
+            DurationMs: sw.ElapsedMilliseconds,
+            VirtualMachineService: virtualMachineService(),
+            BootId: ReadBootId(),
+            UptimeMs: Environment.TickCount64);
     }
 
-    private static async Task<(int ExitCode, byte[] RawOut)?> RunReadOnlyWslAsync(string[] args, CancellationToken ct)
+    private async Task<(int ExitCode, byte[] RawOut)?> AskAsync(string[] args, IProgress<SetupWait?>? watcher, CancellationToken ct)
+    {
+        if (await wsl(args, FirstLimit, ct).ConfigureAwait(false) is { } first) return first;
+        if (watcher is null) return await wsl(args, UnseenLimit, ct).ConfigureAwait(false);
+        return await WatchedWait.RunAsync(wsl(args, Timeout.InfiniteTimeSpan, ct), s => SetupRunCopy.Waiting(SetupRunCopy.ForWsl, s), watcher, pace).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Windows' number of this boot ("incremented for each boot attempt by the OS loader": KUSER_SHARED_DATA.BootId, ntddk.h), read from the
+    /// page Windows shows every process at a fixed address, on x64 and ARM64 alike. It is no time, so a changed clock does not move it.
+    /// assume: a shutdown with fast startup brings the same kernel back and so keeps the number, which is right, for it is no restart
+    /// (inferred: the page belongs to the kernel that is saved and restored). Nothing rests on it: the number alone never shows a restart
+    /// (<see cref="WslReadiness"/>). It is checked against the registry's copy on this ARM64 computer only.
+    /// </summary>
+    internal static long? ReadBootId()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        uint id = unchecked((uint)Marshal.ReadInt32((nint)0x7FFE_02C4));
+        return id == 0 ? null : id;
+    }
+
+    /// <summary>Whether WSL is installed: its service, of today's WSL or of the older one that came with Windows. Null when it cannot be read.</summary>
+    private static bool? ReadWslInstalled()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var today = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WslService", writable: false);
+            using var older = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LxssManager", writable: false);
+            return today is not null || older is not null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>WSL's id of each registered Linux, by its name; without those that cannot be read.</summary>
+    private static IReadOnlyDictionary<string, string> ReadRegistrations()
+    {
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return ids;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            foreach (string id in key?.GetSubKeyNames() ?? [])
+            {
+                using var entry = key!.OpenSubKey(id, writable: false);
+                if (entry?.GetValue("DistributionName") is string name) ids[name] = id;
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return ids;
+    }
+
+    /// <summary>Whether WSL's own record names any Linux of this user; null when it cannot be read.</summary>
+    private static bool? ReadLinuxRegistered()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            return key is not null && key.GetSubKeyNames().Any(name => Guid.TryParse(name, out _));
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>One read-only call: null when it gave no answer within <paramref name="limit"/>, exit code -1 when wsl.exe cannot be started.</summary>
+    private static async Task<(int ExitCode, byte[] RawOut)?> RunReadOnlyWslAsync(string[] args, TimeSpan limit, CancellationToken ct)
     {
         try
         {
@@ -196,14 +282,58 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 
             using var ms = new MemoryStream();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMilliseconds(2500));
+            timeout.CancelAfter(limit);
 
             var copyTask = proc.StandardOutput.BaseStream.CopyToAsync(ms, timeout.Token);
             var errDrain = proc.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
-            await Task.WhenAll(copyTask, errDrain, proc.WaitForExitAsync(timeout.Token));
+            try
+            {
+                await Task.WhenAll(copyTask, errDrain, proc.WaitForExitAsync(timeout.Token)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The silent wsl.exe goes; the Linux it asked about is not touched.
+                try { proc.Kill(); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                ct.ThrowIfCancellationRequested();
+                return null;
+            }
             return (proc.ExitCode, ms.ToArray());
         }
-        catch
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return (-1, []);
+        }
+    }
+
+    /// <summary>WSL's default version from the value WSL itself reads; when it is absent WSL uses 2. Recorded for the report, never for a decision.</summary>
+    private static int? ReadWslDefaultVersion()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            return key?.GetValue("DefaultVersion") as int? ?? 2;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether Windows' virtual machine service (<c>vmcompute</c>) is installed: the same sign WSL's own <c>--status</c> reads before it
+    /// prints its virtualization warning. Null when the registry cannot be read.
+    /// </summary>
+    private static bool? ReadVirtualMachineService()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\vmcompute", writable: false);
+            return key is not null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             return null;
         }
@@ -297,12 +427,13 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
         }
     }
 
+    /// <summary>Whether the organisation's policy turns WSL off: the key and value WSL itself reads (microsoft/WSL, wslpolicies.h).</summary>
     [SupportedOSPlatform("windows")]
     private static bool? ReadManagedDeviceHintRegistry()
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\Windows Subsystem for Linux", false);
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\WSL", false);
             if (key?.GetValue("AllowWSL") is int allow && allow == 0) return true;
             return false;
         }

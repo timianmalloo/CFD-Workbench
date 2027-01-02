@@ -490,6 +490,12 @@ internal static class StudioAnalysisTests
             var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
             Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
             Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 11.7 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            // The verdict itself stands for a point of the same speed and angle only when its water and its depth are the same too.
+            Equal(beside.GlideLd, StudioOrchestrator.BuildNarrativeInput(beside, flow, FoilReq(), "r1").LocalGlideLd, "its own water and depth are compared");
+            var cold = WaterTable.At(4, 0);
+            foreach (var (name, other) in new[] { ("depth", flow.Provenance with { DepthRefMeters = 1.9 }), ("no depth", flow.Provenance with { DepthRefMeters = null }),
+                ("water", flow.Provenance with { WaterRhoKgPerM3 = cold.Rho, WaterPvPa = cold.Pv }), ("temperature", flow.Provenance with { WaterPvPa = cold.Pv }) })
+                Equal(null, StudioOrchestrator.BuildNarrativeInput(beside, flow with { Provenance = other }, FoilReq(), "r1").LocalGlideLd, "another " + name + " is not compared");
             var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
             Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }
@@ -601,7 +607,7 @@ internal static class StudioAnalysisTests
         Equal(2, cores.Count, "a starboard core and its port mirror");
         var core = cores.Single(c => c.RibbonId == "tip-core-starboard");
         Must(core.CenterlinePoints.Count >= 100, "the core is followed down the box, got " + core.CenterlinePoints.Count + " planes");
-        double off = core.CenterlinePoints.Max(p => Math.Sqrt((p.Y - Yc) * (p.Y - Yc) + (p.Z - Zc - W / U * p.X) * (p.Z - Zc - W / U * p.X)));
+        double off = core.CenterlinePoints.Select(p => Math.Sqrt((p.Y - Yc) * (p.Y - Yc) + (p.Z - Zc - W / U * p.X) * (p.Z - Zc - W / U * p.X))).Aggregate(Math.Max);
         Must(off <= H / 2, string.Create(CultureInfo.InvariantCulture, $"the Q core lies within h/2 of the axis; worst {off * 1000:0.000} mm"));
         double inner = Gamma * (1 - Math.Exp(-1.121 * 1.121));
         Near(inner, core.CoreStrength, 0.10 * inner, "the core's circulation inside Q > 0");
@@ -728,7 +734,7 @@ internal static class StudioAnalysisTests
             Must(station.AlphaEffDeg < bundle.Provenance.AlphaDeg, "the lattice's downwash lowers the section's angle");
             var direct = PanelMethod.Solve(PanelMethod.SampleSection(foil, 0.38, PanelMethod.GoverningPanelCount), station.AlphaEffDeg);
             double gap = direct.Upper.Count != station.Estimate.Panel.Upper.Count ? double.PositiveInfinity
-                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Select(p => Math.Abs(p.First.Cp - p.Second.Cp)).Aggregate(Math.Max);
             Must(gap <= 1e-12, "the panel solve of that section at that angle; largest Cp gap " + gap + ", counts " + direct.Upper.Count + "/" + station.Estimate.Panel.Upper.Count);
             var port = solver.At(-0.38);
             Must(port.Estimate.Panel.Upper.Select(p => p.Cp).SequenceEqual(station.Estimate.Panel.Upper.Select(p => p.Cp)), "the port slice has the same local curve");

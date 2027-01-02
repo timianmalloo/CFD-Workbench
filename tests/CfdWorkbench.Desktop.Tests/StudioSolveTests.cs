@@ -66,6 +66,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioSweep_Consent_WholeOrderedListCountAndStopRule_NoDiscards_SingleConfirmRunsOnePoint", CheckSweepConsent);
         DesktopChecks.Check("StudioSweep_FR170_ReopenedStudy_PointChipsByRunId_EachSelectsItsOwnRun_MissingMiddleBundleIsANamedGap", CheckReopenedSweepChips);
         DesktopChecks.Check("StudioSimSetup_FR161_RevisedSpeed_VisibleEarlierSetupBand_GeometryUnchanged_FreshRunClears", CheckRevisedSetupStaleBand);
+        DesktopChecks.Check("StudioSolve_SquaredTip_TheConfirmNamesIt_AndOnlyThatStartsTheSolve", CheckSquaredTip);
         DesktopChecks.Check("StudioSolve_InteractiveStage2GrillCard_SlotChipsOptionButtonsAndOtherInput", CheckInteractiveStage2GrillCard);
         RunSbStudio();
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
@@ -73,6 +74,27 @@ internal static partial class StudioSolveTests
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
             Console.WriteLine("SKIP StudioSolve_LiveWing_StopThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_STUDIO=1)");
     }
+
+    /// <summary>FR-200, Ruling 436: a typed yes does not start the solve of a squared tip; the confirm button names it, and pressed it does.</summary>
+    private static void CheckSquaredTip() => With((controller, studio, pump, root) =>
+    {
+        Wait(controller.OpenFoilAsync(SquaredTipFoil(), "low sweep"));
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) });
+        var refused = Confirm(studio, Answer);
+        Require(!refused.Succeeded && refused.RefusalCode == WingShapeRule.RefusalCode && refused.ReceiptLine.Contains("4.6 mm from the design", StringComparison.Ordinal), "the plain confirm is refused by name: " + refused.ReceiptLine);
+        Require(controller.ReadCfdLedger().Runs.Count == 0 && !studio.IsSolveRunning, "nothing started");
+        var button = studio.FindControl<Button>("Stage2ConfirmRunButton")!;
+        pump(() => (string)button.Content! == "Solve with a squared tip, 4.6 mm from your design" && button.IsEnabled);
+        Require(studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!.Contains("would square off this tip, 4.6 mm from your design", StringComparison.Ordinal), "the card says what the button does");
+        TriggerButton(button);
+        pump(() => controller.ReadCfdLedger().Runs.Count == 1 && studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(run.CurrentState == CfdRunState.Completed && WingShapeRule.Accepted(run), $"solved, with the person's choice on the record: {run.CurrentState} {run.Events[^1].Reason}");
+    });
+
+    private static byte[] SquaredTipFoil([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "mesh-wings", "LowSweepHighCamber.foil"));
 
     private static void CheckInteractiveStage2GrillCard() => With((controller, studio, pump, root) =>
     {
@@ -172,12 +194,17 @@ internal static partial class StudioSolveTests
     {
         SolveOnce(controller, studio, pump, root);
         VerdictWithLocalEstimate(studio, pump);
-        var field = typeof(StudioWorkspaceView).GetField("latestNarrative", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         var written = studio.LatestNarrative!;
         Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met before the number is planted: " + GateText(studio, StudioProofGateIds.P5));
-        foreach (string number in new[] { "97.31", written.GoalEvaluations.Count.ToString(CultureInfo.InvariantCulture) })
+        // A count that no fact of the ledger rounds to, so only the words around the count itself could support it.
+        var facts = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, studio.Viewport.Bundle, studio.LatestProofState);
+        int met = Enumerable.Range(61, 39).First(n => facts.All(f => Math.Abs(Math.Abs(f.Value) - n) > 1));
+        var counts = written.Counts with { Met = met };
+        foreach (var (number, verdict) in new[] { ("97.31", written), (met.ToString(CultureInfo.InvariantCulture), written with { Counts = counts, QualitativeAndQuantitativeSummary = "The wing " + counts.MetWords + "." }) })
         {
-            field.SetValue(studio, written with { QualitativeAndQuantitativeSummary = written.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
+            studio.PlantNarrative(verdict);
+            Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met with the count alone: " + GateText(studio, StudioProofGateIds.P5));
+            studio.PlantNarrative(verdict with { QualitativeAndQuantitativeSummary = verdict.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
             Console.WriteLine("INFO planted " + number + ": " + GateText(studio, StudioProofGateIds.P5));
             Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && GateText(studio, StudioProofGateIds.P5).Contains("The verdict quotes " + number + ",", StringComparison.Ordinal),
                 "the number " + number + ", which nothing supports, keeps P5 clarifying: " + GateText(studio, StudioProofGateIds.P5));
@@ -188,7 +215,11 @@ internal static partial class StudioSolveTests
     private static void VerdictWithLocalEstimate(StudioWorkspaceView studio, Action<Func<bool>> pump)
     {
         bool Written() => studio.LatestNarrative?.QualitativeAndQuantitativeSummary.Contains(" are reported side by side ", StringComparison.Ordinal) == true;
-        try { pump(Written); }
+        try
+        {
+            pump(Written);
+            SettledProof(studio);   // the screens of the verdict write it once more
+        }
         catch (Exception ex) when (!Written())
         {
             throw new InvalidOperationException("the verdict was never written again with the local estimate at the run's point, so P5 was not judged: " + studio.LatestNarrative?.QualitativeAndQuantitativeSummary, ex);
@@ -867,6 +898,10 @@ internal static partial class StudioSolveTests
     {
         var curves = Pane<StudioLiveCurvesView>(studio, "LiveCurves");
         var empty = Pane<TextBlock>(studio, "LiveCurvesEmptyText");
+        // The local curve selects its own chart when the verdict arrives: at once when an earlier check of this process left it in the cache. So the pane is looked at after it.
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Pane<ToggleButton>(studio, "SidePaneRunCurvesButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(!curves.IsVisible && empty.IsEffectivelyVisible && empty.Text == StudioWorkspaceView.LiveCurvesNoRun, $"before a run the pane says what shows there: '{empty.Text}'");
         double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1194,9 +1229,23 @@ internal static partial class StudioSolveTests
     }
 
     private static string GateText(StudioWorkspaceView studio, string id) =>
-        studio.LatestProofState?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
+        SettledProof(studio)?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
 
-    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
+    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => SettledProof(studio)?.Gates.Single(g => g.GateId == id).Status;
+
+    /// <summary>The gates when the verdict has landed: gate P5 judges its numbers, and the run of a solve can end before it.</summary>
+    private static StudioProofState? SettledProof(StudioWorkspaceView studio)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (studio.IsWorkingOutVerdict || studio.IsEstimatingAtFlow)
+        {
+            Require(waited.Elapsed < TimeSpan.FromSeconds(60), "the verdict lands");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Dispatcher.UIThread.RunJobs();
+        return studio.LatestProofState;
+    }
 
     /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
     private static void WriteFlow(string caseDirectory, double halfSpan)

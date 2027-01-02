@@ -15,6 +15,8 @@ internal static class SolverSetupCliTests
         int failures = 0;
         failures += await RunOne("Cli_SolverSetup_SurveyStatusReportJson_ZeroPii", SurveyStatusReportAsync);
         failures += await RunOne("Cli_SolverSetup_RunAndRemove_DriveTheExecutor_PrintEachStepsOutcome", RunAndRemoveAsync);
+        failures += await RunOne("Cli_SolverSetup_StatusAndRun_FourRegistrations", StatusAndRunAsync);
+        failures += await RunOne("Cli_SolverSetup_Run_LinuxReplacedAfterItsSurvey_NotReady", RunReplacedAfterSurveyAsync);
         return failures;
     }
 
@@ -31,6 +33,103 @@ internal static class SolverSetupCliTests
             Console.WriteLine($"FAIL {name} {ex.GetType().Name}: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>`status` and `run` on the same record, with what is there now in each of four states.</summary>
+    private static async Task StatusAndRunAsync()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        var real = SolverSetupVerb.ActionsFactory;
+        try
+        {
+            foreach (string what in new[] { "same", "another", "gone", "no id in the record", "unreadable" })
+            {
+                string root = TestTemp.NewDirectory("solver-setup-cli-");
+                var world = new SetupStubWorld();
+                world.PreInstall(Linux);
+                SolverSetupVerb.ActionsFactory = _ => world;
+                async Task<(int Exit, string Text)> Verb(params string[] args)
+                {
+                    var output = new StringWriter();
+                    int exit = await Cli.RunAsync(["solver-setup", .. args], output);
+                    return (exit, output.ToString());
+                }
+                var seeded = await Verb("run", "--root", root);
+                if (seeded.Exit != 0) throw new Exception($"{what}: the first run: {seeded.Text}");
+                string store = Path.Combine(root, "solver-setup");
+                if (what == "another") world.ReplaceByHand(Linux, copy: true);
+                if (what == "gone") world.RemoveByHand(Linux);
+                if (what == "no id in the record")
+                {
+                    string file = Directory.GetFiles(store, "*.jsonl").Single();
+                    File.WriteAllText(file, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file),
+                        "\"registration\":\"[^\"]+\"", "\"registration\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                }
+                world.RegistrationThrows = what == "unreadable";
+                string? words = what switch { "same" => null, "unreadable" => "Cannot tell", "gone" => "run without --store: cfd-workbench solver-setup run",
+                    _ => "run without --store: cfd-workbench solver-setup survey" };
+                foreach (bool json in new[] { true, false })
+                {
+                    var status = await Verb(json ? ["status", "--store", store, "--json"] : ["status", "--store", store]);
+                    if (status.Exit != 0 || status.Text.Contains("Solver: Ready", StringComparison.Ordinal) != (words is null) ||
+                        (words is not null && !status.Text.Contains(words, StringComparison.Ordinal)))
+                        throw new Exception($"{what}, json {json}: {status.Text}");
+                }
+                if (what == "gone") { Directory.Delete(root, recursive: true); continue; }
+                world.RegistrationThrows = false;
+                world.RegistrationUnreadable = what == "unreadable";
+                int Tests() => world.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+                int before = Tests();
+                var run = await Verb("run", "--root", root);
+                if ((run.Exit == 0) != (what != "unreadable") || (what == "same" && Tests() != before) ||
+                    (what is "another" or "no id in the record" && Tests() != before + 1))
+                    throw new Exception($"{what}: run exit {run.Exit}, {Tests() - before} tests: {run.Text}");
+                Directory.Delete(root, recursive: true);
+            }
+        }
+        finally { SolverSetupVerb.ActionsFactory = real; }
+    }
+
+    /// <summary>`run` looks at the computer first; a Linux replaced after that look is caught by the read at the test step.</summary>
+    private static async Task RunReplacedAfterSurveyAsync()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        var real = SolverSetupVerb.ActionsFactory;
+        string root = TestTemp.NewDirectory("solver-setup-cli-");
+        try
+        {
+            var world = new SetupStubWorld();
+            world.PreInstall(Linux);
+            SolverSetupVerb.ActionsFactory = _ => world;
+            var first = new StringWriter();
+            if (await Cli.RunAsync(["solver-setup", "run", "--root", root], first) != 0) throw new Exception("the first run: " + first);
+            string title = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId).Steps.Single(s => s.Id == "smoke.openfoam").Title;
+            var output = new OnLine(title, () => world.ReplaceByHand(Linux, copy: true));
+            int exit = await Cli.RunAsync(["solver-setup", "run", "--root", root], output);
+            if (!output.Seen) throw new Exception("positive control: the test step was announced: " + output);
+            if (exit == 0) throw new Exception("Ready for a Linux that was never tested: " + output);
+        }
+        finally
+        {
+            SolverSetupVerb.ActionsFactory = real;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Acts once, when a line holding <paramref name="text"/> is written.</summary>
+    private sealed class OnLine(string text, Action act) : StringWriter
+    {
+        public bool Seen { get; private set; }
+
+        private void Look(string? value)
+        {
+            if (Seen || value?.Contains(text, StringComparison.Ordinal) != true) return;
+            Seen = true;
+            act();
+        }
+
+        public override void WriteLine(string? value) { Look(value); base.WriteLine(value); }
+        public override Task WriteLineAsync(string? value) { Look(value); return base.WriteLineAsync(value); }
     }
 
     private static async Task SurveyStatusReportAsync()
@@ -167,6 +266,10 @@ internal static class SolverSetupCliTests
             var remove = new StringWriter();
             int removeExit = await Cli.RunAsync(["solver-setup", "remove", "--root", root, "--distro", Scratch, "--json"], remove);
             Require(removeExit == 0 && remove.ToString().Contains("\"Removed\"", StringComparison.Ordinal), $"remove ({removeExit}): {remove}");
+            var plain = new StringWriter();
+            await Cli.RunAsync(["solver-setup", "remove", "--root", root, "--distro", Scratch], plain);
+            Require(plain.ToString().Contains(SetupRunCopy.RemoveNotice(Scratch, new SetupExecutorOptions(Path.GetFullPath(root), Scratch).ImportFolder), StringComparison.Ordinal),
+                "remove names the Linux and its folder first: " + plain);
             Require(string.Join(",", world.Unregistered) == Scratch && string.Join(",", world.DistroNames()) == "Ubuntu-24.04",
                 "remove took only the distro the run made");
         }

@@ -131,6 +131,8 @@ public static class SetupReportBuilder
             sb.Append("  Virtualization firmware: ").AppendLine(FormatBool(survey.VirtualizationFirmwareEnabled));
             sb.Append("  Hypervisor present: ").AppendLine(FormatBool(survey.HypervisorPresent));
             sb.Append("  WSL available: ").AppendLine(FormatBool(survey.WslAvailable));
+            sb.Append("  Virtual machine service: ").AppendLine(FormatBool(survey.VirtualMachineService));
+            sb.Append("  Windows' boot number: ").AppendLine(survey.BootId?.ToString(CultureInfo.InvariantCulture) ?? "Not recorded");
             sb.Append("  WSL distros: ").AppendLine(survey.WslDistros.Count == 0
                 ? "none"
                 : string.Join(", ", survey.WslDistros.Select(d => $"{d.Name}({d.State},v{d.Version})")));

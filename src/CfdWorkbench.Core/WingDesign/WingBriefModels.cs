@@ -21,6 +21,8 @@ public sealed record WingBriefRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WaterRecord? Water = null)
 {
+    /// <summary>The flags that the person typed, which take the place of the values of the document (<see cref="Studio.TypedBrief"/>). Not written.</summary>
+    [JsonIgnore] public Studio.StudioWingBriefArgs? Typed { get; init; }
     /// <inheritdoc cref="WingDesignBrief.StatedSpeedsKn"/>
     [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
     /// <inheritdoc cref="WingDesignBrief.StatedSpeedRangeKn"/>

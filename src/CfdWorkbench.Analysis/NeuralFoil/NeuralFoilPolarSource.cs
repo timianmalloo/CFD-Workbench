@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
 using System.Diagnostics;
@@ -59,6 +60,21 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
     public string? UnavailableReason => null;
     public static RunMethod Method { get; } = new(NeuralFoilNetwork.MethodId, NeuralFoilNetwork.MethodVersion, 0);
 
+    // The fit depends on the coordinates alone, and one wing asks for it again at every speed, angle and Ncrit.
+    private static readonly ConcurrentDictionary<string, (NeuralFoilSection Section, CstFitResult Fit)> Fits = new(StringComparer.Ordinal);
+
+    private static CstFitResult Fitted(NeuralFoilSection section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        // A profile can keep its name with other coordinates, so the coordinates decide.
+        if (Fits.TryGetValue(section.ProfileHash, out var known) && (ReferenceEquals(known.Section, section) ||
+            known.Section.X.SequenceEqual(section.X) && known.Section.Upper.SequenceEqual(section.Upper) && known.Section.Lower.SequenceEqual(section.Lower))) return known.Fit;
+        CstFitResult fit = CstFit.Fit(section);
+        if (Fits.Count >= 1024) Fits.Clear();
+        Fits[section.ProfileHash] = (section, fit);
+        return fit;
+    }
+
     public NeuralFoilEvaluation Evaluate(NeuralFoilSection section, double alphaDeg, double reynolds,
         double ncrit, CancellationToken cancellation)
     {
@@ -68,7 +84,7 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            CstFitResult fit = CstFit.Fit(section);
+            CstFitResult fit = Fitted(section);
             IReadOnlyList<string> outside = BracketFlags(Naca0012Reference.Matches(fit.Parameters), alphaDeg, reynolds, ncrit);
             string? reason = RefusalReason(fit.MaxResidual, alphaDeg, reynolds, ncrit);
             if (reason is not null)
@@ -129,7 +145,7 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
         ArgumentNullException.ThrowIfNull(section);
         if (sample.MethodId != Method.Id || sample.MethodVersion != Method.Version || sample.ProfileHash != section.ProfileHash)
             throw new ContractError("ANA-POLAR-METHOD-MISMATCH", "Stored polar method or profile differs from the run revision.");
-        CstFitResult fit = CstFit.Fit(section);
+        CstFitResult fit = Fitted(section);
         if (fit.MaxResidual > MaxCstResidual)
             throw new ContractError("ANA-POLAR-NONCOMPUTABLE", "CST residual above 0.00065 c");
         return new PolarResult(sample,

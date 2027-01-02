@@ -68,6 +68,8 @@ public sealed record StudioLocalEvaluation(
     public StudioVerdictPoint? Point { get; init; }
     /// <summary>What stands beside the verdict; null until it is worked out.</summary>
     public StudioVerdictScreens? Screens { get; init; }
+    /// <summary>Why <see cref="Screens"/> will not come for this verdict; null while they are worked out, and when they are there.</summary>
+    public string? ScreensNotComputed { get; init; }
     /// <summary>Why the first strip without a section drag has none, and the range of the strips' Reynolds numbers.</summary>
     internal string? MissingDragCode { get; init; }
     internal double LowestReynolds { get; init; }
@@ -700,7 +702,7 @@ public sealed class StudioOrchestrator
         StudioLocalEvaluation? localAtFlow = null, UnitPreferences? units = null)
     {
         ArgumentNullException.ThrowIfNull(local);
-        var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? SamePoint(local, flow);
+        var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? (SameWater(local, flow.Provenance) ? SamePoint(local, flow) : null);
         // A wing's inception speed is for the angle it was solved at. Only a run at the ceiling speed says whether the wing reaches it.
         double? ceiling = StudioNarrativeBuilder.CavitationTargetKnots(foilReq);
         bool atCeiling = flow is not null && (ceiling is null || Math.Abs(flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps - ceiling.Value) <= 0.5);
@@ -727,6 +729,11 @@ public sealed class StudioOrchestrator
         static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
             at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&
             Math.Abs(at.AlphaDeg - flow.Provenance.AlphaDeg) < 0.01 ? at : null;
+
+        // The estimate at the flow's own point took the water and the depth from it. The verdict has those of the brief, so it is asked.
+        static bool SameWater(StudioLocalEvaluation at, FlowArtifactProvenance flow) =>
+            at.Water is { } water && Math.Abs(water.Rho / flow.WaterRhoKgPerM3 - 1) < 1e-4 && Math.Abs(water.Pv / flow.WaterPvPa - 1) < 0.002 &&
+            (at.DepthMeters is { } depth && flow.DepthRefMeters is { } solved ? Math.Abs(depth - solved) < 0.001 : at.DepthMeters is null && flow.DepthRefMeters is null);
     }
 
     /// <summary>The local estimate of a foil at the speed, angle, depth and water a 3D result was solved at.</summary>
@@ -796,7 +803,7 @@ public sealed class StudioOrchestrator
             Add("local lift-to-drag ratio", local.GlideLd, "", source);
             Add("local minimum Cp", local.MinCp, "", source);
             Add("local cavitation inception speed", local.VCritKnots, "kn", source);
-            Add("local takeoff speed", local.TakeoffKnots, "kn", source);
+            Add("local lowest speed", local.TakeoffKnots, "kn", source);
             Add("span efficiency", local.SpanEfficiency, "", source);
             Add("lift", local.LiftNewtons, "N", source);
             Add("drag", local.TotalDragNewtons, "N", source);

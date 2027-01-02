@@ -133,6 +133,8 @@ public static class RunCopy
             "This computer has not been checked for a solver yet. Open Solver setup to check it, then press Run again.",      // COPY-1028
         CfdSubstrateRefusal.WslUnavailable =>
             "WSL is not working on this computer, so the solver cannot start. Open Solver setup to turn it on.",              // COPY-1029
+        CfdSubstrateRefusal.NotAsTested =>
+            "The Linux the solver was tested in has changed or cannot be checked. Open Solver setup to test it, then press Run again.", // COPY-2780
         CfdSubstrateRefusal.DistroMissing =>
             "The OpenFOAM solver for WSL is not on this computer. Open Solver setup to set it up, then press Run again.",     // COPY-1030
         _ =>

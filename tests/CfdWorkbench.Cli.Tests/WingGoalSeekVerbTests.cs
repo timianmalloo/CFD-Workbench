@@ -69,7 +69,7 @@ internal static class WingGoalSeekVerbTests
                 if (root.GetProperty("operatingTargets").GetArrayLength() != 3) throw new Exception("Expected 3 operating targets");
 
                 var t0 = root.GetProperty("operatingTargets")[0];
-                if (Math.Abs(t0.GetProperty("dynamicPressurePa").GetDouble() - 12253.21) > 1.0)
+                if (!(Math.Abs(t0.GetProperty("dynamicPressurePa").GetDouble() - 12253.21) <= 1.0))
                     throw new Exception("Unexpected q at 9.5 kn: " + t0.GetProperty("dynamicPressurePa"));
                 if (!File.Exists(outFile)) throw new Exception("Expected --out file to be written atomically");
                 string fileJson = await File.ReadAllTextAsync(outFile, Encoding.UTF8);

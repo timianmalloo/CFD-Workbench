@@ -84,6 +84,13 @@ reader is dead weight round-trip tests will pass anyway (E8 / DM15). -->
 |---|---|---|
 | "<field>" | | |
 
+### Sweep receipt (E7) — for a changed name, limit, unit or user-visible string
+<!-- Search for the OLD value on every surface after the change. A hit that stays has a reason. -->
+
+| Old value | Search command | Hits left: code / spec / copy / wire / tests | Reason each one stays |
+|---|---|---|---|
+| | | | |
+
 ### Operator questions instrumented (IO2 / IO10) — for a new capability
 <!-- Each question an operator asks within a month → its named emitting source on the normal
 path (no flag, no re-run), observed at least once. A question with no source is a NAMED

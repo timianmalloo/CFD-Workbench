@@ -98,14 +98,14 @@ public static class StudioGateRules
     /// the verdict quotes no number that the table and the results do not hold (<paramref name="ungroundedNumerals"/> empty). Otherwise
     /// it is clarifying with the reason. The stored fact is not changed: this is worked out on every refresh.
     /// </summary>
-    public static StudioProofState WithP5Check(StudioProofState state, IReadOnlyList<string> parityMismatches, IReadOnlyList<string> ungroundedNumerals)
+    public static StudioProofState WithP5Check(StudioProofState state, IReadOnlyList<string> parityMismatches, IReadOnlyList<string> ungroundedNumerals, bool verdictStands = true)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(parityMismatches);
         ArgumentNullException.ThrowIfNull(ungroundedNumerals);
-        if (parityMismatches.Count == 0 && ungroundedNumerals.Count == 0) return state;
+        if (parityMismatches.Count == 0 && ungroundedNumerals.Count == 0 && verdictStands) return state;
         if (!state.Gates.Any(g => g.GateId == StudioProofGateIds.P5 && g.Status == StudioProofStatus.Met)) return state;
-        string summary = parityMismatches.Count > 0 ? StudioGateCopy.P5TableDiffers : StudioGateCopy.P5Ungrounded(ungroundedNumerals);
+        string summary = parityMismatches.Count > 0 ? StudioGateCopy.P5TableDiffers : ungroundedNumerals.Count > 0 ? StudioGateCopy.P5Ungrounded(ungroundedNumerals) : StudioGateCopy.P5NoVerdict;
         var gates = state.Gates
             .Select(g => g.GateId == StudioProofGateIds.P5 ? g with { Status = StudioProofStatus.Clarifying, Summary = summary } : g)
             .ToArray();
@@ -133,6 +133,8 @@ public static class StudioGateCopy
     public const string P2NotCertified = "Geometry has not passed its shape checks."; // COPY-1341
 
     public const string P5TableDiffers = "The table does not show the plotted values exactly; the verdict waits until they agree."; // COPY-1342
+
+    public const string P5NoVerdict = "The verdict does not stand yet, so its numbers are not checked against the results."; // COPY-2318
 
     public static string P5Ungrounded(IReadOnlyList<string> numerals) =>
         $"The verdict quotes {string.Join(", ", numerals)}, which the table and the results do not show."; // COPY-1343

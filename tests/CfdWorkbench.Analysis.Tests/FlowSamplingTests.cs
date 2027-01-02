@@ -159,7 +159,7 @@ internal static class FlowSamplingTests
                 Must(substrate.SampleRequest is not null, $"exit {exitCode}: the step ran");
                 Must(!substrate.CancelCalled, $"exit {exitCode}: a step that ended by itself needs no kill");
                 Must(outcome.ConvergedLabel is { } label
-                     && label == CfdRunStateMachine.FormatConvergedLabel(outcome.Run.ResidualSummary, true, outcome.Run.MeshGate)
+                     && label == CfdRunProjection.ConvergedLabel(outcome.Run, intact: true)
                      && outcome.Run.CurrentState == CfdRunState.Completed, $"exit {exitCode}: the run keeps its state and its converged label");
                 var stored = session.ReadCfdLedger().Runs.Single(s => s.Run.RunId == outcome.Run.RunId).Run;
                 Must(stored.CurrentState == CfdRunState.Completed && stored.Events.Count == outcome.Run.Events.Count, $"exit {exitCode}: the recorded run is unchanged");

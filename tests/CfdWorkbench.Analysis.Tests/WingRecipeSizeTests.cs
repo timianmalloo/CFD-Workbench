@@ -176,8 +176,12 @@ internal static class WingRecipeSizeTests
     /// A search gains by what the lattice cannot see (Ruling 434): the first offered wing rose by 13.6 mm in its last 0.4 mm. The slopes are
     /// counted here from the control points of the offered wing and of its recipe, and not taken from the product.
     /// </summary>
+    /// <summary>The largest difference of two lists of slopes; one that is no number makes it none (FR-355).</summary>
+    private static double LargestChange(IEnumerable<double> own, IEnumerable<double> planned) => own.Zip(planned, (a, b) => Math.Abs(a - b)).Aggregate(Math.Max);
+
     private static void NoStep()
     {
+        Equal(true, double.IsNaN(LargestChange([0.0, double.NaN], [0.0, 0.0])), "a slope that is no number is not a change of 0");
         static Dictionary<string, double[]> Slopes(IReadOnlyList<string> chunks)
         {
             byte[] source = Convert.FromBase64String(string.Concat(chunks));
@@ -209,7 +213,7 @@ internal static class WingRecipeSizeTests
                 var (own, planned) = (Slopes(wing.FoilDslBase64Chunks), Slopes(recipe.FoilDslBase64Chunks));
                 string line = string.Join("; ", own.Select(o => string.Create(CultureInfo.InvariantCulture, $"{o.Key} {o.Value.Zip(planned[o.Key], (a, b) => Math.Abs(a - b)).Max():0.000}")));
                 Console.WriteLine($"INFO {discipline} {wing.CandidateSlug}: largest change of a slope: {line}");
-                Equal(0.0, own["dihedral"].Zip(planned["dihedral"], (a, b) => Math.Abs(a - b)).Max(), wing.CandidateSlug + ": the arch is that of the recipe");
+                Equal(0.0, LargestChange(own["dihedral"], planned["dihedral"]), wing.CandidateSlug + ": the arch is that of the recipe");
                 Equal(true, WingShapeSteps.Of(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks))) is null, wing.CandidateSlug);
             }
         }

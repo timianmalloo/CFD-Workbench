@@ -35,14 +35,31 @@ public sealed class SetupFactStore
         return Path.Combine(localAppData, "CFD Workbench", "solver-setup");
     }
 
-    public void Append(SetupFactEnvelope fact)
+    /// <summary>The one write to the disk; a check puts a full disk here.</summary>
+    public Action<string, byte[]> Write { get; set; } = static (path, bytes) =>
     {
-        Directory.CreateDirectory(directoryPath);
-        string line = JsonSerializer.Serialize(fact, JsonOptions) + "\n";
-        byte[] bytes = Encoding.UTF8.GetBytes(line);
-        using var fs = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
         fs.Write(bytes, 0, bytes.Length);
         fs.Flush(flushToDisk: true);
+    };
+
+    /// <summary>Appends one fact, or throws <see cref="SetupNotesException"/>, whose message a person can act on.</summary>
+    public void Append(SetupFactEnvelope fact)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fact, JsonOptions) + "\n");
+        try
+        {
+            Directory.CreateDirectory(directoryPath);
+            Write(filePath, bytes);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            string drive = (Path.GetPathRoot(Path.GetFullPath(directoryPath)) ?? "").TrimEnd('\\', '/');
+            // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL.
+            throw new SetupNotesException((e.HResult & 0xFFFF) is 112 or 39
+                ? SetupRunCopy.NotesDiskFull(drive, RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId).RequiredDiskBytes)
+                : SetupRunCopy.NotesDenied(drive), e);
+        }
     }
 
     public IReadOnlyList<SetupFactEnvelope> ReadAll()
@@ -89,3 +106,6 @@ public sealed class SetupFactStore
         return combined;
     }
 }
+
+/// <summary>Setup could not write its notes, so it starts and changes nothing; the message says where and what to do.</summary>
+public sealed class SetupNotesException(string message, Exception cause) : IOException(message, cause);

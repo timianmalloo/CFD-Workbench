@@ -59,7 +59,7 @@ public static class WingLowestSpeed
         if (!Known.TryGetValue(key, out var wing))
         {
             // A wing that the method does not take has no speed, and the answer stands as every other.
-            try { var shape = new StudioLocalPoint.Shape(foilDslBytes, cancellation); wing = (shape.AreaM2, shape.MostCl); }
+            try { var shape = StudioLocalPoint.Shape.Of(foilDslBytes, cancellation); wing = (shape.AreaM2, shape.MostCl); }
             catch (ContractError) { wing = default; }
             if (Known.Count >= 64) Known.Clear();
             Known[key] = wing;
@@ -81,6 +81,8 @@ public static class WingLowestSpeed
 
     public const string NoLoad = "Not computed: the brief gives no load."; // COPY-2449
     public const string Working = "Working out the lowest speed…"; // COPY-2401
+    public const string Failed = "Not computed: the calculation stopped with an error."; // COPY-2401
+    public const string WorkingRevisions = "Working out the revisions…"; // COPY-2401
 
     /// <summary>Half a percent and the next tenth of a knot keep the trim inside, which stops within 1 % of the load.</summary>
     internal static double? Knots(double loadNewtons, double waterDensity, double areaM2, double mostCl) =>

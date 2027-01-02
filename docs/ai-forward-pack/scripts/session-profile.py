@@ -187,7 +187,7 @@ FIXES = collections.OrderedDict([
     ("F-26", {"title": "A prose-input skill consumes the compiled prompt (the CO-S0 citation)",
               "where": "knowledge/agent-coordination.md CO-S0; commands/*/SKILL.md Grounding (the one CO-S0 sentence); "
                        "commands/compile; scripts/verify-skill-contracts.py",
-              "control": "SP-27 flags a substantive turn that closed with `compiled: false` above T0; "
+              "control": "SP-27 flags large or multi-agent work that closed with `compiled: false`; "
                          "verify-skill-contracts.py refuses a prose-input skill with no CO-S0 citation"}),
     ("F-27", {"title": "Revise the harness template version from the edit-distance evidence",
               "where": "adapters/prompt-templates/<harness>.md (versioned); scripts/prompt-compile.py distance; "
@@ -224,7 +224,7 @@ FINDINGS = collections.OrderedDict([
     ("SP-24", ("Gate status behind a pipe: a verify/test run piped into tail/head/grep with no pipefail", "Major", ["F-20"])),
     ("SP-25", ("Failed heredoc runs: a multi-line program passed through the shell and burned the request", "Minor", ["F-21"])),
     ("SP-26", ("Unmarked resume: a node resumed after a long gap, so its second run set no start marker", "Minor", ["F-24"])),
-    ("SP-27", ("Substantive turns started without a compiled prompt: a skill run above T0 closed with `compiled: false`", "Major", ["F-26"])),
+    ("SP-27", ("Large or multi-agent work started without a compiled prompt: the skill run closed with `compiled: false`", "Major", ["F-26"])),
     ("SP-28", ("Compiled prompts heavily edited before the run: edit_distance median above 0.2 for a template version", "Major", ["F-27"])),
 ])
 
@@ -1454,6 +1454,18 @@ def _read_audit_jsonl(path):
     return entries, skipped
 
 
+COMPILE_SKILLS = ("prepare-for-coordination", "execute-with-coordination")
+
+
+def compile_required(entry):
+    """CO-S0: large or multi-agent work starts from a compiled prompt; other work may (owner, 2026-12-31).
+
+    Tier and fan-out cap are declared in the goal state, so the answer is known before the work starts. The same
+    function is in audit-log.py and dream.py (standalone scripts); test_compile_scope.py fails if they differ."""
+    return (entry.get("tier") == "T2" or entry.get("skill") in COMPILE_SKILLS
+            or int(entry.get("fan_out") or 0) >= 2 or len(entry.get("agent_runs") or []) >= 2)
+
+
 def _is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -1536,7 +1548,8 @@ def compile_measurements(root, days):
         elif e.get("compiled") is False:
             s["compiled_false"] += 1
             gaps.append({"id": e.get("id"), "shortname": e.get("shortname") or "?", "tier": e.get("tier"),
-                         "session": e.get("session") or "?", "skill": e.get("skill")})
+                         "session": e.get("session") or "?", "skill": e.get("skill"),
+                         "required": compile_required(e)})
     for s in by_session.values():
         if s["substantive_recorded"]:
             s["compiled_false_share"] = round(s["compiled_false"] / float(s["substantive_recorded"]), 4)
@@ -1555,12 +1568,12 @@ def compile_measurements(root, days):
 
 
 def compile_findings(measure):
-    """SP-27 (Inferred: a T0 closed question needs no compile, so only gaps above T0 count) and
+    """SP-27 (Inferred: tier and fan-out are what the turn declared; only work CO-S0 covers counts) and
     SP-28 (Verified: the template's median edit distance is a measured number)."""
     out = []
     by_sid = collections.OrderedDict()
     for g in measure.get("gaps") or []:
-        if (g.get("tier") or "").upper() == "T0":
+        if not g.get("required"):
             continue
         by_sid.setdefault(g["session"], []).append(g)
     for sid, gs in by_sid.items():
@@ -1568,7 +1581,7 @@ def compile_findings(measure):
         row = measure["by_session"].get(sid) or {}
         ev = [_ev(None, "{0} ({1}) started with compiled: false at tier {2}".format(g["shortname"], g.get("id"), g.get("tier") or "unset"))
               for g in gs[:7]]
-        ev.append(_ev(None, "confirm: a T0 closed question needs no compile; each gap above is a turn to check (Inferred)"))
+        ev.append(_ev(None, "confirm: the tier and fan-out are what the turn declared; each gap above is a turn to check (Inferred)"))
         out.append({"id": "SP-27", "title": title, "severity": sev, "confidence": "Inferred", "session": sid, "harness": "audit",
                     "evidence": ev[:8], "metric": {"count": len(gs), "share": row.get("compiled_false_share", NOT_RECORDED)},
                     "fixes": fixes})

@@ -194,7 +194,10 @@ public sealed class ShellHost : Grid
     private bool savedRightDockBeforeAutoCollapse;
 
     /// <summary>True when Guided Solver Setup reports the local solver is Ready.</summary>
-    public bool IsSolverReady => SolverSetup.ViewModel.StatusSummary.Readiness == CfdWorkbench.Core.SolverSetup.SolverReadiness.Ready;
+    public bool IsSolverReady =>
+        SolverSetup.ViewModel.StatusSummary.Readiness == CfdWorkbench.Core.SolverSetup.SolverReadiness.Ready &&
+        // What the view last showed may be old: which Linux is there is read again at this moment.
+        solverSetupService?.Project(SolverSetup.ViewModel.RouteId).StatusSummary.Readiness == CfdWorkbench.Core.SolverSetup.SolverReadiness.Ready;
 
     /// <summary>The status strip under every pane and dock (DR-STATUS-1): the window's one polite status region.</summary>
     public StatusStrip StatusStrip { get; }
@@ -1482,7 +1485,7 @@ public sealed class ShellHost : Grid
         foreach (var attempt in pending)
         {
             if (!RouteCatalogue.TryGetRoute(attempt.RouteId, out var route) || route is null) continue;
-            var state = StepSelector.DeriveSessionState(route, survey, projected);
+            var state = StepSelector.DeriveSessionState(route, survey, projected, (solverSetupService ?? new SolverSetupService()).Registration);
             if (state.Ready || state.RailsNext is not { } next) continue;
             var step = route.Steps.First(s => s.Id == next);
             ShowSolverSetupResume(route.Id, SolverSetupCopy.ResumeStep(step.Title, step.NeedsAdmin));
@@ -1561,6 +1564,7 @@ public sealed class ShellHost : Grid
     /// <summary>Closes the Guided Solver Setup Dock document tab and returns focus to the model document.</summary>
     public void CloseSolverSetup()
     {
+        SolverSetup.EndPlan();
         var docs = LayoutFactory.MainDocumentDock.VisibleDockables;
         if (docs is not null && docs.Remove(SolverSetupDocument))
             MarkDockFixupNeeded();

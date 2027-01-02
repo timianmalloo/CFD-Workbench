@@ -20,7 +20,10 @@ public enum CfdSubstrateRefusal
     DistroMissing,
 
     /// <summary>The distro is there but runs under WSL 1.</summary>
-    DistroNotWsl2
+    DistroNotWsl2,
+
+    /// <summary>The solver was tested in a Linux that is not the one there now, or nobody can tell which is.</summary>
+    NotAsTested
 }
 
 /// <summary>
@@ -105,14 +108,19 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     private readonly string? namedDistro;
     private readonly TimeProvider clock;
     private readonly CfdRetentionPolicy retention;
+    private readonly ReadRegistration registration;
 
     /// <param name="runsRoot">Where run folders go. Retention deletes under it, so a check always passes a temporary root. Null: the
     /// product runs root, read from <paramref name="runsFolder"/> at each run's start (FR-117).</param>
     /// <param name="distro">A distro to use; null takes the one the survey picks (<see cref="CfdSubstrateQualification.RunDistro"/>).</param>
     /// <param name="runsFolder">The remembered runs-folder choice; null takes the product's (<see cref="RunsFolderSetting.Product"/>).</param>
     public LocalCfdRunSubstrateFactory(SetupFactStore? store = null, string? runsRoot = null, string? distro = null, TimeProvider? clock = null,
-        CfdRetentionPolicy? retention = null, RunsFolderSetting? runsFolder = null)
+        CfdRetentionPolicy? retention = null, RunsFolderSetting? runsFolder = null, ReadRegistration? registration = null)
     {
+        this.registration = registration ?? (linux =>
+            SolverSetupService.NewProductActions(SetupExecutorOptions.Product()) is { } actions
+                ? SetupExecutor.ReadingFrom(actions)(linux)
+                : new RegistrationNow(false, null));
         this.retention = retention ?? new CfdRetentionPolicy();
         this.store = store ?? new SetupFactStore();
         namedRunsRoot = runsRoot;
@@ -130,9 +138,14 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
     /// <summary>The distro this run would use and whether it qualifies, from one read of the store.</summary>
     private (CfdSubstrateRefusal? Refusal, string Distro) Decide()
     {
-        var survey = CfdSubstrateQualification.LatestSurvey(store.ReadAll());
+        var facts = store.ReadAll();
+        var survey = CfdSubstrateQualification.LatestSurvey(facts);
         string distro = namedDistro ?? CfdSubstrateQualification.RunDistro(survey);
-        return (CfdSubstrateQualification.Qualify(OperatingSystem.IsWindows(), survey, distro), distro);
+        var refusal = CfdSubstrateQualification.Qualify(OperatingSystem.IsWindows(), survey, distro);
+        // A test on record stands only for the very Linux it ran in, read at this moment (Ruling 450).
+        if (refusal is null && StepSelector.JudgeStoredTest(facts, registration) != StoredTest.Stands)
+            refusal = CfdSubstrateRefusal.NotAsTested;
+        return (refusal, distro);
     }
 
     /// <summary>Where Desktop runs stage their cases: <c>%LOCALAPPDATA%\CFD Workbench\cfd-runs</c>, beside Solver setup's store.</summary>

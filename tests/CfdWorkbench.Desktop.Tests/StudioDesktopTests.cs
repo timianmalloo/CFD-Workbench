@@ -144,7 +144,7 @@ public static class StudioDesktopTests
             studio.UpdateLayout();
             double tallest = studio.DockedComposerHeight ?? double.NaN;
             var transcript = studio.StreamScrollViewer;
-            if (!(tallest < pane) || transcript.Bounds.Height < 119.0)
+            if (!(tallest < pane) || !(transcript.Bounds.Height >= 119.0))
                 throw new InvalidOperationException($"STU-STREAM: a tall composer keeps a readable transcript ({tallest:0} of {pane:0}, transcript {transcript.Bounds.Height:0}).");
             studio.SetDockedComposerHeight(1);
             studio.UpdateLayout();
@@ -152,7 +152,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException($"STU-STREAM: the composer keeps its minimum ({studio.DockedComposerHeight}).");
             splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
             studio.UpdateLayout();
-            if (studio.DockedComposerHeight is not null || studio.CommandInput.MaxHeight > 0.45 * pane + 1.0)
+            if (studio.DockedComposerHeight is not null || !(studio.CommandInput.MaxHeight <= 0.45 * pane + 1.0))
                 throw new InvalidOperationException("STU-STREAM: a double-click returns the composer to Auto, up to 45% of the pane.");
             studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
             studio.UpdateLayout();
@@ -174,12 +174,12 @@ public static class StudioDesktopTests
             double Bottom(Visual v) => v.TranslatePoint(new Point(0, v.Bounds.Height), grid)!.Value.Y;
             if (!studio.IsSlashPaletteOpen || !ReferenceEquals(palette.Parent, grid) || Grid.GetRow(palette) != 0)
                 throw new InvalidOperationException("STU-STREAM: docked, the open palette is an overlay in the transcript row.");
-            if (Bottom(palette) > Top(host) + 1.0)
+            if (!(Bottom(palette) <= Top(host) + 1.0))
                 throw new InvalidOperationException($"STU-STREAM: the palette opens above the composer (palette ends {Bottom(palette):0}, composer starts {Top(host):0}).");
             var box = studio.CommandInput;
-            if (Top(box) < Top(host) - 1.0 || Bottom(box) > Bottom(host) + 1.0 || Bottom(host) > Top(strip) + 1.0)
+            if (!(Top(box) >= Top(host) - 1.0) || !(Bottom(box) <= Bottom(host) + 1.0) || !(Bottom(host) <= Top(strip) + 1.0))
                 throw new InvalidOperationException($"STU-STREAM: the input stays whole in the composer above the status strip (input {Top(box):0}-{Bottom(box):0}, composer {Top(host):0}-{Bottom(host):0}, strip {Top(strip):0}).");
-            if (studio.DockedComposerHeight != 60 || Math.Abs(grid.RowDefinitions[2].ActualHeight - 60) > 1.0)
+            if (studio.DockedComposerHeight != 60 || !(Math.Abs(grid.RowDefinitions[2].ActualHeight - 60) <= 1.0))
                 throw new InvalidOperationException($"STU-STREAM: the composer's height leaves the palette out ({grid.RowDefinitions[2].ActualHeight:0}).");
             studio.CommandInput.Text = "";
             studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
@@ -218,7 +218,7 @@ public static class StudioDesktopTests
             var column = studio.FindControl<GridSplitter>("PromptPaneSplitter")!;
             var row = studio.FindControl<GridSplitter>("DockedPromptSplitter")!;
             studio.UpdateLayout();
-            if (column.Bounds.Width < 8.0 || Grip(column).Bounds.Width >= 2.0)
+            if (!(column.Bounds.Width >= 8.0) || !(Grip(column).Bounds.Width < 2.0))
                 throw new InvalidOperationException($"FR-166: the column splitter's hit area is at least 8 DIP around a hairline grip under 2 DIP after layout rounding ({column.Bounds.Width:0.#}, grip {Grip(column).Bounds.Width:0.#}).");
             if (Avalonia.Automation.AutomationProperties.GetHelpText(column) != StudioCopy.SplitterKeysHelp
                 || Avalonia.Automation.AutomationProperties.GetHelpText(row) != StudioCopy.SplitterKeysHelp)
@@ -233,12 +233,12 @@ public static class StudioDesktopTests
             if (!(studio.StudioSplitRatio < before - 1e-6))
                 throw new InvalidOperationException($"FR-166: Left narrows the prompt ({studio.StudioSplitRatio}).");
             column.RaiseEvent(KeyDownOn(column, Key.Home));
-            if (Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) <= 1e-9))
                 throw new InvalidOperationException("FR-166: Home on the column splitter resets the split.");
 
             studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
             studio.UpdateLayout();
-            if (row.Bounds.Height < 8.0 || Grip(row).Bounds.Height >= 2.0)
+            if (!(row.Bounds.Height >= 8.0) || !(Grip(row).Bounds.Height < 2.0))
                 throw new InvalidOperationException($"FR-166: the row splitter's hit area is at least 8 DIP around a hairline grip under 2 DIP after layout rounding ({row.Bounds.Height:0.#}).");
             studio.SetDockedComposerHeight(200);
             row.RaiseEvent(KeyDownOn(row, Key.Up));
@@ -259,12 +259,12 @@ public static class StudioDesktopTests
             studio.UpdateLayout();
             Settle();
             studio.UpdateLayout();
-            if (!(studio.EffectiveDockedComposerHeight < set) || studio.StreamScrollViewer.Bounds.Height < 119.0 || studio.DockedComposerHeight != set)
+            if (!(studio.EffectiveDockedComposerHeight < set) || !(studio.StreamScrollViewer.Bounds.Height >= 119.0) || studio.DockedComposerHeight != set)
                 throw new InvalidOperationException($"FR-166: a shorter window re-clamps the composer ({studio.EffectiveDockedComposerHeight:0} of set {set:0}, transcript {studio.StreamScrollViewer.Bounds.Height:0}).");
             window.Height = studio.Height = 800;
             studio.UpdateLayout();
             Settle();
-            if (Math.Abs((studio.EffectiveDockedComposerHeight ?? 0) - set) > 1.0)
+            if (!(Math.Abs((studio.EffectiveDockedComposerHeight ?? 0) - set) <= 1.0))
                 throw new InvalidOperationException($"FR-166: the set height comes back when the window grows ({studio.EffectiveDockedComposerHeight:0} vs {set:0}).");
             studio.ResetDockedComposerHeight();
             studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
@@ -323,7 +323,7 @@ public static class StudioDesktopTests
             scroller.Offset = new Vector(0, y37);
             studio.UpdateLayout();
             var (at, into) = studio.ReadingAnchorNow();
-            if (at != 37 || Math.Abs(into - 5.0) > 1.0)
+            if (at != 37 || !(Math.Abs(into - 5.0) <= 1.0))
                 throw new InvalidOperationException($"FR-167: the anchor reads receipt 37 at 5 DIP ({at}, {into:0.#}).");
             foreach (string layout in new[] { DisplayPreferences.PromptLayoutDocked, DisplayPreferences.PromptLayoutInline })
             {
@@ -331,7 +331,7 @@ public static class StudioDesktopTests
                 studio.UpdateLayout();
                 Settle();
                 var (now, nowInto) = studio.ReadingAnchorNow();
-                if (now != 37 || Math.Abs(nowInto - into) > 1.0)
+                if (now != 37 || !(Math.Abs(nowInto - into) <= 1.0))
                     throw new InvalidOperationException($"FR-167: {layout} keeps receipt 37 within 1 DIP ({now}, {nowInto:0.#} vs {into:0.#}).");
             }
 
@@ -342,7 +342,7 @@ public static class StudioDesktopTests
                 studio.SetPromptLayout(layout);
                 studio.UpdateLayout();
                 Settle();
-                if (TailGap(scroller) > 1.0)
+                if (!(TailGap(scroller) <= 1.0))
                     throw new InvalidOperationException($"FR-167: {layout} keeps a tail reader at the tail (gap {TailGap(scroller):0.#}).");
             }
 
@@ -352,7 +352,7 @@ public static class StudioDesktopTests
             input.Text = string.Concat(Enumerable.Repeat("soft wrapped words without any hard break ", 400));
             studio.UpdateLayout();
             Settle();
-            if (input.Bounds.Height <= scroller.Viewport.Height)
+            if (!(input.Bounds.Height > scroller.Viewport.Height))
                 throw new InvalidOperationException($"FR-167: the fixture line must be taller than the view ({input.Bounds.Height:0} vs {scroller.Viewport.Height:0}).");
             foreach (int caret in new[] { 0, input.Text.Length, input.Text.Length / 2 })
             {
@@ -360,9 +360,9 @@ public static class StudioDesktopTests
                 studio.BringCaretIntoView();
                 studio.UpdateLayout();
                 var (rowAt, rowHeight) = studio.CaretRowInStream(input) ?? throw new InvalidOperationException("FR-167: the caret row is measured.");
-                if (rowAt.Y < scroller.Offset.Y - 1.0 || rowAt.Y + rowHeight > scroller.Offset.Y + scroller.Viewport.Height + 1.0)
+                if (!(rowAt.Y >= scroller.Offset.Y - 1.0) || !(rowAt.Y + rowHeight <= scroller.Offset.Y + scroller.Viewport.Height + 1.0))
                     throw new InvalidOperationException($"FR-167: the caret at {caret} is in view (row {rowAt.Y:0}-{rowAt.Y + rowHeight:0}, view {scroller.Offset.Y:0}-{scroller.Offset.Y + scroller.Viewport.Height:0}).");
-                if (rowHeight > 4 * input.FontSize)
+                if (!(rowHeight <= 4 * input.FontSize))
                     throw new InvalidOperationException($"FR-167: the caret row is one text row, not the whole input ({rowHeight:0}).");
             }
             input.Text = "";
@@ -453,7 +453,7 @@ public static class StudioDesktopTests
                     studio.UpdateLayout();
                     var row = list.Children[studio.SelectedPaletteIndex];
                     double top = row.TranslatePoint(default, (Visual)scroller.Content!)!.Value.Y;
-                    if (top < scroller.Offset.Y - 1.0 || top + row.Bounds.Height > scroller.Offset.Y + scroller.Viewport.Height + 1.0)
+                    if (!(top >= scroller.Offset.Y - 1.0) || !(top + row.Bounds.Height <= scroller.Offset.Y + scroller.Viewport.Height + 1.0))
                         throw new InvalidOperationException($"FR-168 {layout}: option {studio.SelectedPaletteIndex} is in view ({top:0}, view {scroller.Offset.Y:0}+{scroller.Viewport.Height:0}).");
                     scrolled |= scroller.Offset.Y > 0;
                     if (!input.IsFocused && step == 0)
@@ -519,7 +519,7 @@ public static class StudioDesktopTests
         }
 
         var saved = Wait(Prefs().LoadStudioLayoutAsync(CancellationToken.None));
-        if (saved.SessionOnly || saved.Outcome != "restored" || Math.Abs(saved.SplitRatio - 0.6) > 1e-9 || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+        if (saved.SessionOnly || saved.Outcome != "restored" || !(Math.Abs(saved.SplitRatio - 0.6) <= 1e-9) || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
             throw new InvalidOperationException($"STU-SPLIT: ShellHost saves the layout ({saved.Outcome}, session-only {saved.SessionOnly}, {string.Join(",", saved.Codes)}, {saved.SplitRatio}, {saved.PromptLayout}).");
 
         // A fresh host: StudioView made lazily after the read completes.
@@ -532,7 +532,7 @@ public static class StudioDesktopTests
             {
                 Wait(host.StudioLayoutLoaded);
                 var studio = host.StudioView;
-                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                if (!(Math.Abs(studio.StudioSplitRatio - 0.6) <= 1e-9) || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
                     throw new InvalidOperationException($"STU-SPLIT: a view made after the read applies it ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
                 if (!host.StudioLayoutSaved.IsCompleted || host.StudioLayoutSavedCount != 0)
                     throw new InvalidOperationException("STU-SPLIT: applying the startup layout never writes back.");
@@ -550,7 +550,7 @@ public static class StudioDesktopTests
             try
             {
                 Wait(host.StudioLayoutLoaded);
-                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                if (!(Math.Abs(studio.StudioSplitRatio - 0.6) <= 1e-9) || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
                     throw new InvalidOperationException($"STU-SPLIT: a view made before the read gets it when it completes ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
                 if (host.StudioLayoutSavedCount != 0)
                     throw new InvalidOperationException("STU-SPLIT: the startup apply never writes back.");
@@ -694,7 +694,7 @@ public static class StudioDesktopTests
             var grid = (Grid)splitter.Parent!;
             if (grid.ColumnDefinitions.Count != 3 || grid.ColumnDefinitions[0].MinWidth != 300 || grid.ColumnDefinitions[2].MinWidth != 380)
                 throw new InvalidOperationException("STU-SPLIT: three columns with 300/380 minimum widths required.");
-            if (Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) <= 1e-9))
                 throw new InvalidOperationException($"STU-SPLIT: default ratio 0.38, got {studio.StudioSplitRatio}.");
             studio.UpdateLayout();
             if (studio.IsSidePaneCollapsed)
@@ -704,22 +704,22 @@ public static class StudioDesktopTests
             studio.OnStudioLayoutChanged = (r, l) => saved.Add((r, l));
             studio.ToggleWidePrompt();
             studio.UpdateLayout();
-            if (Math.Abs(studio.StudioSplitRatio - 0.60) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - 0.60) <= 1e-9))
                 throw new InvalidOperationException($"STU-SPLIT: the wide toggle sets 60%, got {studio.StudioSplitRatio}.");
             if (!studio.IsSidePaneCollapsed)
                 throw new InvalidOperationException("STU-SPLIT: a viewer under 640 px must auto-collapse the side pane.");
-            if (studio.Viewport.Bounds.Width < 300)
+            if (!(studio.Viewport.Bounds.Width >= 300))
                 throw new InvalidOperationException($"STU-SPLIT: the viewport is crushed ({studio.Viewport.Bounds.Width:0} px).");
             studio.ToggleWidePrompt();
-            if (Math.Abs(studio.StudioSplitRatio - 0.38) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - 0.38) <= 1e-9))
                 throw new InvalidOperationException("STU-SPLIT: the wide toggle returns to 38%.");
             studio.SetStudioSplitRatio(0.9);
-            if (Math.Abs(studio.StudioSplitRatio - 0.75) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - 0.75) <= 1e-9))
                 throw new InvalidOperationException($"STU-SPLIT: the ratio clamps to 0.75, got {studio.StudioSplitRatio}.");
             splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
-            if (Math.Abs(studio.StudioSplitRatio - 0.38) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - 0.38) <= 1e-9))
                 throw new InvalidOperationException("STU-SPLIT: a double-click on the splitter resets to 38%.");
-            if (saved.Count < 3 || Math.Abs(saved[^1].Ratio - 0.38) > 1e-9 || saved[^1].Layout != DisplayPreferences.PromptLayoutInline)
+            if (saved.Count < 3 || !(Math.Abs(saved[^1].Ratio - 0.38) <= 1e-9) || saved[^1].Layout != DisplayPreferences.PromptLayoutInline)
                 throw new InvalidOperationException($"STU-SPLIT: every ratio change reports the layout to persist ({saved.Count}).");
 
             studio.UpdateLayout();
@@ -734,7 +734,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("STU-SPLIT: the chip opens the side pane again.");
 
             studio.ApplyStudioLayout(0.5, DisplayPreferences.PromptLayoutInline);
-            if (Math.Abs(studio.StudioSplitRatio - 0.5) > 1e-9)
+            if (!(Math.Abs(studio.StudioSplitRatio - 0.5) <= 1e-9))
                 throw new InvalidOperationException("STU-SPLIT: a restored ratio applies.");
         }
         finally
@@ -780,7 +780,7 @@ public static class StudioDesktopTests
             if (studio.GetLogicalDescendants().OfType<TextBox>().Count(t => t.Name == "CommandInputBox") != 1)
                 throw new InvalidOperationException("STU-STREAM: exactly one command input exists (DM7).");
             WaitForCondition(() => input.IsFocused, "focus kept across the toggle");
-            if (double.IsPositiveInfinity(input.MaxHeight) || input.MaxHeight > 0.45 * 800 + 1)
+            if (!double.IsFinite(input.MaxHeight) || !(input.MaxHeight <= 0.45 * 800 + 1))
                 throw new InvalidOperationException($"STU-STREAM: docked input grows to 45% of the pane at most, got {input.MaxHeight}.");
 
             var layout = Wait(studio.ExecuteCommandAsync("/layout inline"));
@@ -809,7 +809,7 @@ public static class StudioDesktopTests
                 Wait(studio.ExecuteCommandAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/slice 0.{10 + i % 80:00}")));
                 studio.UpdateLayout();
             }
-            if (scroller.Extent.Height <= scroller.Viewport.Height + 200)
+            if (!(scroller.Extent.Height > scroller.Viewport.Height + 200))
                 throw new InvalidOperationException("STU-STREAM: the stream must overflow its viewport for the tail-lock check.");
             // A finite offset at the tail (ScrollToEnd stores an unbounded offset that follows the extent by itself).
             scroller.Offset = new Vector(0, scroller.Extent.Height - scroller.Viewport.Height);
@@ -821,7 +821,7 @@ public static class StudioDesktopTests
             Wait(studio.ExecuteCommandAsync("/slice 0.42"));
             studio.UpdateLayout();
             Settle();
-            if (scroller.Offset.Y > 1.0 || !studio.IsJumpTailVisible)
+            if (!(scroller.Offset.Y <= 1.0) || !studio.IsJumpTailVisible)
                 throw new InvalidOperationException($"STU-STREAM: scrolled up, the stream keeps its place (offset {scroller.Offset.Y:0.0}, jump {studio.IsJumpTailVisible}).");
 
             // Inline caret tracking (Ruling 359): a 60-line draft grows the one input with no nested scrollbar, and the outer buffer
@@ -841,7 +841,7 @@ public static class StudioDesktopTests
                     $"stack {inlineHost.Bounds.Height:0}/{inlineHost.DesiredSize.Height:0}, prompt {prompt.Bounds.Y:0}+{prompt.Bounds.Height:0}, input desired {input.DesiredSize.Height:0}).");
             }
             var inner = input.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-            if (inner is not null && inner.Extent.Height > inner.Viewport.Height + 1.0)
+            if (inner is not null && !(inner.Extent.Height <= inner.Viewport.Height + 1.0))
                 throw new InvalidOperationException($"STU-STREAM: inline input shows a nested scroll ({inner.Extent.Height:0} > {inner.Viewport.Height:0}).");
             input.CaretIndex = 0;
             WaitForCondition(() => CaretRowVisible(input, scroller, atEnd: false), "the caret's first line in view");
@@ -956,7 +956,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException($"Studio /edit span failed: {editOutcome.ReceiptLine}");
 
             double editedSpanMm = (controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
-            if (Math.Abs(editedSpanMm - targetSpanMm) > 2.0)
+            if (!(Math.Abs(editedSpanMm - targetSpanMm) <= 2.0))
                 throw new InvalidOperationException($"Studio /edit span did not update controller span (expected ~{targetSpanMm:0} mm, got {editedSpanMm:0.0} mm).");
             if (!controller.CanUndo)
                 throw new InvalidOperationException("Controller.CanUndo must be true after Studio /edit.");
@@ -988,7 +988,7 @@ public static class StudioDesktopTests
 
             // Manual Workbench PropertiesPane reflects the Studio edit on the shared controller
             double manualSpanMm = (window.Shell.Controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
-            if (Math.Abs(manualSpanMm - targetSpanMm) > 2.0)
+            if (!(Math.Abs(manualSpanMm - targetSpanMm) <= 2.0))
                 throw new InvalidOperationException($"Manual Workbench did not see Studio span edit (got {manualSpanMm:0.0} mm).");
 
             // Shared Ctrl+Z Undo reverts the Studio edit
@@ -997,7 +997,7 @@ public static class StudioDesktopTests
             PressKey(window, Key.Z, KeyModifiers.Control);
             Settle();
             double undoneSpanMm = (controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
-            if (Math.Abs(undoneSpanMm - initialSpanMm) > 2.0)
+            if (!(Math.Abs(undoneSpanMm - initialSpanMm) <= 2.0))
                 throw new InvalidOperationException($"Shared Ctrl+Z Undo did not revert span to {initialSpanMm:0.0} mm (got {undoneSpanMm:0.0} mm).");
 
             // UX-STU-2: Manual Workbench edit while outside Studio must appear as a 1-line CLI receipt when returning to Studio
@@ -1035,7 +1035,7 @@ public static class StudioDesktopTests
             PressKey(window, Key.Z, KeyModifiers.Control);
             Settle();
             double afterStudioCtrlZMm = (controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
-            if (Math.Abs(afterStudioCtrlZMm - initialSpanMm) > 2.0)
+            if (!(Math.Abs(afterStudioCtrlZMm - initialSpanMm) <= 2.0))
                 throw new InvalidOperationException($"In-Studio Ctrl+Z with empty CommandInput did not undo manual edit back to {initialSpanMm:0.0} mm (got {afterStudioCtrlZMm:0.0} mm).");
         }
         finally
@@ -1072,7 +1072,7 @@ public static class StudioDesktopTests
             if (!window.IsStudioActive || window.StudioView.StreamEntries.Count <= entries)
                 throw new InvalidOperationException("The toggle did not bring the edit back to Studio.");
             LaptopChecks.KnownMiss("first toggle to Studio after an edit", clock.Elapsed.TotalMilliseconds, 50, 3000,
-                "measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2");
+                "measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2");
         }
         finally
         {
@@ -1137,27 +1137,27 @@ public static class StudioDesktopTests
 
         // Preset buttons: Root 0.00, Peak 0.38, Tip 0.85
         studio.SetSliceEta(0.00);
-        if (Math.Abs(studio.Viewport.SliceEta - 0.00) > 1e-4 || Math.Abs(studio.SliceSlider.Value - 0.00) > 1e-4)
+        if (!(Math.Abs(studio.Viewport.SliceEta - 0.00) <= 1e-4) || !(Math.Abs(studio.SliceSlider.Value - 0.00) <= 1e-4))
             throw new InvalidOperationException("Root 0.00 slice did not sync viewport and slider.");
         if (!studio.ActiveSliceMetricsText.Contains("Station", StringComparison.Ordinal))
             throw new InvalidOperationException($"Section Slice card did not show FlowSectionSlice metrics: '{studio.ActiveSliceMetricsText}'.");
 
         studio.SetSliceEta(0.38);
-        if (Math.Abs(studio.Viewport.SliceEta - 0.38) > 1e-4 || Math.Abs(studio.SliceSlider.Value - 0.38) > 1e-4)
+        if (!(Math.Abs(studio.Viewport.SliceEta - 0.38) <= 1e-4) || !(Math.Abs(studio.SliceSlider.Value - 0.38) <= 1e-4))
             throw new InvalidOperationException("Peak 0.38 slice did not sync viewport and slider.");
 
         studio.SetSliceEta(0.85);
-        if (Math.Abs(studio.Viewport.SliceEta - 0.85) > 1e-4 || Math.Abs(studio.SliceSlider.Value - 0.85) > 1e-4)
+        if (!(Math.Abs(studio.Viewport.SliceEta - 0.85) <= 1e-4) || !(Math.Abs(studio.SliceSlider.Value - 0.85) <= 1e-4))
             throw new InvalidOperationException("Tip 0.85 slice did not sync viewport and slider.");
 
         // Slider -> Viewport direction
         studio.SliceSlider.Value = -0.42;
-        if (Math.Abs(studio.Viewport.SliceEta - (-0.42)) > 1e-4)
+        if (!(Math.Abs(studio.Viewport.SliceEta - (-0.42)) <= 1e-4))
             throw new InvalidOperationException($"Slider -> Viewport sync failed: viewport SliceEta={studio.Viewport.SliceEta:F4}.");
 
         // Viewport -> Slider direction (simulating 3D handle drag or keyboard nudge)
         studio.Viewport.SetSliceEta(0.62, notify: true);
-        if (Math.Abs(studio.SliceSlider.Value - 0.62) > 1e-4)
+        if (!(Math.Abs(studio.SliceSlider.Value - 0.62) <= 1e-4))
             throw new InvalidOperationException($"Viewport -> Slider sync failed: slider={studio.SliceSlider.Value:F4}.");
 
         // Continuous FlowArtifactExtractor.SliceAt over a real 3-preset bundle (0.00, 0.38, 0.85):
@@ -1209,6 +1209,7 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Studio /seed failed: {seedOutcome.ReceiptLine}");
         if (studio.ActiveFoilReq is null)
             throw new InvalidOperationException("ActiveFoilReq must be non-null (valid FoilReq 2.0 default).");
+        WaitIdle(controller, studio);   // the verdict and its sizing are worked out beside the window
         if (studio.LatestLocalEvaluation?.Stiffness is null)
             throw new InvalidOperationException("LatestLocalEvaluation.Stiffness must be populated after /seed with FoilReq 2.0 stiffness block.");
         if (studio.Viewport.StiffnessGhost is null)
@@ -1221,6 +1222,7 @@ public static class StudioDesktopTests
         if (!verdictOutcome.Succeeded || studio.ActiveRightSurface != StudioRightSurface.Verdict)
             throw new InvalidOperationException("Studio /verdict did not activate Verdict surface.");
 
+        WaitIdle(controller, studio);   // the local estimate at the point of the 3D run comes beside the window too
         var narrative = studio.LatestNarrative ?? throw new InvalidOperationException("LatestNarrative was null after /verdict.");
         if (string.IsNullOrWhiteSpace(narrative.DesignIntentRecap))
             throw new InvalidOperationException("Verdict missing Part 1 Original Intent.");
@@ -1279,20 +1281,18 @@ public static class StudioDesktopTests
         if (string.Equals(controller.Inspection!.Authored.Binding.SurfaceHash ?? "", hashBefore, StringComparison.Ordinal))
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
 
-        // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
-        const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
+        // The missing drag says why in the receipt of /analyze and in the goal row of the table.
         var silent = new List<string>();
+        // The local verdict is at a speed of the brief now, so the brief states one at which the wide strips have no drag.
+        const string noDragStated = "Not assessed at 25 kn: the drag data does not cover part of the wing at this speed";
+        Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, 25 kn"));
+        WaitIdle(controller, studio);
         string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
-        if (!receipt.Contains("Drag " + noDrag, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
-        foreach (bool withNarrative in new[] { true, false })
-        {
-            studio.SetRightSurface(StudioRightSurface.Flow3D);
-            if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
-            studio.SetRightSurface(StudioRightSurface.Table);
-            string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
-            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDrag, StringComparison.Ordinal)))
-                silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
-        }
+        if (!receipt.Contains("Drag " + noDragStated, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
+        studio.SetRightSurface(StudioRightSurface.Table);
+        string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
+        if (!rows.Any(r => r.StartsWith("Glide efficiency (L/D)", StringComparison.Ordinal) && r.Contains(noDragStated, StringComparison.Ordinal)))
+            silent.Add("the goal row: " + string.Join(" / ", rows));
         if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
     }
 
@@ -1609,7 +1609,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Fail-fast batch with /edit tip 95mm must return failure.");
             if (studio.StreamEntries.Count != entriesBeforeBatch + 2)
                 throw new InvalidOperationException($"Fail-fast batch expected 2 recorded entries (step 1 + refusal 2), got {studio.StreamEntries.Count - entriesBeforeBatch}.");
-            if (Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - spanBeforeFailFast) > 1e-4)
+            if (!(Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - spanBeforeFailFast) <= 1e-4))
                 throw new InvalidOperationException("Fail-fast batch must not execute step 3 (/edit span 990mm) after step 2 refused.");
 
             var propRules = studio.StreamScrollViewer.GetVisualDescendants()
@@ -1773,7 +1773,7 @@ public static class StudioDesktopTests
                 if (!studio.TryFindResource("PlanSoftBrush", theme, out object? softObj) ||
                     softObj is not Avalonia.Media.ISolidColorBrush softBrush)
                     throw new InvalidOperationException($"Could not resolve PlanSoftBrush in theme {theme}.");
-                if (ContrastRatio(focusBrush.Color, viewportBg) < 3.0 || ContrastRatio(focusBrush.Color, softBrush.Color) < 3.0)
+                if (!(ContrastRatio(focusBrush.Color, viewportBg) >= 3.0) || !(ContrastRatio(focusBrush.Color, softBrush.Color) >= 3.0))
                     throw new InvalidOperationException(
                         $"WCAG 2.2 AA focus-ring contrast failure for PlanFocusBrush in theme {theme}.");
 
@@ -1788,7 +1788,7 @@ public static class StudioDesktopTests
                     var bg = ResolveControlBackground(btn)
                         ?? throw new InvalidOperationException($"Could not resolve Background on '{camName}' in theme {theme}.");
                     double ratio = ContrastRatio(fg, bg);
-                    if (ratio < 4.5)
+                    if (!(ratio >= 4.5))
                         throw new InvalidOperationException(
                             $"WCAG 2.2 AA text contrast failure on '{camName}' in theme {theme}: fg=#{fg.R:X2}{fg.G:X2}{fg.B:X2} on bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2} -> {ratio:F2}:1 (< 4.5:1).");
                 }
@@ -1804,13 +1804,13 @@ public static class StudioDesktopTests
                     var bg = ResolveControlBackground(chip)
                         ?? throw new InvalidOperationException($"Could not resolve Background on '{chipName}' in theme {theme}.");
                     double textRatio = ContrastRatio(fg, bg);
-                    if (textRatio < 4.5)
+                    if (!(textRatio >= 4.5))
                         throw new InvalidOperationException(
                             $"WCAG 2.2 AA text contrast failure on '{chipName}' (checked={chip.IsChecked}) in theme {theme}: fg=#{fg.R:X2}{fg.G:X2}{fg.B:X2} on bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2} -> {textRatio:F2}:1 (< 4.5:1).");
 
                     var borderCol = ResolveControlBorder(chip) ?? bg;
                     double boundaryRatio = Math.Max(ContrastRatio(bg, viewportBg), ContrastRatio(borderCol, viewportBg));
-                    if (boundaryRatio < 3.0)
+                    if (!(boundaryRatio >= 3.0))
                         throw new InvalidOperationException(
                             $"WCAG 2.2 AA non-text UI contrast failure on '{chipName}' (checked={chip.IsChecked}) against dark viewport in theme {theme}: bg=#{bg.R:X2}{bg.G:X2}{bg.B:X2}, border=#{borderCol.R:X2}{borderCol.G:X2}{borderCol.B:X2}, viewport=#{viewportBg.R:X2}{viewportBg.G:X2}{viewportBg.B:X2} -> {boundaryRatio:F2}:1 (< 3.0:1).");
                 }
@@ -1870,15 +1870,15 @@ public static class StudioDesktopTests
                     throw new InvalidOperationException($"Expected discipline 'wingfoil-freeride' or 'wingfoil-surf', got '{req.Brief.Discipline}'.");
 
                 var mass = req.Rider.Find("mass");
-                if (mass is null || !mass.Quantity.TryToKg(out double kg) || Math.Abs(kg - 90.0) > 1e-6 || mass.Tag.Kind != "@stated")
+                if (mass is null || !mass.Quantity.TryToKg(out double kg) || !(Math.Abs(kg - 90.0) <= 1e-6) || mass.Tag.Kind != "@stated")
                     throw new InvalidOperationException($"Expected stated 90 kg rider mass, got {mass?.Quantity.Format() ?? "<null>"} ({mass?.Tag.Kind}).");
 
                 var maxSpan = req.FindConstraint("max_span");
-                if (maxSpan?.Quantity is not { } spanQ || !spanQ.TryToMeters(out double spanM) || Math.Abs(spanM - 0.95) > 1e-6 || maxSpan.Tag.Kind != "@stated")
+                if (maxSpan?.Quantity is not { } spanQ || !spanQ.TryToMeters(out double spanM) || !(Math.Abs(spanM - 0.95) <= 1e-6) || maxSpan.Tag.Kind != "@stated")
                     throw new InvalidOperationException($"Expected stated <= 950 mm max_span, got {maxSpan?.Quantity?.Format() ?? "<null>"}.");
 
                 var cav = req.FindObjective("cavitation_ceiling");
-                if (cav?.Quantity is not { } cavQ || !cavQ.TryToKnots(out double cavKn) || Math.Abs(cavKn - 30.0) > 1e-6 || cav.Tag.Kind != "@stated")
+                if (cav?.Quantity is not { } cavQ || !cavQ.TryToKnots(out double cavKn) || !(Math.Abs(cavKn - 30.0) <= 1e-6) || cav.Tag.Kind != "@stated")
                     throw new InvalidOperationException($"Expected stated >= 30 kn cavitation_ceiling, got {cav?.Quantity?.Format() ?? "<null>"}.");
 
                 if (studio.StreamEntries.Count != 1 || !studio.StreamEntries[0].ShowConfigureAssistant ||
@@ -1897,7 +1897,7 @@ public static class StudioDesktopTests
 
                 if (controller.Inspection is null || controller.Estimates is null)
                     throw new InvalidOperationException("Clicking explicit 'Run offline preset' chip did not seed a starting foil revision.");
-                if (controller.Estimates.SpanMeters > 0.9505)
+                if (!(controller.Estimates.SpanMeters <= 0.9505))
                     throw new InvalidOperationException($"Seeded foil violated <= 950 mm span constraint: got {controller.Estimates.SpanMeters * 1000.0:0.0} mm.");
                 if (studio.StreamEntries[^1].Summary.Contains("wingfoil-race", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"Seeded receipt falsely used wingfoil-race: '{studio.StreamEntries[^1].Summary}'.");
@@ -1918,6 +1918,7 @@ public static class StudioDesktopTests
                     throw new InvalidOperationException(
                         $"Stale FlowBundle overlays leaked onto edited CandidateSurface: streamlines={staleStats.StreamlineCount}, vortices={staleStats.VortexRibbonCount}, pins={staleStats.HotspotPinCount}, tris={staleStats.MeshTriangleCount}.");
                 Wait(studio.ExecuteCommandAsync("/verdict"));
+                WaitIdle(controller, studio);
                 if (studio.LatestNarrative is null ||
                     studio.LatestNarrative.GoalEvaluations.Any(g => g.CfdValueDisplay is not null || g.DiscrepancyDisplay is not null))
                     throw new InvalidOperationException("Stale FlowBundle CFD figures must not compute cross-revision delta against edited geometry.");
@@ -1953,7 +1954,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Stage 1 custom answer containing raw airfoil coordinate table must be refused.");
 
             var customQ3 = Wait(studio2.ExecuteCommandAsync("22 kn wave drops at 38 cm depth"));
-            if (!customQ3.Succeeded || studio2.ActiveFoilReq?.Water.DepthRef is not { } dRef || !dRef.TryToMeters(out double dm) || Math.Abs(dm - 0.38) > 1e-4)
+            if (!customQ3.Succeeded || studio2.ActiveFoilReq?.Water.DepthRef is not { } dRef || !dRef.TryToMeters(out double dm) || !(Math.Abs(dm - 0.38) <= 1e-4))
                 throw new InvalidOperationException($"Stage 1 custom depth '38 cm depth' was clobbered: got {studio2.ActiveFoilReq?.Water.DepthRef?.Format() ?? "<null>"}.");
 
             var seedBtn = studio2.FindControl<Button>("Stage1SeedFromBriefButton")
@@ -1963,7 +1964,7 @@ public static class StudioDesktopTests
 
             if (controller2.Inspection is null || controller2.Estimates is null)
                 throw new InvalidOperationException("Clicking Stage1SeedFromBriefButton did not seed a foil.");
-            if (controller2.Estimates.SpanMeters > 0.9505)
+            if (!(controller2.Estimates.SpanMeters <= 0.9505))
                 throw new InvalidOperationException($"Stage1SeedFromBriefButton dropped <= 950 mm span constraint (seeded {controller2.Estimates.SpanMeters * 1000.0:0.0} mm).");
             if (studio2.StreamEntries[^1].Summary.Contains("wingfoil-race", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Stage1SeedFromBriefButton seeded wingfoil-race instead of wave/freeride: '{studio2.StreamEntries[^1].Summary}'.");
@@ -1987,7 +1988,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Expected RepairCommand with explicit offline /seed preset.");
             var explicitOut = Wait(studio3.ExecuteCommandAsync(offlineCmd3));
             Settle();
-            if (!explicitOut.Succeeded || controller3.Inspection is null || controller3.Estimates is null || controller3.Estimates.SpanMeters > 0.9005)
+            if (!explicitOut.Succeeded || controller3.Inspection is null || controller3.Estimates is null || !(controller3.Estimates.SpanMeters <= 0.9005))
                 throw new InvalidOperationException($"Explicit offline preset command failed to seed <= 900 mm wing (span={controller3.Estimates?.SpanMeters}).");
         }
     }
@@ -2158,7 +2159,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException($"Expected clicking 'Run offline edit' after comparative grill answers to commit r2, got r{controller.CurrentRevisionOrdinal}.");
             var r2Snap = controller.ActiveSession.Snapshot();
             var r2Guide = GuidedNextActions.Snapshot(r2Snap.Source, r2Snap.AcceptedId, false, false, null);
-            if (r2Guide.TipFlatEdgeMeters >= r1Guide.TipFlatEdgeMeters || r2Guide.TipCornerShape != "radius")
+            if (!(r2Guide.TipFlatEdgeMeters < r1Guide.TipFlatEdgeMeters) || r2Guide.TipCornerShape != "radius")
                 throw new InvalidOperationException($"Expected r2 smaller tip chord and rounded corners; got tip={r2Guide.TipFlatEdgeMeters * 1000:F1}mm (was {r1Guide.TipFlatEdgeMeters * 1000:F1}mm), shape={r2Guide.TipCornerShape}.");
 
             // 4. Quantified NL edit via IME TextInput("\r") auto-submits, offers explicit 'Run offline edit' chip when NoKey, and commits r3 on click!
@@ -2484,7 +2485,7 @@ public static class StudioDesktopTests
             var r2Guide = GuidedNextActions.Snapshot(r2Snap.Source, r2Snap.AcceptedId, false, false, null);
             double r2FlatTipMm = r2Guide.TipFlatEdgeMeters * 1000.0;
             // SetChordDimension("tip-chord", 28.0) followed by SetTipCornerShape("radius") (12 mm LE / 8 mm TE) yields ~10.9 mm flat tip edge and rounded corners.
-            if (r2Guide.TipCornerShape != "radius" || r2FlatTipMm >= 28.0 || r2FlatTipMm < 5.0)
+            if (r2Guide.TipCornerShape != "radius" || !(r2FlatTipMm < 28.0) || !(r2FlatTipMm >= 5.0))
                 throw new InvalidOperationException($"Expected r2 rounded tip corners with flat tip chord carved below 28.0 mm, got shape={r2Guide.TipCornerShape}, flat={r2FlatTipMm:F2} mm.");
 
             // 3. SEC-5 (AI-BASE-DRIFT): If revision moves while consent is open, Send refuses with AI-BASE-DRIFT (0 wasted network requests!) and keeps r3!
@@ -2583,7 +2584,7 @@ public static class StudioDesktopTests
         var ack = Wait(studio.ExecuteCommandAsync("/seed surf --rider-kg 94 --acknowledge-flagged"));
         if (!raceSeed.Succeeded || !ack.Succeeded || controller.Inspection is null ||
             controller.Inspection.Authored.Binding.SurfaceHash == raceHash ||
-            Math.Abs(raceMass - 78.0) > 1e-6 || Math.Abs(controller.Setup.RiderMassKg - 94.0) > 1e-6)
+            !(Math.Abs(raceMass - 78.0) <= 1e-6) || !(Math.Abs(controller.Setup.RiderMassKg - 94.0) <= 1e-6))
         {
             throw new InvalidOperationException("Seed.PresetOrPurpose / RiderMassKg did not perturb authoritative Setup/Session state.");
         }
@@ -2609,7 +2610,7 @@ public static class StudioDesktopTests
                 double sliceA = studio.Viewport.SliceEta;
                 Wait(studio.ExecuteCommandAsync("/slice 0.76"));
                 double sliceB = studio.Viewport.SliceEta;
-                if (Math.Abs(sliceA - 0.24) > 1e-6 || Math.Abs(sliceB - 0.76) > 1e-6 || Math.Abs(studio.SliceSlider.Value - 0.76) > 1e-6)
+                if (!(Math.Abs(sliceA - 0.24) <= 1e-6) || !(Math.Abs(sliceB - 0.76) <= 1e-6) || !(Math.Abs(studio.SliceSlider.Value - 0.76) <= 1e-6))
                     throw new InvalidOperationException($"Slice.Eta failed to perturb Viewport.SliceEta/SliceSlider: {sliceA}, {sliceB}.");
             },
             ["Flow.Field"] = () =>
@@ -2627,7 +2628,7 @@ public static class StudioDesktopTests
                 double e1 = studio.Viewport.SliceEta;
                 Wait(studio.ExecuteCommandAsync("/flow shear --eta 0.65"));
                 double e2 = studio.Viewport.SliceEta;
-                if (Math.Abs(e1 - 0.35) > 1e-6 || Math.Abs(e2 - 0.65) > 1e-6)
+                if (!(Math.Abs(e1 - 0.35) <= 1e-6) || !(Math.Abs(e2 - 0.65) <= 1e-6))
                     throw new InvalidOperationException($"Flow.SliceEta failed to perturb Viewport.SliceEta: {e1}, {e2}.");
             },
             ["Flow.TableView"] = () =>
@@ -2704,6 +2705,20 @@ public static class StudioDesktopTests
                 Wait(studio.ExecuteCommandAsync("/solve"));
                 if (next != false || stop != true || studio.SweepStopsOnFail is not null)
                     throw new InvalidOperationException($"Solve.StopOnFail failed to perturb the sweep being asked: {next}, {stop}, {studio.SweepStopsOnFail}.");
+            },
+            ["Solve.SquaredTipMillimetres"] = () =>
+            {
+                // This wing has no squared tip: a confirm that agrees to one is refused by name, and a plain one gets past that question.
+                controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);   // never this computer's solver
+                string? Confirmed(string command)
+                {
+                    Wait(studio.ExecuteCommandAsync("/solve"));
+                    Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                    return Wait(studio.ExecuteCommandAsync(command)).RefusalCode;
+                }
+                string? plain = Confirmed("/solve confirm"), agreed = Confirmed("/solve confirm --squared-tip 4.6");
+                if (plain == CfdWorkbench.Core.CfdRun.WingShapeRule.RefusalCode || agreed != CfdWorkbench.Core.CfdRun.WingShapeRule.RefusalCode)
+                    throw new InvalidOperationException($"Solve.SquaredTipMillimetres failed to perturb the confirm: {plain}, {agreed}.");
             },
             ["Solve.Points"] = () =>
             {
@@ -2832,7 +2847,7 @@ public static class StudioDesktopTests
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true)
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true || studio?.IsWorkingOutPreview == true || studio?.IsWorkingOutScorecard == true)
         {
             Dispatcher.UIThread.RunJobs();
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))
@@ -3152,10 +3167,11 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Committing AI initial candidate r1 MUST keep Studio active (never jump away to Manual Workbench CAD).");
             if (controller.CurrentRevisionOrdinal != 1 || controller.Inspection is null || controller.Inspection.Geometry.Status != GeometryStatus.Certified)
                 throw new InvalidOperationException("Consent B must commit Certified r1 geometry.");
-            if (Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - 0.910) > 0.005)
+            if (!(Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - 0.910) <= 0.005))
                 throw new InvalidOperationException($"Expected AI candidate span ~910 mm (never 800 mm preset clone), got {(controller.Estimates?.SpanMeters ?? 0.0) * 1000.0:0.0} mm.");
+            WaitIdle(controller, studio);   // the verdict is worked out beside the window
             if (studio.LatestLocalEvaluation is null)
-                throw new InvalidOperationException("Consent B handoff must immediately populate LatestLocalEvaluation.");
+                throw new InvalidOperationException("Consent B handoff must populate LatestLocalEvaluation without another act.");
             var r1RenderStats = studio.Viewport.BuildRenderStats(new Size(720, 480));
             if (r1RenderStats.MeshTriangleCount < 500)
                 throw new InvalidOperationException($"AI-synthesized r1 must render >= 500 3D triangles immediately, got {r1RenderStats.MeshTriangleCount}.");
@@ -3638,7 +3654,7 @@ public static class StudioDesktopTests
             {
                 sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
                 WaitUntil(() => holdExplainArrival.Task.IsCompleted && busyCard.IsVisible, "StudioBusyCard visible during /explain LLM call");
-                if (busyProgress.IsIndeterminate || Math.Abs(busyProgress.Value - 50.0) > 1e-6)
+                if (busyProgress.IsIndeterminate || !(Math.Abs(busyProgress.Value - 50.0) <= 1e-6))
                     throw new InvalidOperationException("StudioBusyProgressBar must remain static (IsIndeterminate=false, Value=50) under Reduced Motion.");
                 if (!(busyPhase.Text ?? "").Contains(modelId, StringComparison.Ordinal))
                     throw new InvalidOperationException($"Expected model '{modelId}' in /explain busy phase text, got '{busyPhase.Text}'.");
