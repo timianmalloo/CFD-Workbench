@@ -29,11 +29,30 @@ public static class CfdCaseRun
         var model = priorRun.Section is { } prior
             ? CfdCaseModels.Section(session, StationNames.Resolve(prior.Station, etas) ?? 0, priorRun.Op, priorRun.Water)
             : CfdCaseModels.WingRun(session, priorRun.Op, priorRun.Water);
-        return model.ComputeCaseKey() == priorRun.RunKey
-            ? model
-            : throw new ContractError(RetryChanged,
-                "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
+        if (model.ComputeCaseKey() == priorRun.RunKey) return model;
+        if (priorRun.Section is null)
+        {
+            string? recordedMesher = priorRun.Mesher ?? priorRun.ShapeDeviation?.Mesher;
+            if (recordedMesher is null)
+                throw new ContractError(RetryChanged, UnknownMesherRetryRefused); // COPY-2094
+            if (UnstructuredWingMesher(recordedMesher) is { } oldMesher)
+                throw new ContractError(RetryChanged,
+                    $"This run was meshed with {CfdCaseModels.WingMesherDisplayName(oldMesher)}, and the Run area solves a 3D wing on the structured mesh only. Press Run to solve on the structured mesh, or run cfd-run run --experiment --mesher {CfdCaseModels.WingMesherFlag(oldMesher)} on the command line."); // COPY-2093
+        }
+        throw new ContractError(RetryChanged,
+            "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
     }
+
+    private const string UnknownMesherRetryRefused =
+        "This run does not record which mesher it used, so its mesher is not known and it cannot be retried as it was. Press Run to solve on the structured mesh, or run cfd-run run --experiment --mesher gmsh (or cfmesh or snappy) on the command line."; // COPY-2094
+
+    private static MeshGenerator? UnstructuredWingMesher(string recordedMesher) => recordedMesher switch
+    {
+        "gmsh" => MeshGenerator.Gmsh,
+        "cfmesh" => MeshGenerator.CfMesh,
+        "snappy" => MeshGenerator.SnappyHexMesh,
+        _ => null
+    };
 
     /// <summary>
     /// How far the mesh of the accepted wing, or of the named revision, would be from it, at the standard first cell; null when it lies on the drawing or cannot be made. The

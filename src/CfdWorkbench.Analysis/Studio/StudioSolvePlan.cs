@@ -66,6 +66,23 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
                 RunSetupRefusals.SpeedRefusal(point.Op.Speed, water, SpeedUnit.Knots, point.Op.AlphaDeg) is { } solvedRefusal)
                 throw new ContractError(SpeedCode, solvedRefusal);
         var (v, wing) = (doc.Verification, CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, points[0].Op, water));
+        MeshGenerator? mesher = v.Mesher switch
+        {
+            "structured" => MeshGenerator.Structured,
+            "gmsh" => MeshGenerator.Gmsh,
+            "cfmesh" => MeshGenerator.CfMesh,
+            "snappy" => MeshGenerator.SnappyHexMesh,
+            _ => null
+        };
+        if (mesher is null)
+            throw new ContractError(SettingCode, $"Unknown verification.mesher '{v.Mesher}'; the meshers are structured, gmsh, cfmesh, snappy.");
+        if (mesher.Value != MeshGenerator.Structured)
+        {
+            string mesherLabel = CfdCaseModels.WingMesherDisplayName(mesher.Value);
+            string flag = CfdCaseModels.WingMesherFlag(mesher.Value);
+            throw new ContractError(SettingCode,
+                $"Studio and sweeps solve a 3D wing on the structured mesh only, so {mesherLabel} is not run here. Nothing was written. Use cfd-run run --experiment --mesher {flag} on the command line, or /solve for the structured mesh."); // COPY-2079
+        }
         double expectedYPlusP95Max = points.Any(p => StructuredWingMesh.RequiresSpaldingWallLaw(p.Op.Speed, water.Nu, p.Op.AlphaDeg))
             ? MeshGateEvaluator.SpaldingYPlusP95Limit
             : MeshGateEvaluator.WallResolvedYPlusP95Limit;
@@ -75,7 +92,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
                 StructuredWingMesh.RequiresSpaldingWallLaw(mps, water.Nu, RefusalAlphaDeg(s.TrimKind, s.TrimValue.Value)));
         bool validYPlusTarget = v.YPlusP95Max == expectedYPlusP95Max
             || (loadPromotedToSpalding && v.YPlusP95Max == MeshGateEvaluator.WallResolvedYPlusP95Limit);
-        if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || v.Mesher != "structured" || v.Density != "standard" ||
+        if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || v.Density != "standard" ||
             !validYPlusTarget || v.ClHalfBand != wing.ClHalfBandCap || v.CdHalfBand != wing.CdHalfBandCap ||
             v.MaxIterations != wing.MaxIterations || doc.Execution.InSituInterval != SurfaceInterval)
             throw new ContractError(SettingCode, "This setup asks for solver or mesh settings the wing run does not have. Type /solve to make a new one."); // COPY-1072

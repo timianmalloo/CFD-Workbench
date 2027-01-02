@@ -15,14 +15,22 @@ internal static class StudioCliTests
         @"(?i)(?<![A-Za-z0-9-])(?:optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)(?![A-Za-z0-9-])",
         RegexOptions.CultureInvariant);
 
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(string[]? only = null)
     {
+        int matched = 0;
         int failures = 0;
-        failures += await RunOne("StudioCli_SeedEditRefusalUndoAndInspect_RoundTrips", TestSeedEditRefusalUndoAndInspectAsync);
-        failures += await RunOne("StudioCli_MultiLineExecBatch_ContinuationAndFailFast", TestMultiLineExecBatchAndFailFastAsync);
-        failures += await RunOne("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
-        failures += await RunOne("StudioCli_OversizeFoilReq_ReturnsExit4DslLimit", TestOversizeFoilReqReturnsExit4Async);
-        failures += await RunOne("StudioCli_ExplainFoilSectionChoice_OfflineZeroMutationAndJsonParity", TestExplainFoilSectionChoiceAsync);
+        async Task<int> Check(string name, Func<Task> body)
+        {
+            if (only is { Length: > 0 } && !only.Any(p => name.StartsWith(p, StringComparison.Ordinal))) return 0;
+            matched++;
+            return await RunOne(name, body);
+        }
+        failures += await Check("StudioCli_SeedEditRefusalUndoAndInspect_RoundTrips", TestSeedEditRefusalUndoAndInspectAsync);
+        failures += await Check("StudioCli_MultiLineExecBatch_ContinuationAndFailFast", TestMultiLineExecBatchAndFailFastAsync);
+        failures += await Check("StudioCli_ParseFoilReqAndCompileSimReq_M4Clean", TestParseFoilReqAndCompileSimReqAsync);
+        failures += await Check("StudioCli_OversizeFoilReq_ReturnsExit4DslLimit", TestOversizeFoilReqReturnsExit4Async);
+        failures += await Check("StudioCli_ExplainFoilSectionChoice_OfflineZeroMutationAndJsonParity", TestExplainFoilSectionChoiceAsync);
+        if (only is { Length: > 0 } && matched == 0) { Console.WriteLine("FAIL SELECTOR " + string.Join(',', only) + " matched no check"); failures++; }
         return failures;
     }
 
@@ -273,6 +281,19 @@ internal static class StudioCliTests
                 if (await Cli.RunAsync(["studio", "compile-simreq", projectPath, "--simreq", simReqPath, "--json"], refused) != 2 ||
                     !refused.ToString().Contains("STU-SOLVE-SETTING", StringComparison.Ordinal))
                     throw new Exception($"{to} must be refused: {refused}");
+            }
+
+            // W9 M3 slice 1 (Point 1): non-structured meshers in compile-simreq are refused before any write, naming cfd-run --experiment.
+            foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
+            {
+                string refusedEmitDir = Path.Combine(workDir, $"refused-emit-{mesher}");
+                await File.WriteAllTextAsync(simReqPath, simReqText.Replace("mesher: structured", $"mesher: {mesher}", StringComparison.Ordinal));
+                var refused = new StringWriter();
+                int mExit = await Cli.RunAsync(["studio", "compile-simreq", projectPath, "--simreq", simReqPath, "--emit-dir", refusedEmitDir, "--json"], refused);
+                if (mExit != 2 || Directory.Exists(refusedEmitDir) || !refused.ToString().Contains("STU-SOLVE-SETTING", StringComparison.Ordinal)
+                    || !refused.ToString().Contains("cfd-run", StringComparison.Ordinal)
+                    || !refused.ToString().Contains("--experiment", StringComparison.Ordinal))
+                    throw new Exception($"compile-simreq mesher {mesher} expected STU-SOLVE-SETTING before write naming cfd-run --experiment, got {mExit} (exists={Directory.Exists(refusedEmitDir)}): {refused}");
             }
         }
         finally

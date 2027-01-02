@@ -63,7 +63,7 @@ public sealed record SimReqDocument(
 
     public static readonly IReadOnlySet<string> AllowedMeshers = new HashSet<string>(StringComparer.Ordinal)
     {
-        "structured", "gmsh", "snappy"
+        "structured", "gmsh", "cfmesh", "snappy"
     };
 
     public static readonly IReadOnlySet<string> AllowedDensities = new HashSet<string>(StringComparer.Ordinal)
@@ -273,7 +273,7 @@ public static class SimReqParser
         r.ExpectSymbol(":");
         var mesherTok = r.ExpectWordToken();
         if (!SimReqDocument.AllowedMeshers.Contains(mesherTok.Value))
-            throw r.Error($"Unknown verification.mesher '{mesherTok.Value}'.", mesherTok);
+            throw r.Error($"Unknown verification.mesher '{mesherTok.Value}'; the meshers are structured, gmsh, cfmesh, snappy.", mesherTok);
         var mesherTag = ParseTag(r);
         r.ExpectSymbol(";");
 

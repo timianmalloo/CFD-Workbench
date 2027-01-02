@@ -414,14 +414,18 @@ internal static class CfdSubstrateHonestyTests
             var substrate = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro);
             string caseDir = Path.Combine(root, "case");
             Directory.CreateDirectory(caseDir);
-            string? code = null;
-            try
+            File.WriteAllText(Path.Combine(caseDir, "cfdw-case.json"), "{\"Backend\":\"Su2\",\"Route\":\"structured\"}\n");
+            foreach (var step in new[] { SubstrateStepKind.Mesh, SubstrateStepKind.CheckMesh, SubstrateStepKind.Solve, SubstrateStepKind.SampleFlow })
             {
-                substrate.ExecuteStepAsync(new SubstrateStepRequest("k-su2", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.Su2,
-                    SubstrateStepKind.Solve), CancellationToken.None).GetAwaiter().GetResult();
+                string? code = null;
+                try
+                {
+                    substrate.ExecuteStepAsync(new SubstrateStepRequest("k-su2", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.Su2,
+                        step), CancellationToken.None).GetAwaiter().GetResult();
+                }
+                catch (ContractError e) { code = e.Code; }
+                Equal("CFD-BACKEND-UNSUPPORTED", code);
             }
-            catch (ContractError e) { code = e.Code; }
-            Equal("CFD-BACKEND-UNSUPPORTED", code);
             Equal(false, ran, "no process starts for a refused backend");
         }
         finally { DeleteRoot(root); }

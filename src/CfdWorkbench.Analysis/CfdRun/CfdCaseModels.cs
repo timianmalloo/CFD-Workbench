@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 
@@ -66,19 +69,54 @@ public static class CfdCaseModels
     }
 
     /// <summary>
+    /// The unstructured 3D wing mesh settings for explicit <c>--experiment</c> runs on Gmsh, cfMesh or snappyHexMesh (Ruling 315):
+    /// far-field cells 0.05 m halved 5 times on the wing, 20 boundary layers at 1.18 with a first-cell centre of 2.5 um.
+    /// </summary>
+    public static MeshSettings UnstructuredWingMesh(MeshGenerator mesher) => new(SurfaceLayers: 20, ExpansionRatio: 1.18,
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: mesher);
+
+    /// <summary>The plain name of a 3D wing mesher in user messages.</summary>
+    public static string WingMesherDisplayName(MeshGenerator mesher) => mesher switch
+    {
+        MeshGenerator.Structured => "the structured mesh",
+        MeshGenerator.Gmsh => "Gmsh",
+        MeshGenerator.CfMesh => "cfMesh",
+        MeshGenerator.SnappyHexMesh => "snappyHexMesh",
+        _ => mesher.ToString()
+    };
+
+    /// <summary>The CLI <c>--mesher</c> option value for a 3D wing mesher.</summary>
+    public static string WingMesherFlag(MeshGenerator mesher) => mesher switch
+    {
+        MeshGenerator.Structured => "structured",
+        MeshGenerator.Gmsh => "gmsh",
+        MeshGenerator.CfMesh => "cfmesh",
+        MeshGenerator.SnappyHexMesh => "snappy",
+        _ => mesher.ToString().ToLowerInvariant()
+    };
+
+    /// <summary>The warning shown whenever a 3D wing uses an unstructured mesher under <c>--experiment</c>; null for the structured route.</summary>
+    public static string? WingMesherExperimentWarning(MeshGenerator mesher) => mesher == MeshGenerator.Structured
+        ? null
+        : $"Experiment: {WingMesherDisplayName(mesher)} is not the route for a 3D wing. This mesher has not passed the mesh checks on a wing; the wing route is the structured mesh."; // COPY-2078
+
+    /// <summary>
     /// The 3D wing case the product runs: <see cref="Wing"/> with the wing bounds read from the STL the pipeline stages, on
     /// <paramref name="mesh"/> or, by default, the mesh that passes the gate (<see cref="StructuredMesh"/>, FR-057).
     /// </summary>
-    public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
+    public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null,
+        CfdBackendKind backend = CfdBackendKind.OpenFoamEsi)
     {
         var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();   // once: the bounds and the identity are of the same wing
         var stlForBounds = CfdCasePipelineService.WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: resolvedMesh.Mesher == MeshGenerator.Structured);
-        var wallTreatment = resolvedMesh.Mesher == MeshGenerator.Structured && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
+        var wallTreatment = backend == CfdBackendKind.OpenFoamEsi
+            && resolvedMesh.Mesher == MeshGenerator.Structured
+            && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
             ? WallTreatmentKind.SpaldingAllYPlus
             : WallTreatmentKind.WallResolved;
-        return Wing(snapshot, CfdBackendKind.OpenFoamEsi, op, water) with
+        return Wing(snapshot, backend, op, water) with
         {
             Bounds = BoundsOf(stlForBounds),
             Mesh = resolvedMesh,
@@ -118,5 +156,73 @@ public static class CfdCaseModels
             Domain = SectionDomain,
             MaxIterations = SectionMaxIterations
         };
+    }
+}
+
+/// <summary>
+/// What a case folder holds in <c>cfdw-case.json</c>: its hashes, the settings that name a difference between two cases (FR-231),
+/// and — only when a mesh was actually made in the folder — the passive <paramref name="Route"/> label (Security condition: nothing may be started because of it).
+/// </summary>
+public sealed record CfdCaseIdentity(
+    string Backend, string Mesher, int MesherRevision, string SurfaceHash, double AlphaDeg, double SpeedMetersPerSecond, double TemperatureC,
+    double SalinityGPerKg, WallTreatmentKind WallTreatment, double FirstLayerHeightMeters, string CaseModelHash, string MeshHash, string RunKey,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Route = null)
+{
+    public const string FileName = "cfdw-case.json";
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() } };
+
+    /// <summary>The passive route label for a mesh that was made; never used to select or start an executable.</summary>
+    public static string RouteLabel(MeshGenerator mesher) => mesher switch
+    {
+        MeshGenerator.Structured => "structured",
+        MeshGenerator.Gmsh => "gmsh",
+        MeshGenerator.CfMesh => "cfmesh",
+        MeshGenerator.SnappyHexMesh => "snappy",
+        MeshGenerator.SectionCGrid => "section-cgrid",
+        _ => mesher.ToString().ToLowerInvariant()
+    };
+
+    public static CfdCaseIdentity Of(CfdBackendKind backend, TypedCaseModel model, string? routeMade = null) => new(
+        backend.ToString(), model.EffectiveMesh.Mesher.ToString(), TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
+        model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
+        model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey(),
+        routeMade);
+
+    public static CfdCaseIdentity LegacySu2Of(TypedCaseModel model) => new(
+        CfdBackendKind.Su2.ToString(), "none", TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
+        model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
+        model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey(),
+        Route: null);
+
+    public string Text() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>Null when the text is not a whole record.</summary>
+    public static CfdCaseIdentity? Parse(string text)
+    {
+        try { return JsonSerializer.Deserialize<CfdCaseIdentity>(text, Json) is { RunKey: not null, MeshHash: not null, CaseModelHash: not null } read ? read : null; }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>What differs between this folder's case and the one the options describe, in words; empty when they are one case.</summary>
+    public IReadOnlyList<string> DifferencesFrom(CfdCaseIdentity options)
+    {
+        var differences = new List<string>();
+        void Differs<T>(string what, T folder, T now)
+        {
+            if (!EqualityComparer<T>.Default.Equals(folder, now)) differences.Add(string.Create(CultureInfo.InvariantCulture, $"{what} ({folder} in the folder, {now} here)"));
+        }
+        if (SurfaceHash != options.SurfaceHash) differences.Add("the design");
+        Differs("the backend", Backend, options.Backend);
+        Differs("the mesher", Mesher, options.Mesher);
+        if (Route is not null && options.Route is not null) Differs("the route", Route, options.Route);
+        if (Mesher == options.Mesher) Differs("the mesher's revision", MesherRevision, options.MesherRevision);
+        Differs("the angle in degrees", AlphaDeg, options.AlphaDeg);
+        Differs("the speed in m/s", SpeedMetersPerSecond, options.SpeedMetersPerSecond);
+        Differs("the water temperature in C", TemperatureC, options.TemperatureC);
+        Differs("the water salinity in g/kg", SalinityGPerKg, options.SalinityGPerKg);
+        if (differences.Count == 0 && (CaseModelHash, MeshHash, RunKey) != (options.CaseModelHash, options.MeshHash, options.RunKey))
+            differences.Add("a setting that this program version writes differently");
+        return differences;
     }
 }

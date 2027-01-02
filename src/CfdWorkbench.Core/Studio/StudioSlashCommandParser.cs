@@ -598,6 +598,15 @@ public static class StudioSlashCommandParser
                         return Fail(RangeErrorCode, "--depth takes a depth below the surface, for example 45cm."); // COPY-1152
                     depthMeters = meters;
                     break;
+                case "--mesher" when val.Equals("structured", StringComparison.OrdinalIgnoreCase):
+                    break;
+                case "--mesher" when val.ToLowerInvariant() is ("gmsh" or "cfmesh" or "snappy") and var chosenFlag:
+                    string chosenName = chosenFlag switch { "gmsh" => "Gmsh", "cfmesh" => "cfMesh", _ => "snappyHexMesh" };
+                    return Fail("STU-SOLVE-SETTING",
+                        $"Studio and sweeps solve a 3D wing on the structured mesh only, so {chosenName} is not run here. Nothing was written. Use cfd-run run --experiment --mesher {chosenFlag} on the command line, or /solve for the structured mesh."); // COPY-2079
+                case "--mesher":
+                    return Fail("CFD-MESHER-UNKNOWN",
+                        $"--mesher {val} is not a known mesher; the meshers are structured, gmsh, cfmesh, snappy."); // COPY-2092
                 default:
                     return Fail(SyntaxErrorCode, $"Unknown /solve option '{tokens[i - 1]}'.");
             }
