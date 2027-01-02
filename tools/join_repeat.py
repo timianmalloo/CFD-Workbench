@@ -358,7 +358,7 @@ def self_test():
         ring, self_ring = ["tools/join-ring.sh"], ["tools/join-ring.sh", "--self-test"]
         wrapped = HOSTED.split()
         green = [(["git", "fetch"], 0), (["tools/desktop-daily.sh", "--self-test"], 0), (self_ring, 0)]
-        behind = [([*wrapped, "tools/laptop-checks.sh", "--self-test"], 0), ([*wrapped, *self_ring], 0), ([*wrapped, "python3", "tools/check-docs.py"], 0)]
+        behind = [*green, ([*wrapped, "tools/laptop-checks.sh", "--self-test"], 0), ([*wrapped, *self_ring], 0), ([*wrapped, "python3", "tools/check-docs.py"], 0)]
         budget = "FAIL Slow BudgetException: 2 of 3 samples\nSPLIT-PARTS x\n"
         summary = "LAPTOP-FAIL Desktop --a exited 1\nLAPTOP-FAIL Slow did not pass\nRING-RED a check of the laptop\n"
         # the closing line of each wrapper: how many of its harness runs came to their end
@@ -396,16 +396,11 @@ def self_test():
         def row(label, got, wanted):
             rows.append((label, str(got), wanted, str(got).startswith(wanted)))
 
-        green, plain = green + behind, green
         fail()
         steps = ask()
-        green = plain
         row("a timed check that failed by its budget", getattr(steps, "repeat", steps), "tools/join-ring.sh")
         row("a green shell step is not run again", steps.green_before(["tools/desktop-daily.sh", "--self-test"]), "True")
         row("the self-test of the failed ring is", steps.green_before(self_ring), "False")
-        row("also behind join_hosted.py: a green shell step is not", steps.green_before([*wrapped, "tools/laptop-checks.sh", "--self-test"]), "True")
-        row("the self-test of the failed ring is", steps.green_before([*wrapped, *self_ring]), "False")
-        row("and so is a Python check", steps.green_before([*wrapped, "python3", "tools/check-docs.py"]), "False")
         row("and so is what asks the world outside", steps.green_before(["git", "fetch"]), "False")
         steps.note(ring, 0, "", began)
         steps.checked()
@@ -413,6 +408,12 @@ def self_test():
         row("the audit entry has both attempts", told, f" ATTEMPTS 2: 1: the join, commit {steps.commit[:9]}, tree {steps.tree}, stopped at tools/join-ring.sh; exit of each step: git fetch 0,")
         row("the repeat, its reds and what was not run again", "| 2: ONE REPEAT (Ruling 442 D1) of tools/join-ring.sh" in told and "tools/join-ring.sh 0; green before and not run again: tools/desktop-daily.sh --self-test; reds: Slow BudgetException" in told, "True")
         row("a second repeat after a green one", ask(), "NO this join had its one repeat")
+        plain, green = green, behind
+        fail()
+        steps, green = ask(), plain
+        row("behind join_hosted.py: a green shell step is not run again", steps.green_before([*wrapped, "tools/laptop-checks.sh", "--self-test"]), "True")
+        row("the self-test of the failed ring is", steps.green_before([*wrapped, *self_ring]), "False")
+        row("and so is a Python check", steps.green_before([*wrapped, "python3", "tools/check-docs.py"]), "False")
         fail()
         ask().note(ring, 1, summary, began)
         row("a second repeat after a red one", ask(), "NO this join had its one repeat")
@@ -605,7 +606,7 @@ def self_test():
     for label, got, wanted in bad:
         print(f"join-repeat self-test: {label}: wanted {wanted!r}, got {got!r}")
     print(f"join-repeat self-test: {len(rows)} rows, {len(bad)} red")
-    return 1 if bad or len(rows) != 74 else 0
+    return 1 if bad or len(rows) != 77 else 0
 
 
 if __name__ == "__main__":

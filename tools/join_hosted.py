@@ -114,11 +114,17 @@ def primary_of(root):
     return Path(common.strip()).parent
 
 
+@lru_cache
 def last_join(root, today):
     """(commit, day) of the last join on main before today, or None."""
     code, text = git(root, "log", "--first-parent", "--grep=^chore(join):", "--date=format-local:%Y-%m-%d", "--format=%H %cd", "main")
     joins = [line.split() for line in text.splitlines()] if code == 0 else []
     return next(((commit, day) for commit, day in joins if day < today), None)
+
+
+@lru_cache
+def holds(root, later, commit):
+    return git(root, "merge-base", "--is-ancestor", commit, later)[0] == 0
 
 
 def records(root, name):
@@ -143,7 +149,7 @@ def daily_state(root, name, key, join):
         return "red"
     if mine and not mine[-1][1]:
         return "red"
-    if not mine or join is None or git(root, "merge-base", "--is-ancestor", join[0], mine[-1][0])[0]:
+    if not mine or join is None or not holds(root, mine[-1][0], join[0]):
         return "missing"
     return "green"
 
@@ -280,10 +286,10 @@ def self_test():
 
     texts = {name: (ROOT / name).read_text(encoding="utf-8") for name in (LIST, CONTRACT, hosted.WORKFLOW)}
     rows, contract, workflow = read_rows(texts[LIST]), json.loads(texts[CONTRACT]), texts[hosted.WORKFLOW]
-    row("the list, the contract and the workflow of this checkout fit", live_problems(rows, contract, workflow), "[]")
-    row("a row that the join does not ask for", live_problems(rows, contract | {"checks": [one for one in contract["checks"] if one != [*WRAPPER, *rows[-1]["command"]]]}, workflow), f"['{CONTRACT} has join_hosted.py before")
-    row("a command that also runs unwrapped", live_problems(rows, contract | {"checks": [*contract["checks"], rows[0]["command"]]}, workflow), f"['{CONTRACT} runs `")
-    row("a gate that has no row", live_problems(rows, contract | {"gates": [["python3", "x.py"]]}, workflow), "['the gate `python3 x.py` has no row")
+    row("the list, the contract and the workflow of this checkout fit", "; ".join(live_problems(rows, contract, workflow)) or "they fit", "they fit")
+    row("a row that the join does not ask for", "; ".join(live_problems(rows, contract | {"checks": [one for one in contract["checks"] if one != [*WRAPPER, *rows[-1]["command"]]]}, workflow)), f"{CONTRACT} has join_hosted.py before")
+    row("a command that also runs unwrapped", "; ".join(live_problems(rows, contract | {"checks": [*contract["checks"], rows[0]["command"]]}, workflow)), f"{CONTRACT} runs `")
+    row("a gate that has no row", "; ".join(live_problems(rows, contract | {"gates": [["python3", "x.py"]]}, workflow)), "the gate `python3 x.py` has no row")
 
     def jobs():
         return [{"name": "docs", "steps": [{"name": "Set up job", "status": "completed", "conclusion": "success"},
@@ -360,8 +366,10 @@ def self_test():
             change(run, listed)
             return lambda path: {"total_count": len(listed), "jobs": listed} if "/jobs?" in path else run
 
+        shows = lru_cache(lambda name: git(root, "show", name)[1])
+
         def ask(api, command=first):
-            got = said(take, root, command, "1234567", api, lambda name: git(root, "show", name)[1])
+            got = said(take, root, command, "1234567", api, shows)
             return got if isinstance(got, str) else got[1]
 
         def docs(listed):

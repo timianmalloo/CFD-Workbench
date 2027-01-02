@@ -515,21 +515,22 @@ join_ring_self_test() {
       "printf '%s\\n' 'FIGURES A 1; 2; 3' 'FIGURES made 9' 'MEASURE plan held-drag 9; canvas 1' 'PASS A' > '$repo/.tmp-tests/Desktop-harness.log'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
     while IFS='|' read -r label DECIDE run RED code wanted; do
       : > "$said"; echo old > "$kept/laptop-figures.txt"; echo old > "$kept/hosted-run.txt"
-      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?
+      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; CFDW_QUIET_SINCE=unknown; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?
       echo "figures=[$(paste -sd+ "$kept/laptop-figures.txt" 2>/dev/null)] run=[$(cat "$kept/hosted-run.txt" 2>/dev/null)]" >> "$said"
       if [ "$got" -eq "$code" ] && [ "$(tr '\n' ' ' < "$said")" = "$wanted " ]; then result 0 "$label"
       else result 1 "$label" "expected exit $code and '$wanted', got exit $got and '$(tr '\n' ' ' < "$said")'"; fi
     done <<< "no hosted run: the whole ring, on the real GPU, no check left out|run x|||0|remind tests gpu=[1] hosted=[] figures=[FIGURES A 1; 2; 3+MEASURE plan held-drag 9] run=[]
-a hosted run that stands: the laptop's checks alone|run x|77||0|remind judge 77 build laptop join=[] figures=[] run=[77]
+a hosted run that stands: the laptop's checks alone|run x|77||0|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
 a refused hosted run is a red, and nothing runs|run x|77|judge|1|remind judge 77 figures=[] run=[]
 a red build|run x|77|build|1|remind judge 77 build figures=[] run=[77]
-a red check of the laptop|run x|77|laptop|1|remind judge 77 build laptop join=[] figures=[] run=[77]
-a last daily Desktop run that was red: the whole harness here too|run x|77|owed|0|remind judge 77 build laptop join=[] whole figures=[] run=[77]
-and when it is red here the join stops|run x|77|whole|1|remind judge 77 build laptop join=[] whole figures=[] run=[77]
-a daily record that cannot be read|run x|77|record|1|remind judge 77 build laptop join=[] figures=[] run=[77]
+a red check of the laptop|run x|77|laptop|1|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
+a last daily Desktop run that was red: the whole harness here too|run x|77|owed|0|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
+and when it is red here the join stops|run x|77|whole|1|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
+a daily record that cannot be read|run x|77|record|1|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
 a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]"
     # What the join took by name goes into its audit entry: of this commit and this run alone, each thing once.
-    local head; head=$(git -C "$repo" rev-parse HEAD)
+    local head; git -C "$repo" symbolic-ref HEAD "$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' refs/heads)"   # a branch of the planted histories
+    head=$(git -C "$repo" rev-parse HEAD)
     printf '%s\n' "$head 77 a --x" "0000 77 old" "$head 78 of another run" "$head 77 b" "$head 77 a --x" > "$kept/hosted-took.txt"
     for DECIDE in "run x" "skip docs/a.md"; do
       RED="" CFDW_HOSTED_RUN=77 join_ring_main > /dev/null 2>&1
@@ -538,7 +539,7 @@ a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|
     done
     # The quiet before the timed checks: what has passed since no step of an author starts any more counts.
     while IFS='|' read -r label since wanted; do
-      : > "$said"; CFDW_QUIET_SINCE="$since" join_ring_settle > /dev/null; got=$(tr '\n' ' ' < "$said")
+      : > "$said"; CFDW_QUIET_SINCE="$since" join_ring_settle > /dev/null; got=$(paste -sd' ' "$said")
       case "$got" in $wanted) result 0 "$label";; *) result 1 "$label" "expected '$wanted', got '$got'";; esac
     done <<< "quiet since 20 s: the rest of the minute|$(($(date +%s) - 20))|sleep [34]?
 quiet since two minutes: no wait|$(($(date +%s) - 120))|
