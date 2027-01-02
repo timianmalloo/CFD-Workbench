@@ -79,15 +79,15 @@ public class ClosingTipMeshTests
     public void ClosingTip_AFoldedCell_OrOneWithoutANumber_IsNoMesh()
     {
         static MeshVector[] Cube() => [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(0, 0, 1), new(1, 0, 1), new(1, 1, 1), new(0, 1, 1)];
-        static void Check(MeshVector[] points, int[] cell) => ClosingTipMesh.RequireNoInvertedCell(points, cell, 10, new ParallelOptions());
+        static void Inspect(MeshVector[] points, int[] cell) => ClosingTipMesh.RequireNoInvertedCell(points, cell, 10, new ParallelOptions());
         int[] whole = [0, 1, 2, 3, 4, 5, 6, 7];
-        Check(Cube(), whole);
-        Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Check(Cube(), [4, 5, 6, 7, 0, 1, 2, 3])).Code);
+        Inspect(Cube(), whole);
+        Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Inspect(Cube(), [4, 5, 6, 7, 0, 1, 2, 3])).Code);
         foreach (MeshVector corner in new MeshVector[] { new(0.3, 0.3, -0.2), new(1, 1, double.NaN), new(double.PositiveInfinity, 1, 1), new(1, 1, 0) })
         {
             var points = Cube();
             points[6] = corner;
-            Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Check(points, whole)).Code);
+            Assert.Equal("CFD-MESH-TIP", Assert.Throws<ContractError>(() => Inspect(points, whole)).Code);
         }
     }
 
