@@ -5,7 +5,9 @@
   ci_desktop.py --self-test
 
 First it sets the largest screen that the runner has, and Windows animations on, as on a person's machine. The timed checks
-print SKIP there (CFD_HOSTED_RUN, tests/laptop-checks.txt). A suite over CHILD_LIMIT_S is stopped and red, as in the harness.
+print SKIP there (CFD_HOSTED_RUN, tests/laptop-checks.txt). A suite over CHILD_LIMIT_S is stopped and red. The limit ends
+a hang and judges no speed: a hosted machine can be 70 % slower than the one before it, so it has twice the limit of the laptop here. The last
+lines name the longest suite with what it left of the limit, and each suite that the laptop's own limit would have stopped.
 Each mode writes its whole output to <out>/<mode>.log; <out>/checks.json is what tools/ci_whole_run.py reads.
 """
 import ctypes
@@ -17,6 +19,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 import ci_whole_run
@@ -25,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe"
 SOURCE = ROOT / "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs"
 BEFORE = "--theme-evidence"
-CHILD_LIMIT_S = 120   # DesktopChecks.ChildLimitSeconds
+LAPTOP_LIMIT_S = 120   # DesktopChecks.ChildLimitSeconds
+CHILD_LIMIT_S = 240    # on a hosted machine, ours: run 53318417749 stopped three sound suites at 120 s
 
 
 def mode_list(text, name):
@@ -110,18 +114,32 @@ def judged(mode, text, code, scaled):
             "red": bool(code or names["FAIL"] or not names["PASS"] or (base in scaled and not scale))}, names
 
 
+def run_bounded(command, log, environment, limit):
+    """(exit status, was it stopped at the limit). Its whole process tree ends with it."""
+    with log.open("wb") as stream:
+        child = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        try:
+            return child.wait(limit), False
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, check=False)
+            else:
+                child.kill()   # the self-test on Linux; the harness runs on Windows alone
+            return child.wait(), True
+
+
+def times(results):
+    """The closing lines about time."""
+    longest = max(results, key=lambda result: result["seconds"])
+    lines = [f"LONGEST {longest['mode']} {longest['seconds']} s of {CHILD_LIMIT_S} s, {CHILD_LIMIT_S - longest['seconds']:.1f} s left"]
+    return lines + [f"SLOW {result['mode']} {result['seconds']} s: over the {LAPTOP_LIMIT_S} s of the laptop" for result in results if result["seconds"] > LAPTOP_LIMIT_S]
+
+
 def run_mode(mode, out):
     log = out / (re.sub(r"[^A-Za-z0-9]+", "-", mode).strip("-") + ".log")
     environment = {key: value for key, value in os.environ.items() if not key.startswith("CFD_")} | {"CFD_HOSTED_RUN": "1"}
-    began, stopped = time.monotonic(), False
-    with log.open("wb") as stream:
-        child = subprocess.Popen([EXE, "--harness", *mode.split(" ")], cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL)
-        try:
-            code = child.wait(CHILD_LIMIT_S)
-        except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, check=False)
-            code, stopped = child.wait(), True
+    began = time.monotonic()
+    code, stopped = run_bounded([EXE, "--harness", *mode.split(" ")], log, environment, CHILD_LIMIT_S)
     text = log.read_text(encoding="utf-8", errors="replace")
     result, names = judged(mode, text, code or stopped, scale_modes())
     seconds = round(time.monotonic() - began, 1)
@@ -155,6 +173,17 @@ def self_test():
         made = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<H", machine)
         if exe_processor(made) != wanted:
             problems.append(f"machine {machine:#x} was read as {exe_processor(made)}")
+    # A planted hang: every check it printed is green, and it still ends, stopped and red. One that ends by itself is not stopped.
+    with tempfile.TemporaryDirectory() as scratch:
+        for label, code_text, limit, wanted in (("a hang", "import time; print('PASS A', flush=True); time.sleep(600)", 3, True), ("a run that ends", "print('PASS A')", 60, False)):
+            log, began = Path(scratch) / "log", time.monotonic()
+            code, stopped = run_bounded([sys.executable, "-c", code_text], log, dict(os.environ), limit)
+            text = log.read_text(encoding="utf-8")
+            if stopped != wanted or "PASS A" not in text or judged("--b", text, code or stopped, [])[0]["red"] != wanted or time.monotonic() - began > 60:
+                problems.append(f"{label}: exit {code}, stopped={stopped}, {text!r}, {time.monotonic() - began:.0f} s")
+    said = times([{"mode": "--a", "seconds": 200.5}, {"mode": "--b", "seconds": 119.0}, {"mode": "--c", "seconds": 121.0}])
+    if said != ["LONGEST --a 200.5 s of 240 s, 39.5 s left", "SLOW --a 200.5 s: over the 120 s of the laptop", "SLOW --c 121.0 s: over the 120 s of the laptop"]:
+        problems.append(f"the times are told as {said}")
     for line in problems:
         print("ci_desktop self-test: " + line)
     print(f"ci_desktop self-test: {len(suites)} suites, {len(tail)} of the tail, {len(problems)} problems")
@@ -176,6 +205,7 @@ def main(arguments):
     results = [run_mode(mode, out) for mode in modes]
     red = [result["mode"] for result in results if result["red"]]
     (out / "checks.json").write_text(json.dumps({"seconds": round(time.monotonic() - began), "source": ci_whole_run.this_run(), "arch": {"machine": ci_whole_run.processor(platform.machine()), "Desktop": exe_processor(EXE.read_bytes())}, "projects": {}, "python": 0, "desktop": results}), encoding="utf-8", newline="\n")
+    print("\n".join(times(results)))
     print(f"DESKTOP-SHARE {len(results)} modes, red: {red or 'none'}")
     return 1 if red or not results else 0
 
