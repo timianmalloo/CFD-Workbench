@@ -1,0 +1,145 @@
+## ellipse cell 1.40 angle 3: exit 0 wall 29 s peak 3.21 GiB GREEN [29 s]
+PASS SURFACE-DISTANCE largest distance 0.0386 mm (limit 0.3) at x 115.46 z -9.04, 160.383 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.0, over 65: 0
+PASS MESH-ASPECT 887 (limit 1000)
+growth p95 1.1972 (limit 1.2), largest 1.20; 20 layers on 0.9694 (limit 0.95), 10 on 1.0000, least 13
+outer tilt 40.1 (warning 35), corner tilt 52.2 (warning 30)
+
+## ellipse cell 1.25 angle 3: exit 0 wall 30 s peak 4.78 GiB GREEN [29 s]
+PASS SURFACE-DISTANCE largest distance 0.0385 mm (limit 0.3) at x 115.47 z -8.68, 164.033 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7448104 cells, 7590204 nodes, J 35, K 38, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 52.9 degrees (pass line 65), mean 6.8, over 65: 0
+PASS MESH-ASPECT 859 (limit 1000)
+growth p95 1.1950 (limit 1.2), largest 1.20; 20 layers on 0.9811 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 42.1 (warning 35), corner tilt 52.3 (warning 30)
+
+## ellipse cell 1.15 angle 3: exit 0 wall 32 s peak 5.14 GiB GREEN [32 s]
+PASS SURFACE-DISTANCE largest distance 0.0384 mm (limit 0.3) at x 115.48 z -7.03, 182.351 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 3 deg, slab 18 cells [22 s]
+PASS MESH-ANGLE 52.9 degrees (pass line 65), mean 6.7, over 65: 0
+PASS MESH-ASPECT 844 (limit 1000)
+growth p95 1.1991 (limit 1.2), largest 1.20; 20 layers on 0.9872 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 43.3 (warning 35), corner tilt 52.6 (warning 30)
+
+## ellipse cell 1.00 angle 3: exit 0 wall 36 s peak 3.54 GiB GREEN [36 s]
+PASS SURFACE-DISTANCE largest distance 0.0384 mm (limit 0.3) at x 115.49 z -5.85, 197.546 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 9250296 cells, 9421290 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [22 s]
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 6.8, over 65: 0
+PASS MESH-ASPECT 817 (limit 1000)
+growth p95 1.1974 (limit 1.2), largest 1.20; 20 layers on 0.9936 (limit 0.95), 10 on 1.0000, least 15
+outer tilt 45.3 (warning 35), corner tilt 52.1 (warning 30)
+
+## gull5 cell 1.40 angle 3: exit 0 wall 29 s peak 3.05 GiB GREEN [29 s]
+PASS SURFACE-DISTANCE largest distance 0.0415 mm (limit 0.3) at x 115.49 z 0.05, 440.677 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 61.4 degrees (pass line 65), mean 8.5, over 65: 0
+PASS MESH-ASPECT 695 (limit 1000)
+growth p95 1.1975 (limit 1.2), largest 1.20; 20 layers on 0.9704 (limit 0.95), 10 on 1.0000, least 13
+outer tilt 40.6 (warning 35), corner tilt 53.1 (warning 30)
+
+## gull5 cell 1.25 angle 3: exit 0 wall 32 s peak 4.80 GiB GREEN [32 s]
+PASS SURFACE-DISTANCE largest distance 0.0407 mm (limit 0.3) at x 115.49 z 0.07, 438.969 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7448104 cells, 7590204 nodes, J 35, K 38, wake angle 3 deg, slab 18 cells [21 s]
+PASS MESH-ANGLE 61.6 degrees (pass line 65), mean 8.3, over 65: 0
+PASS MESH-ASPECT 703 (limit 1000)
+growth p95 1.1953 (limit 1.2), largest 1.20; 20 layers on 0.9815 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 42.4 (warning 35), corner tilt 53.2 (warning 30)
+
+## gull5 cell 1.15 angle 3: exit 0 wall 32 s peak 5.14 GiB GREEN [31 s]
+PASS SURFACE-DISTANCE largest distance 0.0401 mm (limit 0.3) at x 115.49 z 0.05, 440.861 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 61.8 degrees (pass line 65), mean 8.2, over 65: 0
+PASS MESH-ASPECT 686 (limit 1000)
+growth p95 1.1994 (limit 1.2), largest 1.20; 20 layers on 0.9874 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 43.7 (warning 35), corner tilt 53.5 (warning 30)
+
+## gull5 cell 1.00 angle 3: exit 0 wall 33 s peak 5.86 GiB GREEN [33 s]
+PASS SURFACE-DISTANCE largest distance 0.0396 mm (limit 0.3) at x 115.49 z 0.06, 439.514 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 9250296 cells, 9421290 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [21 s]
+PASS MESH-ANGLE 61.2 degrees (pass line 65), mean 8.3, over 65: 0
+PASS MESH-ASPECT 689 (limit 1000)
+growth p95 1.1977 (limit 1.2), largest 1.20; 20 layers on 0.9936 (limit 0.95), 10 on 1.0000, least 15
+outer tilt 45.7 (warning 35), corner tilt 53.0 (warning 30)
+
+## swept10 cell 1.40 angle 3: exit 0 wall 30 s peak 4.97 GiB GREEN [30 s]
+PASS SURFACE-DISTANCE largest distance 0.0386 mm (limit 0.3) at x 115.29 z -8.62, 164.662 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.19
+volume: 7834296 cells, 7984560 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 56.9 degrees (pass line 65), mean 7.1, over 65: 0
+PASS MESH-ASPECT 744 (limit 1000)
+growth p95 1.1981 (limit 1.2), largest 1.20; 20 layers on 0.9741 (limit 0.95), 10 on 1.0000, least 15
+outer tilt 39.1 (warning 35), corner tilt 45.8 (warning 30)
+
+## swept10 cell 1.25 angle 3: exit 0 wall 31 s peak 5.55 GiB GREEN [31 s]
+PASS SURFACE-DISTANCE largest distance 0.0385 mm (limit 0.3) at x 115.21 z -8.72, 163.657 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.19
+volume: 8709996 cells, 8873515 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 57.2 degrees (pass line 65), mean 7.0, over 65: 0
+PASS MESH-ASPECT 747 (limit 1000)
+growth p95 1.1805 (limit 1.2), largest 1.19; 20 layers on 0.9824 (limit 0.95), 10 on 1.0000, least 15
+outer tilt 40.5 (warning 35), corner tilt 46.0 (warning 30)
+
+## swept10 cell 1.15 angle 3: exit 1 wall 36 s peak 3.61 GiB RED MESH-TETS [36 s]
+FAIL MESH-TETS faces with a bad tetrahedral split: 1, within (67.6 441.6 -35.2) to (67.6 441.6 -35.2), inboard 0.004 to 0.004
+PASS SURFACE-DISTANCE largest distance 0.0384 mm (limit 0.3) at x 116.87 z -6.60, 187.675 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.19
+volume: 9270992 cells, 9444015 nodes, J 34, K 38, wake angle 3 deg, slab 18 cells [22 s]
+PASS MESH-ANGLE 57.4 degrees (pass line 65), mean 6.8, over 65: 0
+PASS MESH-ASPECT 747 (limit 1000)
+growth p95 1.1805 (limit 1.2), largest 1.19; 20 layers on 0.9864 (limit 0.95), 10 on 1.0000, least 16
+outer tilt 41.0 (warning 35), corner tilt 45.6 (warning 30)
+
+## swept10 cell 1.00 angle 3: exit 1 wall 39 s peak 4.21 GiB RED MESH-TETS [38 s]
+FAIL MESH-TETS faces with a bad tetrahedral split: 6, within (66.9 441.6 -35.3) to (67.9 441.6 -35.2), inboard 0.001 to 0.032
+PASS SURFACE-DISTANCE largest distance 0.0384 mm (limit 0.3) at x 116.48 z -7.12, 181.252 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.19
+volume: 10691328 cells, 10886054 nodes, J 35, K 39, wake angle 3 deg, slab 18 cells [24 s]
+PASS MESH-ANGLE 57.0 degrees (pass line 65), mean 6.9, over 65: 0
+PASS MESH-ASPECT 750 (limit 1000)
+growth p95 1.1805 (limit 1.2), largest 1.19; 20 layers on 0.9930 (limit 0.95), 10 on 1.0000, least 17
+outer tilt 42.6 (warning 35), corner tilt 45.8 (warning 30)
+
+## ellipse cell 1.40 angle -4: exit 0 wall 28 s peak 2.95 GiB GREEN [28 s]
+PASS SURFACE-DISTANCE largest distance 0.0386 mm (limit 0.3) at x 115.46 z -9.04, 160.383 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle -4 deg, slab 18 cells [19 s]
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.0, over 65: 0
+PASS MESH-ASPECT 887 (limit 1000)
+growth p95 1.1972 (limit 1.2), largest 1.20; 20 layers on 0.9694 (limit 0.95), 10 on 1.0000, least 13
+outer tilt 40.1 (warning 35), corner tilt 52.2 (warning 30)
+
+## ellipse cell 1.40 angle 10: exit 0 wall 28 s peak 3.06 GiB GREEN [27 s]
+PASS SURFACE-DISTANCE largest distance 0.0386 mm (limit 0.3) at x 115.46 z -9.04, 160.383 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 10 deg, slab 18 cells [19 s]
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.1, over 65: 0
+PASS MESH-ASPECT 887 (limit 1000)
+growth p95 1.1972 (limit 1.2), largest 1.20; 20 layers on 0.9694 (limit 0.95), 10 on 1.0000, least 13
+outer tilt 40.1 (warning 35), corner tilt 52.2 (warning 30)
+
+## gull5 cell 1.15 angle -4: exit 0 wall 31 s peak 5.14 GiB GREEN [31 s]
+PASS SURFACE-DISTANCE largest distance 0.0401 mm (limit 0.3) at x 115.49 z 0.05, 440.861 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle -4 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 61.6 degrees (pass line 65), mean 8.2, over 65: 0
+PASS MESH-ASPECT 686 (limit 1000)
+growth p95 1.1994 (limit 1.2), largest 1.20; 20 layers on 0.9874 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 43.7 (warning 35), corner tilt 53.5 (warning 30)
+
+## gull5 cell 1.15 angle 10: exit 0 wall 30 s peak 5.13 GiB GREEN [30 s]
+PASS SURFACE-DISTANCE largest distance 0.0401 mm (limit 0.3) at x 115.49 z 0.05, 440.861 mm inboard
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 10 deg, slab 18 cells [20 s]
+PASS MESH-ANGLE 62.5 degrees (pass line 65), mean 8.3, over 65: 0
+PASS MESH-ASPECT 686 (limit 1000)
+growth p95 1.1994 (limit 1.2), largest 1.20; 20 layers on 0.9874 (limit 0.95), 10 on 1.0000, least 14
+outer tilt 43.7 (warning 35), corner tilt 53.5 (warning 30)

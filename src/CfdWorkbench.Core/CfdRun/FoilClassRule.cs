@@ -52,8 +52,8 @@ public static class FoilClassRule
     public static readonly IReadOnlyList<string> Classes =
         [NotALoft, FrontCorner, ClosingTip, CorneredTip, RoundedCap, SteepWinglet, ThinSection, ThickSection, Winglet, PlainTip];
 
-    /// <summary>The id of the closing-tip mesher. It is not in the product yet (wave 9, M2).</summary>
-    public const string ClosingTipMesher = "closing-tip";
+    /// <summary>The id of the closing-tip mesher. Nobody may choose it yet (<see cref="ClosingTipMesh.Offered"/>).</summary>
+    public const string ClosingTipMesher = WingShapeDeviation.ClosingTipMesher;
 
     public const string Slope = "outline-slope", TipFace = "tip-face-share", Turn = "tightest-turn", Angle = "front-angle", Corner = "front-corner",
         Least = "least-thickness", Greatest = "greatest-thickness", TipChord = "tip-chord", TipThickness = "tip-thickness";

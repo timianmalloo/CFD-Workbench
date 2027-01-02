@@ -61,6 +61,65 @@ internal static class CfdSubstrateHonestyTests
             Console.WriteLine("SKIP CfdSubstrate_Live_OrphanScanAndTreeKillEscalation live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
             Console.WriteLine("SKIP CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
         }
+        if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_CLOSING_TIP") == "1")
+            Check("CfdSubstrate_Live_ClosingTip_MeshStepAndGate_NoSolve", LiveClosingTipMesh);
+        else Console.WriteLine("SKIP CfdSubstrate_Live_ClosingTip_MeshStepAndGate_NoSolve live-wsl-only (set CFDW_LIVE_WSL_CLOSING_TIP=1)");
+    }
+
+    /// <summary>
+    /// The live proof of slice 3 (FR-376), for a lease window: the product makes the closing-tip mesh of the wing that was solved first, checkMesh reads it
+    /// in the distro and the unchanged gate judges it. Nothing is solved: the step is refused here. The five files are the solved ones, hash for hash, on ARM64.
+    /// </summary>
+    private static void LiveClosingTipMesh()
+    {
+        string root = Environment.GetEnvironmentVariable("CFDW_CLOSING_TIP_ROOT") is { Length: > 0 } folder ? Directory.CreateDirectory(folder).FullName : NewRoot("live-closing");
+        byte[] foil = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(CfdRunPipelineTests.FamilyWing("closing-sheared-ellipse")).Replace("foil \"Sheared ellipse\"", "foil \"SweptInflectedSurf spike\"", StringComparison.Ordinal));
+        var (session, made) = CfdRunPipelineTests.ClosingTip(foil);
+        using var _ = session;
+        var model = made with { Domain = new DomainExtents(12, 24, 6, 12.25) };   // the domain of the solved case
+        var local = new MeshOnly(new LocalCfdRunSubstrate(root, hostOs: SetupOs.Windows, activationPathOrDistro: LiveDistro));
+        var outcome = new CfdCasePipelineService(session, local) { MesherNamed = true }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+        var run = outcome.Run;
+        Console.WriteLine($"LIVE-CLOSING-TIP {run.CurrentState} {run.Events[^1].Code}: {run.Events[^1].Reason}");
+        Console.WriteLine($"LIVE-CLOSING-TIP gate {System.Text.Json.JsonSerializer.Serialize(run.MeshGate)}");
+        Console.WriteLine($"LIVE-CLOSING-TIP cells {run.Resources.Cells}, lean {run.CellLean}, distance {WingShapeRule.Worst(run.ShapeDeviation)?.MaxMeters * 1000:0.0000} mm, mesh step {run.Resources.WallMs / 1000:0.0} s");
+        Equal(true, local.SolveRefused && run.MeshGate is { Passed: true }, "the gate passed it, and the run ended where the solve would start");
+        Equal(6_692_612L, run.Resources.Cells, "cells that checkMesh counted");
+        string poly = Path.Combine(local.CaseDirectory!, "constant", "polyMesh");
+        var solved = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "closing-tip-mesh", "first-solve", "sha256.txt")).Select(l => l.Split("  ")).Where(l => l[1].StartsWith("constant/polyMesh/", StringComparison.Ordinal)).ToArray();
+        Equal(5, solved.Length, "files of the solved mesh");
+        foreach (string[] file in solved)
+        {
+            using var stream = File.OpenRead(Path.Combine(poly, file[1].Split('/')[^1]));
+            bool same = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) == file[0];
+            Console.WriteLine($"LIVE-CLOSING-TIP {file[1]} {(same ? "is the solved file" : "DIFFERS")}");
+            Equal(true, same || System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.Arm64, file[1]);
+        }
+    }
+
+    /// <summary>The product's substrate without a solver: everything goes through but the solve, which ends at once.</summary>
+    private sealed class MeshOnly(LocalCfdRunSubstrate local) : ICfdRunSubstrate
+    {
+        private readonly ICfdRunSubstrate inner = local;
+
+        public bool SolveRefused { get; private set; }
+        public string? CaseDirectory { get; private set; }
+
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) => inner.StageCaseAsync(model, files, ct);
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) => inner.StageCaseAsync(model, files, binaryFiles, ct);
+        public Task<int?> ReadCoreCountAsync(CancellationToken ct) => inner.ReadCoreCountAsync(ct);
+        public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
+        {
+            CaseDirectory = request.CaseDirectory;
+            if (request.Step is SubstrateStepKind.Mesh or SubstrateStepKind.CheckMesh) return inner.ExecuteStepAsync(request, ct);
+            SolveRefused = true;
+            return Task.FromResult(new SubstrateProcessResult(1, "", "", false, false, 0, FailureReason: "This proof solves nothing."));
+        }
+        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) => inner.CancelRunAsync(runKey, boundedWait, ct);
+        public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => inner.ScanOrphansAsync(runKey, ct);
+        public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => inner.ScanEndedRunAsync(runKey, ct);
+        public string? DistroName => inner.DistroName;
+        public string? RunsRoot => inner.RunsRoot;
     }
 
     private static void StagesWingStl()
