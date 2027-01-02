@@ -59,6 +59,7 @@ def run_lesson_controls():
         ("ci_whole_run.py", ("--self-test",)),
         ("ci_desktop.py", ("--self-test",)),
         ("check-hosted-run.py", ("--self-test",)),
+        ("join_hosted.py", ("--self-test",)),  # Ruling 480: what a join takes from its hosted run; it reads the live list, join.json and tests.yml
         ("ci_whole_run.py", ("workflow",)),  # The job that proves the whole run is itself not in the harness matrix.
         ("check-windows-only.py", ("--self-test",)),
         ("verify-xmsg-register.py", ("--self-test",)),

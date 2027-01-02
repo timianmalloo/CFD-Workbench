@@ -35,6 +35,7 @@ import tempfile
 import time
 
 RINGS = ("tools/join-ring.sh", "tools/readiness-ring.sh")
+HOSTED = "python3 tools/join_hosted.py "   # stands before a command that a hosted run may have shown; the command is the same
 # The line that each wrapper prints last, with `modes=K of N`: the harness runs that ended, of those that it was to start.
 CLOSING = dict(zip(RINGS, ("LAPTOP-CHECKS", "READINESS-RING")))
 BY_BUDGET = re.compile(r"^(?:BudgetException|FreeDragOverCeilingException): |Ruling 291 ceilings")
@@ -209,8 +210,8 @@ class Steps:
         if how == "repeat":
             last, start["reds"] = self.allowed()
             self.repeat = start["repeat"] = last["failed"]
-            self.skipped = {command for command, code in last["steps"] if code == 0 and command.split(" ")[0].endswith(".sh")}
-            self.skipped -= {self.repeat, self.repeat + " --self-test"}
+            self.skipped = {command for command, code in last["steps"] if code == 0 and command.removeprefix(HOSTED).split(" ")[0].endswith(".sh")}
+            self.skipped -= {self.repeat, self.repeat + " --self-test", HOSTED + self.repeat + " --self-test"}
             start["skipped"] = sorted(self.skipped)
         else:
             hold_problem(root, name, self.merge)   # adds the merge to the hold of this join; the ring judges a hold that is another's
@@ -355,7 +356,9 @@ def self_test():
         commit("other")
         git(root, "checkout", "-q", "main")
         ring, self_ring = ["tools/join-ring.sh"], ["tools/join-ring.sh", "--self-test"]
+        wrapped = HOSTED.split()
         green = [(["git", "fetch"], 0), (["tools/desktop-daily.sh", "--self-test"], 0), (self_ring, 0)]
+        behind = [([*wrapped, "tools/laptop-checks.sh", "--self-test"], 0), ([*wrapped, *self_ring], 0), ([*wrapped, "python3", "tools/check-docs.py"], 0)]
         budget = "FAIL Slow BudgetException: 2 of 3 samples\nSPLIT-PARTS x\n"
         summary = "LAPTOP-FAIL Desktop --a exited 1\nLAPTOP-FAIL Slow did not pass\nRING-RED a check of the laptop\n"
         # the closing line of each wrapper: how many of its harness runs came to their end
@@ -393,11 +396,16 @@ def self_test():
         def row(label, got, wanted):
             rows.append((label, str(got), wanted, str(got).startswith(wanted)))
 
+        green, plain = green + behind, green
         fail()
         steps = ask()
+        green = plain
         row("a timed check that failed by its budget", getattr(steps, "repeat", steps), "tools/join-ring.sh")
         row("a green shell step is not run again", steps.green_before(["tools/desktop-daily.sh", "--self-test"]), "True")
         row("the self-test of the failed ring is", steps.green_before(self_ring), "False")
+        row("also behind join_hosted.py: a green shell step is not", steps.green_before([*wrapped, "tools/laptop-checks.sh", "--self-test"]), "True")
+        row("the self-test of the failed ring is", steps.green_before([*wrapped, *self_ring]), "False")
+        row("and so is a Python check", steps.green_before([*wrapped, "python3", "tools/check-docs.py"]), "False")
         row("and so is what asks the world outside", steps.green_before(["git", "fetch"]), "False")
         steps.note(ring, 0, "", began)
         steps.checked()

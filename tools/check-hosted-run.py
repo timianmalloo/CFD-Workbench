@@ -24,6 +24,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 import ci_whole_run
 
@@ -32,7 +33,8 @@ WORKFLOW = ".github/workflows/tests.yml"
 PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-hosted-run.py", "tools/run-tests.sh",
          "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs",
          "tests/Shared/LaptopChecks.cs", "tests/test_laptop_checks.py", "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs",   # which checks run, and where
-         "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json", "tools/join_repeat.py")
+         "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json", "tools/join_repeat.py",
+         "tools/join_hosted.py", "docs/coordination/join-hosted.json", "tools/desktop-daily.sh")   # what a join takes, and its daily run
 
 
 class No(Exception):
@@ -54,11 +56,14 @@ def show(name):
 
 
 def api(path):
-    try:
-        said = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", timeout=60, check=True, cwd=ROOT).stdout
-        return json.loads(said)
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
-        raise No(f"GitHub gave no answer for {path} ({type(error).__name__})") from error
+    for last in (False, True):   # a join asks about a dozen times, so one lost answer is asked for again
+        try:
+            said = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", timeout=60, check=True, cwd=ROOT).stdout
+            return json.loads(said)
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            if last:
+                raise No(f"GitHub gave no answer for {path} ({type(error).__name__}), asked twice") from error
+            time.sleep(5)
 
 
 def expected_jobs(text):
@@ -78,8 +83,8 @@ def expected_jobs(text):
     return names
 
 
-def judge(run_id, merge, git, api, show, reader=""):
-    """The line for the audit entry; raises No with the reason."""
+def judge(run_id, merge, git, api, show, reader="", kept=None):
+    """The line for the audit entry; raises No with the reason. `kept` gets the jobs of a run that stands (tools/join_hosted.py)."""
     if not re.fullmatch(r"[1-9]\d{5,}", run_id):
         raise No(f"{run_id!r} is no run id")
     repo = re.sub(r"^.*github\.com[:/]|\.git$", "", git("remote", "get-url", "origin")[0])
@@ -129,6 +134,8 @@ def judge(run_id, merge, git, api, show, reader=""):
         since = git("diff", "--name-only", read[0], merge, "--", *changed)
         if since:
             raise No(f"{', '.join(since)} is not in the merge as it was at {read[0]}, the commit that was read. {how}")
+    if kept is not None:
+        kept += listed
     attempt = run.get("run_attempt", 1)
     return (f"HOSTED-RUN {run_id} attempt {attempt} of {ran[:12]}, tree {git('rev-parse', merge + '^{tree}')[0][:12]}, {len(listed)} jobs green"
             + (f"; its proof was read by {reader.strip()}" if changed else ""))

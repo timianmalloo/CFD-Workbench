@@ -15,11 +15,17 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
 RINGS = (["tools/join-ring.sh"], ["tools/readiness-ring.sh"])
+HOSTED = ["python3", "tools/join_hosted.py"]   # stands before a check that the join may take from its hosted run (Ruling 480)
+
+
+def checks_of(contract):
+    """The checks of the join without the tool that stands before some of them: each still stands at its place."""
+    return [command[len(HOSTED):] if command[:len(HOSTED)] == HOSTED else command for command in contract["checks"]]
 
 
 def gates_not_before_ring(contract):
     """One line for each command of `gates` that does not also stand in `checks` between the regen entry and the first ring."""
-    checks = contract["checks"]
+    checks = checks_of(contract)
     rings = [index for index, command in enumerate(checks) if command in RINGS]
     if REGEN not in checks or not rings or not contract["gates"]:
         return ["the contract has no regen entry, no ring or no gate"]
@@ -47,7 +53,7 @@ class RepoGateTests(unittest.TestCase):
 
     def test_live_ci_runs_at_join_only(self):
         contract = TOOLS.parent / "docs" / "coordination" / "join.json"
-        checks = json.loads(contract.read_text(encoding="utf-8"))["checks"]
+        checks = checks_of(json.loads(contract.read_text(encoding="utf-8")))
         with self.subTest(runner="join"):
             self.assertIn(["python3", "tools/check-main-ci.py"], checks)
         for ring in RINGS:  # FR-350: nothing else runs the self-test of join-ring.sh
@@ -71,6 +77,8 @@ class RepoGateTests(unittest.TestCase):
         gate, ring, late_ring = ["python3", "gate.py"], *RINGS
         for case, checks, expected in (
             ("right", [REGEN, gate, ring, late_ring], []),
+            ("right, behind join_hosted.py", [REGEN, [*HOSTED, *gate], ring, late_ring], []),
+            ("behind join_hosted.py, too late", [REGEN, ring, [*HOSTED, *gate]], ["misplaced: python3 gate.py"]),
             ("right, and once more after the ring", [REGEN, gate, ring, gate], []),
             ("absent", [REGEN, ring], ["absent: python3 gate.py"]),
             ("other arguments", [REGEN, gate + ["--skip", "x"], ring], ["absent: python3 gate.py"]),
