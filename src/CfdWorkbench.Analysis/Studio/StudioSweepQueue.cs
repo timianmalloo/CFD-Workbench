@@ -312,14 +312,15 @@ public static class StudioSweepCopy
 
     /// <summary>The finished points as a table, one line each, ordered by speed: the run's window means, or the gap and its reason.</summary>
     public static IReadOnlyList<string> Table(StudioStudyView v) => [.. v.Curve().Select(p => p.Gap is null
-        ? string.Create(CultureInfo.InvariantCulture, $"  {p.SpeedKnots,5:0.#} kn  {p.AlphaDeg,5:0.00}°  Cl {p.Cl:0.0000}  Cd {p.Cd:0.00000}  L/D {p.LiftOverDrag:0.0}") // COPY-1286
+        ? string.Create(CultureInfo.InvariantCulture, $"  {p.SpeedKnots,5:0.#} kn  {p.AlphaDeg,5:0.00}°  Cl {p.Cl:0.0000}  Cd {p.Cd:0.00000}  L/D {p.LiftOverDrag:0.0}{p.Qualification}") // COPY-1286
         : string.Create(CultureInfo.InvariantCulture, $"  {p.SpeedKnots,5:0.#} kn  {p.AlphaDeg,5:0.00}°  no point: {p.Gap}"))]; // COPY-1287
 
     /// <summary>What the speed curve shows: how many speeds it has points for, and what a gap is.</summary>
     public static string CurveNote(StudioStudyView v, int drawn) => drawn == 0
         ? "No point of this sweep has passed the convergence check yet, so there is no curve." // COPY-1288
         : string.Create(CultureInfo.InvariantCulture,
-            $"L/D by speed: {drawn} of {v.Cases.Count} speeds have a point that passed the convergence check. A gap marks a speed with no point; the run stream says why."); // COPY-1289
+            $"L/D by speed: {drawn} of {v.Cases.Count} speeds have a point that passed the convergence check. A gap marks a speed with no point; the run stream says why.") // COPY-1289
+            + string.Concat(v.Curve().SelectMany(p => p.Qualification.Split(" · ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.Ordinal).Select(q => " " + q + "."));
 
     public static string Reused(StudioStudyCase c, string fromStudy) => string.Create(CultureInfo.InvariantCulture,
         $"{c.SpeedKnots:0.#} kn at {c.AlphaDeg:0.0}° already has a result that passed the convergence check, from sweep {StudioStudyCopy.Short(fromStudy)}: it is used, not run again."); // COPY-1262

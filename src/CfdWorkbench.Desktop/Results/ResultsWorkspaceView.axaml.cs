@@ -524,10 +524,10 @@ public partial class ResultsWorkspaceView : UserControl
         if (controller?.Inspection is null || workspace is null) return;
         var session = controller.ActiveSession;
         var updatedSamples = workspace.Samples.ToArray();
-        UnifiedResultSample? shownUpdated = null, diffBaseUpdated = null;
+        UnifiedResultSample? shownUpdated = null;
+        bool diffUpdated = false;
         bool anyChanged = false;
         string? shownRunId = ActiveReplay is { } r && r.CurrentIndex < r.Frames.Count ? r.Frames[r.CurrentIndex].RunId : selectedSampleId;
-        string? diffBaseRunId = ActiveDifference is { Available: true } ? ActiveDifference.BaseRunId : null;
         for (int i = 0; i < updatedSamples.Length; i++)
         {
             var existing = updatedSamples[i];
@@ -535,7 +535,7 @@ public partial class ResultsWorkspaceView : UserControl
             updatedSamples[i] = ResultsService.WithShape(existing, stored, shapeWork.Lookup(stored.Run, session));
             anyChanged = true;
             if (string.Equals(existing.RunId, shownRunId, StringComparison.Ordinal)) shownUpdated = updatedSamples[i];
-            if (string.Equals(existing.RunId, diffBaseRunId, StringComparison.Ordinal)) diffBaseUpdated = updatedSamples[i];
+            diffUpdated |= ActiveDifference is { Available: true } shown && (existing.RunId == shown.BaseRunId || existing.RunId == shown.TargetRunId);
         }
         if (!anyChanged) return;
         workspace = workspace with { Samples = updatedSamples };
@@ -548,11 +548,13 @@ public partial class ResultsWorkspaceView : UserControl
             SamplePicker.SelectedIndex = sel; DiffBasePicker.SelectedIndex = db; DiffTargetPicker.SelectedIndex = dt;
         }
         finally { syncing = false; }
-        if (diffBaseUpdated is not null && ActiveDifference is { Available: true, Provenance: { } diffProv })
-            ActiveDifference = ActiveDifference with { Provenance = diffProv with { EvidenceLabel = diffBaseUpdated.EvidenceLabel } };
+        // Both sides of a difference have their own label, so a word for either one makes the pair again.
+        if (diffUpdated && ActiveDifference is { Provenance: { } diffProv } diff
+            && updatedSamples.FirstOrDefault(s => s.RunId == diff.BaseRunId) is { } diffBase && updatedSamples.FirstOrDefault(s => s.RunId == diff.TargetRunId) is { } diffTarget)
+            ActiveDifference = diff with { Provenance = diffProv with { EvidenceLabel = DifferenceFlood.EvidenceOf(diffBase.EvidenceLabel, diffTarget.EvidenceLabel) } };
         if (FieldCanvas.HasDifferenceOverlay && ActiveDifference is { Available: true, Provenance: { } shownDiffProv })
         {
-            if (diffBaseUpdated is not null)
+            if (diffUpdated)
                 ProvEvidenceLabelText.Text = $"Evidence: {shownDiffProv.EvidenceLabel}";
         }
         else if (shownUpdated is not null)
@@ -1099,7 +1101,7 @@ public partial class ResultsWorkspaceView : UserControl
             ? LiveGpuProvenance.TierBadgeLabel
             : bundle.IsLocalSynthesis
                 ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
-                : $"3D OpenFOAM field bundle ({bundle.Provenance.TimeDirectory})";
+                : $"3D OpenFOAM field bundle ({bundle.Provenance.TimeDirectory})" + (StoredCfdRunOf(bundle.Provenance.RunId) is { } own ? MeshCardCopy.Clause(own.Run) : "");
         return StoredCfdRunOf(runId) is { } stored
             ? CfdRunShape.WithShapeStatus(text, stored.Run, shapeWork.Lookup(stored.Run, session))
             : text;

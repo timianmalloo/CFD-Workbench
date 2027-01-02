@@ -63,6 +63,18 @@ public static class WingShapeDeviation
     /// </summary>
     private const int MaxParallelismDivisor = 4;
 
+    /// <summary>
+    /// Runs another measure that holds much memory in turn with those of <see cref="Measure"/>, as a whole mesh in memory is (FR-366, FR-374). It must
+    /// not call <see cref="Measure"/> itself.
+    /// </summary>
+    public static T InTurn<T>(Func<T> measure, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(measure);
+        measureGate.Wait(cancellation);
+        try { return measure(); }
+        finally { measureGate.Release(); }
+    }
+
     /// <summary>How often a wall was worked out in this process, for a check.</summary>
     internal static int Measures => Volatile.Read(ref measures);
 

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Measures the geometry of the family's wings for classify.py (run.sh). No mesh. The assembly name reuses the Core test assembly's InternalsVisibleTo
+       grant, as docs/proof/wing-family/runner does, and the wings are the file of the Core tests itself. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>CfdWorkbench.Core.Tests</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" />
+    <Compile Include="../../../../tests/CfdWorkbench.Core.Tests/WingFamily.cs" />
+  </ItemGroup>
+</Project>

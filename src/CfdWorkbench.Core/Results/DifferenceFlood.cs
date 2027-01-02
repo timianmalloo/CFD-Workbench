@@ -42,6 +42,9 @@ public static class DifferenceFlood
     public const string MeshDiffersReason = "Unavailable — mesh differs";
     public const string LayoutDiffersReason = "Unavailable — field layout differs";
 
+    /// <summary>The evidence of a difference: that of both sides, and each side's own where they are not the same.</summary>
+    public static string EvidenceOf(string baseLabel, string targetLabel) => baseLabel == targetLabel ? baseLabel : $"base: {baseLabel} → target: {targetLabel}";
+
     public static DifferenceFloodResult ComputeDifference(
         SampleFieldData baseSample,
         SampleFieldData targetSample,
@@ -107,7 +110,7 @@ public static class DifferenceFlood
             methodTierAndVersion: baseSample.MethodTierAndVersion,
             sourceRunAndSample: $"base {baseShort} ({baseSample.SampleLabel}) → target {targetShort} ({targetSample.SampleLabel})",
             depthBasis: baseSample.DepthBasis,
-            evidenceLabel: baseSample.EvidenceLabel,
+            evidenceLabel: EvidenceOf(baseSample.EvidenceLabel, targetSample.EvidenceLabel),
             colormapNameAndVersion: ProvenanceStrip.VikCrameri,
             associationAndTimeBasis: baseSample.AssociationAndTimeBasis,
             tableTwinRowCount: tableTwin.Rows.Count);

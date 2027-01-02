@@ -3,8 +3,8 @@ using System.Text;
 
 namespace CfdWorkbench.Analysis.Studio;
 
-/// <summary>One row of a plot's table: one drawn point (its series, x and y as written), or one gap with its reason in place of y.</summary>
-public sealed record StudioTwinRow(string Series, string X, string Y);
+/// <summary>One row of a plot's table: one drawn point (its series, x, y as written, and any qualification its figures are read with), or one gap with its reason in place of y.</summary>
+public sealed record StudioTwinRow(string Series, string X, string Y, string Qualification = "");
 
 /// <summary>The table of one shown plot: its axes and its rows, in the order the plot draws them.</summary>
 public sealed record StudioTwin(string Id, string Title, string XTitle, string YTitle, IReadOnlyList<StudioTwinRow> Rows);
@@ -50,12 +50,15 @@ public static class StudioTableTwin
         var rows = new List<StudioTwinRow>();
         foreach (var series in data.Series)
         {
-            var drawn = series.PrimarySegments.SelectMany(s => s.Points).Select(p => (p.CaseIndex, Row: new StudioTwinRow(series.Label, X(p.X), Y(p.Y))));
+            var drawn = series.PrimarySegments.SelectMany(s => s.Points)
+                .Select(p => (p.CaseIndex, Row: new StudioTwinRow(series.Label, X(p.X), Y(p.Y), QualificationOf(p.Qualification))));
             var gaps = series.Gaps.Select(g => (g.CaseIndex, Row: new StudioTwinRow(series.Label, X(g.X), NoResult + g.Reason)));
             rows.AddRange(drawn.Concat(gaps).OrderBy(r => r.CaseIndex).Select(r => r.Row));
         }
         return new StudioTwin(id, data.Title, data.XAxisLabel, data.YAxisLabel, rows);
     }
+
+    private static string QualificationOf(string text) => text.StartsWith(" · ", StringComparison.Ordinal) ? text[3..] : text.Trim();
 
     /// <summary>
     /// The parity check: every way the shown rows differ from the drawn chart's rows (a missing, extra, reordered or differently written
@@ -71,9 +74,11 @@ public static class StudioTableTwin
         for (int i = 0; i < Math.Min(shown.Count, drawn.Rows.Count); i++)
         {
             if (shown[i] != drawn.Rows[i])
-                found.Add($"{drawn.Title}: row {i + 1} reads {shown[i].Series} {shown[i].X}, {shown[i].Y} where the plot has {drawn.Rows[i].Series} {drawn.Rows[i].X}, {drawn.Rows[i].Y}");
+                found.Add($"{drawn.Title}: row {i + 1} reads {Format(shown[i])} where the plot has {Format(drawn.Rows[i])}");
         }
         return found;
+
+        static string Format(StudioTwinRow r) => r.Qualification.Length == 0 ? $"{r.Series} {r.X}, {r.Y}" : $"{r.Series} {r.X}, {r.Y} ({r.Qualification})";
     }
 
     /// <summary>The text of the rows, one per line: what a summary's numerals may be grounded in.</summary>
@@ -82,7 +87,11 @@ public static class StudioTableTwin
         var text = new StringBuilder();
         foreach (var twin in twins)
             foreach (var row in twin.Rows)
-                text.Append(row.Series).Append(' ').Append(row.X).Append(' ').Append(row.Y).Append('\n');
+            {
+                text.Append(row.Series).Append(' ').Append(row.X).Append(' ').Append(row.Y);
+                if (row.Qualification.Length > 0) text.Append(' ').Append(row.Qualification);
+                text.Append('\n');
+            }
         return text.ToString();
     }
 }

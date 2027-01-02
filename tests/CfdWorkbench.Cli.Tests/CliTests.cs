@@ -16,6 +16,10 @@ internal static class CliHarness
             return await WingCouncilCliTests.RunAsync(only) == 0 ? 0 : 1;
         if (only is { Length: > 0 } && only.All(p => p.StartsWith("ProjectPathCli", StringComparison.Ordinal)))
             return await ProjectPathCliTests.RunAsync(only) == 0 ? 0 : 1;
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("CfdRunCli_Status", StringComparison.Ordinal)))
+            return await StudioSolveCliTests.StatusCardAsync();
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("StudioSolveCli_WallFailed", StringComparison.Ordinal)))
+            return await StudioSolveCliTests.WallFailedJsonAsync();
         if (only is { Length: > 0 } && only.All(p => p.StartsWith("Cli_CfdRun_", StringComparison.Ordinal) || p.StartsWith("StudioCli_", StringComparison.Ordinal)))
         {
             int f = 0;

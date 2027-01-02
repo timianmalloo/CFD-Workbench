@@ -227,7 +227,7 @@ internal static class CfdRunVerb
                 // Check the effective 3D water before building or staging the mesh.
                 if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, resolved.Water, SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
-                return await RunPipelineAsync(session, backend, outDir!, runsRoot!, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides, squaredTip);
+                return await RunPipelineAsync(session, backend, outDir!, runsRoot!, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides, squaredTip, mesherNamed: rawMesherName is not null);
             }
             if (sub == "emit")
                 return await EmitAsync(session, backend, outDir!, mesher.Value, sectionName, alphaDeg, speedMs, conditions, overrides, output, cancellation);
@@ -355,6 +355,7 @@ internal static class CfdRunVerb
         using var session = await Cli.OpenAsync(input, cancellation);
         var ledger = session.ReadCfdLedger();
         var views = CfdRunProjection.ProjectLedger(ledger, session);
+        var known = ledger.Runs.ToDictionary(r => r.Run.RunId, r => CfdRunClass.Of(r.Run, session), StringComparer.Ordinal);
         await Cli.WriteAsync(output, new
         {
             schemaVersion = 1,
@@ -368,6 +369,9 @@ internal static class CfdRunVerb
                 integrity = v.Integrity.ToString(),
                 convergedLabel = v.ConvergedLabel,
                 shape = v.ShapeLine,
+                foilClass = known[v.RunId].ClassLine,
+                notes = known[v.RunId].Notes,
+                card = CardOf(known[v.RunId].Card),
                 meshGatePassed = v.MeshGatePassed,
                 meshGateIsScreenOnly = v.MeshGateIsScreenOnly,
                 residualSummary = v.ResidualSummary,
@@ -379,6 +383,9 @@ internal static class CfdRunVerb
         });
         return 0;
     }
+
+    /// <summary>The card as the window shows it: the same titles and texts, in the same order.</summary>
+    private static object? CardOf(MeshCard? card) => card?.Parts.Select(p => new { title = p.Title, text = p.Text }).ToArray();
 
     /// <summary>The run logs under a runs folder (FR-197): the list, and the two acts of the person. An act that is refused exits 2 and changes nothing.</summary>
     private static async Task<int> InterruptedAsync(string[] options, TextWriter output, CancellationToken cancellation)
@@ -657,7 +664,8 @@ internal static class CfdRunVerb
         CancellationToken cancellation,
         bool beyondLimit,
         CaseOverrides overrides,
-        double? squaredTip)
+        double? squaredTip,
+        bool mesherNamed)
     {
         string? warning = sectionName is null && backend == CfdBackendKind.OpenFoamEsi ? CfdCaseModels.WingMesherExperimentWarning(mesher) : null;
         if (warning is not null) await Console.Error.WriteLineAsync(warning);
@@ -673,7 +681,7 @@ internal static class CfdRunVerb
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
         // Ruling 345 item 2: a run started past the speed limit with the override says so in its record and beside its result.
         var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water, alphaDeg) : null;
-        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation, 
+        var outcome = await new CfdCasePipelineService(session, substrate) { MesherNamed = mesherNamed }.ExecuteAsync(model, capability, startNote: startNote, ct: cancellation, 
             squaredTip: squaredTip is { } mm ? new SquaredTipConsent(session.Snapshot().SurfaceHash, mm / 1000) : null);
 
         string fullOut = Path.GetFullPath(outPath);
@@ -738,7 +746,7 @@ internal static class CfdRunVerb
                 geometry = g.Geometry,
                 layerCoverage20Plus = g.LayerCoverage20PlusFraction,
                 layerCoverage10Plus = g.LayerCoverage10PlusFraction,
-                failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message }).ToArray()
+                failures = g.Failures.Select(f => new { f.Measure, Observed = MeshFailureState.WasMeasured(f) ? f.Observed : (double?)null, f.Threshold, f.Message, f.State, f.Place, f.PlaceUnavailable }).ToArray()
             } : null,
             meshObserved = outcome.MeshStep is { } ms ? new
             {
@@ -762,6 +770,11 @@ internal static class CfdRunVerb
             convergedLabel = outcome.ConvergedLabel,
             shape = CfdRunShape.Applies(run) ? WingShapeCopy.Line(run.ShapeDeviation) : null,
             shapeDeviation = run.ShapeDeviation,
+            foilClass = run.FoilClass,
+            meshChoice = run.MeshChoice,
+            cellLean = run.CellLean,
+            notes = MeshCardCopy.Notes(run),
+            card = CardOf(CfdRunClass.Of(run, session).Card),
             beyondCheckedLimit = run.Events[0].Code == RunSetupRefusals.BeyondLimitCode ? run.Events[0].Reason : null,
             savedTo = fullOut
         });

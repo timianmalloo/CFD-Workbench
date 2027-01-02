@@ -30,6 +30,14 @@ internal static class MeshHashInvarianceTests
         Check("CfdRunShape_ARunSavedBeforeTheField_IsIntact_AndComputedOnReading", ShapeOfAnOldRun);
         Check("Pipeline_SquaredTip_IsNotSolvedUnlessAPersonAsked", SquaredTip);
         Check("Pipeline_ARunIsOfOneRevision_AnEditMeanwhileChangesNothing", OneRevision);
+        Check("Pipeline_AWingletThatLeans_IsNotSolved_AndAPlainOneIsWithItsLine", HeldWinglet);
+        Check("Pipeline_AWingWithoutAClass_IsRefusedWithItsCard_AlsoAtAResume", NoClass);
+        Check("Pipeline_AWallDistanceThatFailsAfterTheSolve_SaysSo", WallAfterTheSolve);
+        Check("Qualification_StandsBesideEveryFigureOfARun", QualificationEverywhere);
+        Check("Qualification_OfAnSu2RunWithAClass_BothStandOnceEverywhere", Su2WithAClass);
+        Check("Pipeline_AnExperimentMesher_MeetsTheClassTheHoldAndTheRoute", ExperimentMesherAndTheClass);
+        Check("Memory_TheMeshInMemoryAndATipMeasure_TakeTurns", MeasuresTakeTurns);
+        Check("Pipeline_AClassWithoutAMesher_IsSolvedOnRequest_AndSaysNotProvenEverywhere", NotProvenForTheClass);
     }
 
     /// <summary>
@@ -247,6 +255,376 @@ internal static class MeshHashInvarianceTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
+    private static byte[] Redrawn(string channel, string curve) => System.Text.Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(
+        System.Text.Encoding.UTF8.GetString(Foil("example.foil")), channel + @" cv \{[^}]*\}", $"{channel} cv {{ {curve} }}"));
+
+    // The last 6 % of the half span at 45 degrees, as the family's winglet45 (tests/CfdWorkbench.Core.Tests/WingFamily.cs).
+    private static byte[] Winglet() => Redrawn("dihedral", "degree 3 knots [0, 0, 0, 0, 0.4, 0.66, 0.8333, 0.9133, 0.94, 0.96, 1, 1, 1, 1] "
+        + "points [(0, 0), (0.1, 0), (0.4, 0), (0.7, 0), (0.88, 0), (0.92, 0), (0.94, 0), (0.96, 9), (0.98, 18), (1, 27)] "
+        + "ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\", \"cv-7\", \"cv-8\", \"cv-9\"]");
+
+    private static byte[] Thin() => Redrawn("thickness", "degree 3 knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1] points [(0, 0.07), (0.1, 0.07), (0.3, 0.07), (0.5, 0.07), (0.7, 0.07), (0.9, 0.07), (1, 0.07)] "
+            + "ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\"]");
+
+    private static (CfdRunRecord Run, bool Solved, AuthoringSession Session) Made(byte[] foil, Func<SubstrateProcessResult, SubstrateProcessResult>? mesh = null, MeshMetrics? metrics = null, int exit = 0, double yPlusMax = 0.95, Func<byte[], CancellationToken, CfdFoilClass>? classify = null)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-class-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = new AuthoringSession();
+            session.Open(foil, Guid.NewGuid().ToString("D"), true);
+            var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+            var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true, metrics) { OnMesh = mesh ?? (r => r), MeshExitCode = exit, WallYPlusMax = yPlusMax };
+            var run = new CfdCasePipelineService(session, substrate) { Classify = classify ?? FoilClassRule.Of }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            return (run, substrate.SolveStepExecuted, session);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private static CfdCellLean Leaning(double? outer, double? corner) => new(new(outer, outer is null ? 0 : 900), new(corner, corner is null ? 0 : 90));
+
+    /// <summary>Ruling 457 D5 and Ruling 458 D1, through the run: the gate passed each of these meshes.</summary>
+    private static void HeldWinglet()
+    {
+        foreach (var (what, lean, held) in new (string, CfdCellLean?, bool)[]
+                 {
+                     ("both past", Leaning(47.4, 64.2), true), ("the corner alone", Leaning(20, 30.1), true), ("one not read", Leaning(20, null), true), ("none read", null, true), ("at the warnings", Leaning(35, 30), false)
+                 })
+        {
+            var (run, solved, session) = Made(Winglet(), r => r with { CellLean = lean });
+            using var _ = session;
+            Equal(FoilClassRule.Winglet, run.FoilClass?.Class, what + ": the class");
+            Equal((!held, held ? CellLeanRule.HeldCode : null), (solved, run.Events[^1].Code), what);
+            Equal(true, run.MeshGate is { Passed: true }, what + ": the gate passed it");
+            Equal(held, CfdRunClass.Of(run, null).Card is not null, what + ": the card");
+            if (held) Equal("Check one section instead: choose 2D section (root station).", CfdRunProjection.ExplainFailure(run).SuggestedNextStep, what + ": the step");
+            else Equal(true, MeshCardCopy.Notes(run).Contains(MeshCardCopy.WingletSolved), what + ": solved with its line");
+            Equal(CfdRecordIntegrity.Intact, session.ReadCfdLedger().Runs.Single().Integrity, what + ": stored");
+        }
+        var (plain, wasSolved, open) = Made(Foil("example.foil"), r => r with { CellLean = Leaning(60.8, 33.9) });
+        using (open)
+        {
+            Equal((FoilClassRule.PlainTip, true, CfdMeshChoice.ByClass, true), (plain.FoilClass?.Class, wasSolved, plain.MeshChoice?.ChosenBy, plain.MeshChoice?.ProvenForClass), "a plain wing that leans is solved as before");
+            Equal(true, MeshCardCopy.Notes(plain).Single().EndsWith("A run whose cells leaned by 58 degrees once stalled.", StringComparison.Ordinal), "and says so");
+            Equal(true, CfdRunProjection.ConvergedLabel(plain, intact: true)?.EndsWith("once stalled", StringComparison.Ordinal), "beside its result");
+        }
+    }
+
+    /// <summary>A wing that gives no class is refused before anything is meshed, whatever the failure was: without a class a winglet would pass its hold.</summary>
+    private static void NoClass()
+    {
+        foreach (var failure in new Exception[] { new ContractError(FoilClassRule.RefusalCode, "One of its measures is not a number."), new InvalidOperationException("x"), new OutOfMemoryException() })
+        {
+            var (run, solved, session) = Made(Winglet(), r => r with { CellLean = Leaning(47.4, 64.2) }, classify: (_, _) => throw failure);
+            using var _ = session;
+            string what = failure.GetType().Name;
+            Equal((false, CfdRunState.Failed, FoilClassRule.RefusalCode, null, null), (solved, run.CurrentState, run.Events[^1].Code, run.FoilClass, run.MeshGate), what);
+            Equal(true, CfdRunClass.Of(run, null).Card?.WhatHappened.StartsWith("Stopped before a mesh was made.", StringComparison.Ordinal), what + ": the card");
+            Equal(CfdRecordIntegrity.Intact, session.ReadCfdLedger().Runs.Single().Integrity, what + ": stored");
+        }
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-class-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = new AuthoringSession();
+            session.Open(Foil("example.foil"), Guid.NewGuid().ToString("D"), true);
+            var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+            var first = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnMesh = r => r with { CellLean = Leaning(47.4, 64.2) } };
+            var prior = new CfdCasePipelineService(session, first).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            string? Resumed(Func<byte[], CancellationToken, CfdFoilClass> classify, CancellationToken ct = default)
+            {
+                var again = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+                string? said = null;
+                try { new CfdCasePipelineService(session, again) { Classify = classify }.ResumeFromCheckpointAsync(model, prior, first.LastCaseDirectory!, ct: ct).GetAwaiter().GetResult(); }
+                catch (ContractError e) { said = e.Code; }
+                catch (OperationCanceledException) { said = "cancelled"; }
+                Equal(said is null, again.SolveStepExecuted, "the solver ran only when nothing refused it: " + said);
+                return said;
+            }
+            Equal(FoilClassRule.RefusalCode, Resumed((_, _) => throw new InvalidOperationException("x")), "a resume without a class");
+            Equal(CellLeanRule.HeldCode, Resumed((_, _) => FoilClassRule.Of(Winglet())), "a resume of a winglet that leans");
+            using var stop = new CancellationTokenSource();
+            Equal("cancelled", Resumed((_, t) => { stop.Cancel(); throw new OperationCanceledException(t); }, stop.Token), "a cancel is a cancel");
+            // The fake case has no mesh files, which the next check after the class and the hold asks for.
+            Equal("CFD-RESUME-POLYMESH-MISMATCH", Resumed(FoilClassRule.Of), "a plain wing that leans passes both");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        // A failure while the mesh is measured ends no run: the lean is then not measured.
+        var unread = LocalCfdRunSubstrate.ReadQuality(() => throw new OutOfMemoryException(), []);
+        Equal((null, null, true), (unread.Lean, unread.Places, unread.Log.Contains("OutOfMemoryException", StringComparison.Ordinal)), "the mesh could not be measured");
+        try { LocalCfdRunSubstrate.ReadQuality(() => throw new OperationCanceledException(), []); throw new InvalidOperationException("a cancel was swallowed"); }
+        catch (OperationCanceledException) { }
+        var (plain, went, open) = Made(Foil("example.foil"), r => r with { CellLean = null });
+        using (open) Equal((true, MeshCardCopy.LeanNotMeasured), (went, MeshCardCopy.Notes(plain).Single()), "a plain wing goes on with the line");
+    }
+
+    /// <summary>The event that the pipeline really gives: Completed, with a gate whose y+ failed. The state stays; the card and every label say it.</summary>
+    private static void WallAfterTheSolve()
+    {
+        var (run, solved, session) = Made(Foil("example.foil"), yPlusMax: 6);
+        using var _ = session;
+        Equal((true, CfdRunState.Completed, false, null), (solved, run.CurrentState, run.MeshGate?.Passed, CfdRunProjection.ConvergedLabel(run, intact: true)), "the run");
+        var card = CfdRunClass.Of(run, null).Card;
+        Equal(true, card?.WhatHappened.StartsWith("The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. The first cell is too tall", StringComparison.Ordinal), card?.WhatHappened ?? "no card");
+        Equal(card!.WhatHappened, MeshCards.WallFailure(run), "WallFailure uses the card's own function");
+        Equal(MeshCards.FirstCellTooTall, card!.BestNextStep, "the step");
+        string evidence = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId).EvidenceLabel;
+        Equal(true, evidence.Contains(MeshCardCopy.WallFailedAfter.TrimEnd('.'), StringComparison.Ordinal), "no plain Completed in the Results area: " + evidence);
+    }
+
+    /// <summary>
+    /// One function words what a run's figures are to be read with, and every place that reads those figures shows it. The places are read from the
+    /// source: a new one is red here until it is walked below or named with its reason.
+    /// </summary>
+    private static void QualificationEverywhere()
+    {
+        string src = Path.Combine(StripFixtureTests.RepoRoot(), "src");
+        string[] FilesMatching(params string[] tokens) => [.. Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj") && !f.Split(Path.DirectorySeparatorChar).Contains("bin"))
+            .Where(f => File.ReadAllText(f) is var t && tokens.Any(tok => t.Contains(tok, StringComparison.Ordinal)))
+            .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+        Equal(string.Join(' ', "CfdRunRecords.cs", "CfdRunStateMachine.cs",   // the record, and where it is worked out
+            "CfdSectionReferences.cs",                                          // 2D sections, which have no class
+            "ResultsPerformanceChartBuilder.cs", "ResultsService.cs",
+            "RunWorkspaceView.axaml.cs",                                        // its ClassNotesText, checked in Wave10UiTests
+            "StudioCopy.cs",                                                    // prints the converged label and wall failure, checked in StudioSolveTests
+            "StudioRevisionCompare.cs", "StudioStudy.cs"), string.Join(' ', FilesMatching("ClWindowMean", "CdWindowMean")), "the files that read a run's figures");
+        Equal(string.Join(' ', "NotebookWorkspaceView.axaml.cs",               // local VLM candidates only
+            "StudioRevisionCompare.cs", "StudioStudy.cs", "SweepProjection.cs"),
+            string.Join(' ', FilesMatching("new SweepPlotPoint")), "the files that plot sweep points");
+        Equal(string.Join(' ', "StudioRevisionCompare.cs", "StudioTableTwin.cs", "StudioWorkspaceView.Table.cs"),
+            string.Join(' ', FilesMatching("StudioTableTwin")), "the files that table plotted values");
+
+        var (run, _, session) = Made(Thin(), r => r with { CellLean = Leaning(46.9, 62.8) });
+        using var __ = session;
+        string[] words = [MeshCardCopy.NotProvenClause, "47 degrees", "63 degrees", "58 degrees once stalled"];
+        void Says(string where, string? text) { foreach (string w in words) Equal(true, text?.Contains(w, StringComparison.Ordinal), $"{where} leaves out '{w}': {text}"); }
+        var ledger = session.ReadCfdLedger();
+        string surface = session.Snapshot().SurfaceHash;
+        Says("the one function", MeshCardCopy.Clause(run));
+        Says("the converged label (Run area, assistant, /solve, command line)", CfdRunProjection.ConvergedLabel(run, intact: true));
+        Says("the list of runs", CfdRunProjection.ProjectLedger(ledger, session).Single().ConvergedLabel);
+        var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId);
+        Says("the Results area", sample.EvidenceLabel);
+        Says("its table", string.Join(' ', CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId).TableTwin.Rows.Select(r => r.ToString())) + sample.Provenance.EvidenceLabel);
+        var comparison = CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(ledger, "r1", surface, "r2", new string('b', 64), session: session);
+        Says("a comparison", comparison.Points.Single().Label);
+        var compareTwin = CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("revision-compare", comparison.Chart());
+        Says("the comparison's plotted table", compareTwin.Rows.Single(r => r.Series == "r1").Qualification);
+        Equal(true, CfdWorkbench.Analysis.Studio.StudioTableTwin.Mismatches(compareTwin, [compareTwin.Rows[0] with { Qualification = "" }, .. compareTwin.Rows.Skip(1)]).Count > 0, "dropping a qualification fails parity");
+        var done = new CfdWorkbench.Analysis.Studio.StudioAttemptView(new SweepAttempt("a", 0, 1, null, run.RunId, null, null, [new AttemptStateEvent(0, SweepAttemptState.Completed, DateTimeOffset.UnixEpoch, null, null)]), run, true, null, null, null);
+        var swept = new CfdWorkbench.Analysis.Studio.StudioStudyView(null!, [new(new(new SweepCase(0, run.RunKey, null, run.Op.Speed, null, run.Op.Datum, run.Op.PAtm, 3, null), null, run.RunKey), [done])], false, false, false, []);
+        Says("the sweep's table", CfdWorkbench.Analysis.Studio.StudioSweepCopy.Table(swept).Single());
+        Says("the sweep's curve", CfdWorkbench.Analysis.Studio.StudioSweepCopy.CurveNote(swept, 1));
+        var (sweepPts, sweepGaps) = swept.Series(p => p.LiftOverDrag);
+        Says("its points", sweepPts.Single().Label);
+        var sweepChart = new SweepChartData(SweepCurveMetric.LdWing, SweepXAxis.Speed, "L/D", "note", "Speed (kn)", "L/D", null,
+            [new SweepCurveSeries("sweep", "s", 0, "", 0, [new SweepSeriesSegment(sweepPts)], [], [], sweepGaps)], [], null);
+        Says("the sweep's plotted table", CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("speed-curve", sweepChart)]));
+        var units = UnitPreferences.RiderDefault(Units.Metric);
+        foreach (var chart in new[]
+                 {
+                     CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildForSession(session, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, units),
+                     CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildFromUnifiedSamples([sample], CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, run.Reference.SRef, run.Water, units)
+                 })
+        {
+            Says("the chart's points", chart.Series[0].PrimarySegments[0].Points[0].Label);
+            Says("the chart's own words", chart.Subtitle);
+            Says("the chart's plotted table", CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", chart)]));
+        }
+
+        // Warnings belong to the points that are shown: a clean angle never inherits another angle's y+ failure.
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-angles-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var multi = new AuthoringSession();
+            multi.Open(Foil("example.foil"), Guid.NewGuid().ToString("D"), true);
+            foreach (var (alpha, yMax) in new[] { (3.0, 0.95), (6.0, 6.0) })
+            {
+                var model = CfdCaseModels.WingRun(multi, OperatingPoints.Custom(7.0, alpha, 0.5), WaterTable.At(15, Salt));
+                var sub = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(Path.Combine(root, alpha.ToString("0", System.Globalization.CultureInfo.InvariantCulture)), false, true)
+                {
+                    OnMesh = r => r with { CellLean = Leaning(5, 5) },
+                    WallYPlusMax = yMax
+                };
+                new CfdCasePipelineService(multi, sub).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            }
+            var multiSamples = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(multi).Samples;
+            double sRef = multi.ReadCfdLedger().Runs[0].Run.Reference.SRef;
+            var water = WaterTable.At(15, Salt);
+            string wallClause = MeshCardCopy.WallFailedAfter.TrimEnd('.');
+            foreach (var (where, build) in new (string, Func<double, SweepChartData>)[]
+                     {
+                         ("BuildForSession", a => CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildForSession(multi, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, units, selectedAlphaDeg: a)),
+                         ("BuildFromUnifiedSamples", a => CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildFromUnifiedSamples(multiSamples, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, sRef, water, units, selectedAlphaDeg: a))
+                     })
+            {
+                var good = build(3.0);
+                Equal(false, good.SourceTierBadge?.Contains(wallClause, StringComparison.Ordinal) == true, $"{where} at 3 deg must not inherit 6 deg's y+ failure: {good.SourceTierBadge}");
+                Equal(false, good.Subtitle.Contains(wallClause, StringComparison.Ordinal), $"{where} subtitle at 3 deg must not inherit 6 deg's y+ failure: {good.Subtitle}");
+                Equal(false, CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", good)]).Contains(wallClause, StringComparison.Ordinal), $"{where} table at 3 deg must not inherit 6 deg's y+ failure");
+                var bad = build(6.0);
+                Equal(true, bad.SourceTierBadge?.Contains(wallClause, StringComparison.Ordinal) == true, $"{where} at 6 deg keeps its own y+ failure: {bad.SourceTierBadge}");
+                Equal(true, bad.Subtitle.Contains(wallClause, StringComparison.Ordinal), $"{where} subtitle at 6 deg keeps its own y+ failure: {bad.Subtitle}");
+                Equal(true, CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", bad)]).Contains(wallClause, StringComparison.Ordinal), $"{where} table at 6 deg keeps its own y+ failure");
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>An SU2 run that has a class, too: what SU2 leaves open and what the mesher does stand beside each other, each once, wherever the run is shown.</summary>
+    private static void Su2WithAClass()
+    {
+        using var session = new AuthoringSession();
+        session.Open(Thin(), Guid.NewGuid().ToString("D"), true);
+        var old = CfdWorkbench.Tests.Shared.CfdRunFakes.LegacyCompleted(CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.Su2));
+        var run = CfdRunRecords.Seal(old with
+        {
+            Mesher = "structured", FoilClass = FoilClassRule.Of(session.Snapshot().Source), CellLean = Leaning(5, 5),
+            MeshChoice = new(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByDefault, false, 1.4e-6)
+        });
+        session.RecordCfdRun(run);
+        session.RecordFieldEvidence(CfdRunRecords.Seal(new FieldEvidenceRecord(Guid.NewGuid().ToString("D"), run.RunId, "", "surface", "surface_flow.csv", new string('d', 64), run.MeshHash!, ["Cp"], "face",
+            [new FieldRangeRecord("Cp", "dimensionless", -1.6, 1.0, "sample-range")], "crameri-8.0", "cfdw-harvester", "1.0.0", false, null, false, false, [])));
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(session.SaveImage());
+        var stored = reopened.ReadCfdLedger().Runs.Single();
+        Equal((CfdRecordIntegrity.Intact, run.ContentHash), (stored.Integrity, stored.Run.ContentHash), "stored and read again");
+
+        static int Count(string text, string part) => text.Split(part).Length - 1;
+        void Both(string where, string? text)
+        {
+            Equal(1, Count(text ?? "", CfdRunStateMachine.Su2ResultLimits), $"{where}, what SU2 leaves open: {text}");
+            Equal(1, Count(text ?? "", MeshCardCopy.NotProvenClause), $"{where}, the class: {text}");
+            foreach (string promise in new[] { "Converged", "passed its checks", "passed the mesh" }) Equal(false, text!.Contains(promise, StringComparison.Ordinal), $"{where} promises '{promise}': {text}");
+        }
+        var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(reopened).Samples.Single(s => s.RunId == run.RunId);
+        Both("the Results area", sample.EvidenceLabel);
+        Both("its strip", sample.Provenance.EvidenceLabel);
+        Both("its surface data", sample.SurfaceCpData!.EvidenceLabel);
+        foreach (var row in sample.TableTwin.Rows) Both("its table", row.ToString());
+        foreach (var lookup in new[] { new CfdRunShapeLookup(null, false, CfdRunShapeState.Pending), new CfdRunShapeLookup(null, false) })
+        {
+            var late = CfdWorkbench.Analysis.Results.ResultsService.WithShape(sample, stored, lookup);
+            Both("a label that arrives late", late.EvidenceLabel);
+            Both("its strip", late.Provenance.EvidenceLabel);
+            Both("its surface data", late.SurfaceCpData!.EvidenceLabel);
+        }
+        // The Run area and cfd-run status show the state and, beside it, the sentences of the class.
+        var listed = CfdRunProjection.ProjectLedger(new CfdLedger([stored], [], [])).Single();
+        Both("the list of runs with its sentences", listed.StateDisplay + " " + string.Join(' ', CfdRunClass.Of(stored.Run, null).Notes));
+        Equal((null, null), (listed.ConvergedLabel, listed.MeshGatePassed), "no verdict of an SU2 run");
+        // No curve, sweep or comparison takes a figure from it.
+        var units = UnitPreferences.RiderDefault(Units.Metric);
+        Equal(0, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildForSession(reopened, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, units).TableRows.Count, "the chart");
+        var point = CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(reopened.ReadCfdLedger(), "r1", reopened.Snapshot().SurfaceHash, "r2", new string('b', 64)).Points.Single();
+        Equal(true, point.A is { Cl: null, Cd: null, Gap.Length: > 0 }, "a comparison: " + point.A);
+        // Neither card may speak of passed or failed checks: an SU2 mesh has no verdict.
+        var wall = stored.Run with { MeshGate = stored.Run.MeshGate! with { Passed = false, Failures = [new("YPlusMax", -1, 5, "It was not measured.", MeshFailureState.Missing)] } };
+        Equal((null, false), (MeshCards.WallFailure(wall), MeshCardCopy.Notes(wall).Contains(MeshCardCopy.WallFailedAfter)), "a wall distance that SU2 does not give");
+        var off = new CfdShapeDeviation(WingShapeDeviation.StructuredMesher, StructuredWingMesh.Revision, true, null, [new(WingShapeDeviation.Nose, 4.6e-3, 0.1, 1, 0.01)], WingShapeDeviation.MeasureVersion);
+        Equal(true, MeshCards.Of(stored.Run, stored.Run.FoilClass, off)?.WhatHappened.StartsWith("The mesh is not proven. The meshed wing is 4.6 mm", StringComparison.Ordinal), MeshCards.Of(stored.Run, stored.Run.FoilClass, off)?.WhatHappened ?? "no card");
+    }
+
+    /// <summary>A mesher under --experiment: the person chose it, its name is one in every field, its refusals come as the structured mesh's do, and a folder has a route only with a mesh.</summary>
+    private static void ExperimentMesherAndTheClass()
+    {
+        (CfdRunRecord Run, string? Route, bool Meshed, bool Solved) Run(byte[] foil, MeshGenerator mesher, bool named, Func<byte[], CancellationToken, CfdFoilClass>? classify = null)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-experiment-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var session = new AuthoringSession();
+                session.Open(foil, Guid.NewGuid().ToString("D"), true);
+                var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt), mesher == MeshGenerator.Structured ? null : CfdCaseModels.UnstructuredWingMesh(mesher));
+                // Only the structured mesh is read while it is in memory, so the others bring no lean.
+                var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+                {
+                    OnMesh = r => mesher == MeshGenerator.Structured ? r : r with { CellLean = null },
+                    OnMeshOutputs = dir =>
+                    {
+                        string poly = Directory.CreateDirectory(Path.Combine(dir, "constant", "polyMesh")).FullName;
+                        foreach (string name in new[] { "points", "faces", "owner", "neighbour", "boundary" }) File.WriteAllText(Path.Combine(poly, name), "1");
+                    }
+                };
+                var run = new CfdCasePipelineService(session, substrate) { Classify = classify ?? FoilClassRule.Of, MesherNamed = named }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                Equal(CfdRecordIntegrity.Intact, session.ReadCfdLedger().Runs.Single().Integrity, mesher + ": stored");
+                string? file = Directory.Exists(root) ? Directory.EnumerateFiles(root, CfdCaseIdentity.FileName, SearchOption.AllDirectories).SingleOrDefault() : null;
+                return (run, file is null ? null : CfdCaseIdentity.Parse(File.ReadAllText(file))?.Route, substrate.MeshStepExecuted, substrate.SolveStepExecuted);
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        }
+        foreach (var (mesher, id, name) in new[] { (MeshGenerator.Gmsh, "gmsh", "Gmsh"), (MeshGenerator.CfMesh, "cfmesh", "cfMesh"), (MeshGenerator.SnappyHexMesh, "snappy", "snappyHexMesh") })
+        {
+            var (run, route, _, solved) = Run(Foil("example.foil"), mesher, named: true);
+            Equal((id, id, id, CfdMeshChoice.ByPerson, false, true), (run.Mesher, run.MeshChoice?.Mesher, route, run.MeshChoice?.ChosenBy, run.MeshChoice?.ProvenForClass, solved), name);
+            Equal(true, MeshCardCopy.Notes(run).SequenceEqual([$"{name} is not proven for this class: plain open tip.", MeshCardCopy.LeanNotMeasured]), name + ": " + string.Join(' ', MeshCardCopy.Notes(run)));
+        }
+        var held = Run(Winglet(), MeshGenerator.Gmsh, named: true);
+        Equal((CellLeanRule.HeldCode, true, false, "gmsh"), (held.Run.Events[^1].Code, held.Meshed, held.Solved, held.Route), "a winglet on Gmsh is meshed, and its lean is not read, so it is held");
+        var refused = Run(Foil("example.foil"), MeshGenerator.Gmsh, named: true, (_, _) => throw new InvalidOperationException("x"));
+        Equal((FoilClassRule.RefusalCode, false, false, null), (refused.Run.Events[^1].Code, refused.Meshed, refused.Solved, refused.Route), "without a class nothing is meshed, and no folder names a route");
+        foreach (var (foil, named, by) in new[] { (Foil("example.foil"), false, CfdMeshChoice.ByClass), (Thin(), false, CfdMeshChoice.ByDefault), (Thin(), true, CfdMeshChoice.ByPerson) })
+            Equal((by, "structured", "structured"), Run(foil, MeshGenerator.Structured, named) is var r ? (r.Run.MeshChoice?.ChosenBy, r.Run.MeshChoice?.Mesher, r.Run.Mesher) : default, "who chose: " + by);
+    }
+
+    /// <summary>The mesh of a run is read in memory while the window may compare the tips of older runs: one waits for the other, and a cancel does not wait.</summary>
+    private static void MeasuresTakeTurns()
+    {
+        using var inside = new ManualResetEventSlim(false);
+        using var leave = new ManualResetEventSlim(false);
+        var first = Task.Run(() => WingShapeDeviation.InTurn(() => { inside.Set(); leave.Wait(); return 1; }));
+        Equal(true, inside.Wait(TimeSpan.FromSeconds(30)), "the mesh is being read");
+        int before = WingShapeDeviation.Measures;
+        var tip = Task.Run(() => WingShapeDeviation.Measure(Foil("example.foil"), 1.379e-6));   // a first cell that no other check asks for
+        using var stop = new CancellationTokenSource();
+        var stopped = Task.Run(() => WingShapeDeviation.InTurn(() => 2, stop.Token));
+        stop.Cancel();
+        try { stopped.GetAwaiter().GetResult(); throw new InvalidOperationException("a cancelled measure ran"); }
+        catch (OperationCanceledException) { }
+        Equal((false, before), (tip.Wait(300), WingShapeDeviation.Measures), "the tip waits");
+        leave.Set();
+        Equal(1, first.GetAwaiter().GetResult(), "the first ends");
+        Equal(true, tip.Wait(TimeSpan.FromMinutes(5)) && WingShapeDeviation.Measures > before, "then the tip is measured");
+        string source = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "src", "CfdWorkbench.Analysis", "CfdRun", "ICfdRunSubstrate.cs"));
+        Equal(true, source.Contains("WingShapeDeviation.InTurn(() => ReadQuality(", StringComparison.Ordinal), "the mesh step reads its mesh in turn");
+    }
+
+    /// <summary>Ruling 457 D2: a class without a mesher is solved when a person starts it, and every surface says so. The code of a mesh step crosses into the record (FR-375).</summary>
+    private static void NotProvenForTheClass()
+    {
+        byte[] thin = Thin();
+        var (run, solved, session) = Made(thin, r => r with { CellLean = Leaning(5, 5) });
+        using (session)
+        {
+            Equal((FoilClassRule.ThinSection, true, CfdMeshChoice.ByDefault, false), (run.FoilClass?.Class, solved, run.MeshChoice?.ChosenBy, run.MeshChoice?.ProvenForClass), "it runs as today");
+            Equal(true, CfdRunProjection.ConvergedLabel(run, intact: true)?.EndsWith("is not proven for this class: thin section", StringComparison.Ordinal), "the label");
+            var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId);
+            Equal(true, sample.EvidenceLabel.Contains(MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "the Results area: " + sample.EvidenceLabel);
+            string surface = session.Snapshot().SurfaceHash;
+            var point = CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(session.ReadCfdLedger(), "r1", surface, "r2", new string('b', 64), session: session).Points.Single();
+            Equal(true, point.Label.Contains("r1 The app's wing mesher is " + MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "its side of a comparison: " + point.Label);
+        }
+        var (open, _, second) = Made(Foil("example.foil"), r => r with { FailureCode = "CFD-MESH-OPEN", FailureReason = "A face is open." }, exit: 1);
+        using (second)
+        {
+            Equal("CFD-MESH-OPEN", open.Events[^1].Code, "the code of the mesher's refusal");
+            Equal("The mesh step failed in the app. A face is open.", CfdRunClass.Of(open, null).Card?.WhatHappened, "its card");
+        }
+        var place = new CfdMeshPlace(0, 0.47, 0, "foil", "water beyond the tip", "mesh in memory", 0.02, 0.5);
+        var (gated, _, third) = Made(Foil("example.foil"), r => r with { MeshPlaces = [new("MaxNonOrthogonalityDeg", 71.2, place)] }, CfdWorkbench.Tests.Shared.CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 71.2 });
+        using (third)
+        {
+            Equal((MeshFailureState.Measured, place), (gated.MeshGate!.Failures.Single().State, gated.MeshGate.Failures.Single().Place), "the place of the failure");
+            Equal(place, third.ReadCfdLedger().Runs.Single().Run.MeshGate!.Failures.Single().Place, "stored");
+        }
+        // A run saved before the class: the project's own revision gives it now, and says so; without the project it is not recorded.
+        using var old = new AuthoringSession();
+        old.Reopen(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "cfd-runs", "run-before-deviation.cfdw")));
+        var before = old.ReadCfdLedger().Runs.Single().Run;
+        Equal(true, CfdRunClass.Of(before, old).ClassLine?.Contains("computed after the run", StringComparison.Ordinal), CfdRunClass.Of(before, old).ClassLine ?? "no line");
+        Equal((MeshCardCopy.ClassNotRecorded, 0), (CfdRunClass.Of(before, null).ClassLine, CfdRunClass.Of(before, old).Notes.Count), "without the project");
+    }
+
     private sealed class OneSubstrate(Func<ICfdRunSubstrate> make) : ICfdRunSubstrateFactory
     {
         public CfdSubstrateChoice Create() => new(make(), "stub-distro", null);
@@ -271,7 +649,7 @@ internal static class MeshHashInvarianceTests
             void Advice(string what, MeshMetrics? metrics, bool isSection, bool shape, bool speed, bool offersSection, bool stationary = false)
             {
                 var gate = metrics is null ? null : MeshGateEvaluator.EvaluateMeshGate(metrics, new MeshGateOptions(WallTreatmentKind.WallResolved) { FieldIsStationary = stationary || metrics.YPlusP95 is not null });
-                var explained = CfdRunProjection.ExplainFailure(run with { MeshGate = gate, Section = isSection ? section : null });
+                var explained = CfdRunProjection.ExplainFailure(run with { MeshGate = gate, Section = isSection ? section : null, FoilClass = null, MeshChoice = null });   // a run saved before its class
                 Equal("MESH-GATE-FAIL", explained.FailureCode, what);
                 string advice = explained.SuggestedNextStep;
                 foreach (string absent in new[] { "mesh settings", "surface layer", "refinement", "non-orthogonality", "Draft" })

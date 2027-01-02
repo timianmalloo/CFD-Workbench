@@ -114,7 +114,7 @@ public static class ResultsPerformanceChartBuilder
             rows.Add(new SweepCaseRow(
                 CaseIndex: i,
                 CaseKey: s.RunId,
-                Label: $"{s.Tier} · α {s.AlphaDeg.ToString("0.#", CultureInfo.InvariantCulture)}°",
+                Label: $"{s.Tier} · α {s.AlphaDeg.ToString("0.#", CultureInfo.InvariantCulture)}°" + s.Qualification,
                 SpeedMetersPerSecond: s.SpeedMs,
                 HRefMeters: null,
                 AlphaDeg: s.AlphaDeg,
@@ -143,7 +143,10 @@ public static class ResultsPerformanceChartBuilder
                 InducedDragN: null,
                 WingDragNcrit2N: dragN,
                 WingDragNcrit4N: dragN,
-                EnvelopeVerdict: s.EvidenceLabel));
+                EnvelopeVerdict: s.EvidenceLabel)
+            {
+                Qualification = s.Qualification
+            });
         }
 
         var availableAlphas = rows
@@ -258,7 +261,7 @@ public static class ResultsPerformanceChartBuilder
             rows.Add(new SweepCaseRow(
                 CaseIndex: i,
                 CaseKey: run.RunKey,
-                Label: $"3D RANS · α {run.Op.AlphaDeg.ToString("0.#", CultureInfo.InvariantCulture)}°",
+                Label: $"3D RANS · α {run.Op.AlphaDeg.ToString("0.#", CultureInfo.InvariantCulture)}°" + MeshCardCopy.Clause(run),
                 SpeedMetersPerSecond: run.Op.Speed,
                 HRefMeters: run.Op.HRef,
                 AlphaDeg: run.Op.AlphaDeg,
@@ -287,7 +290,10 @@ public static class ResultsPerformanceChartBuilder
                 InducedDragN: null,
                 WingDragNcrit2N: dragN,
                 WingDragNcrit4N: dragN,
-                EnvelopeVerdict: $"{run.BackendPin.Backend} {run.BackendPin.Version}"));
+                EnvelopeVerdict: $"{run.BackendPin.Backend} {run.BackendPin.Version}" + MeshCardCopy.Clause(run))
+            {
+                Qualification = MeshCardCopy.Clause(run)
+            });
         }
 
         var availableAlphas = rows

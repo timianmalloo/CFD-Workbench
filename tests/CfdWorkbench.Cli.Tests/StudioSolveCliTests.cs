@@ -25,6 +25,8 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_ProductRunsRoot_RetentionNotePrinted_NamedRunsFolderNeverTrimmed", CheckRetentionAsync);
         failures += await RunOne("StudioSolveCli_Water_FreshAtTwentyReachesTheRunRecord_OutOfRangeRefusedByName", CheckWaterAsync);
         failures += await RunOne("StudioSolveCli_DefaultedWaterAndDepth_SaidInTheOutput_NothingSaidWhenStated", CheckDefaultsSaidAsync);
+        failures += await StatusCardAsync();
+        failures += await WallFailedJsonAsync();
         failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
@@ -180,6 +182,31 @@ internal static class StudioSolveCliTests
             text.Contains("solve this point again", StringComparison.Ordinal) && !text.Contains("Flow not read:", StringComparison.Ordinal), "one repair: " + text);
         foreach (string line in (text + result.Outcome.ReceiptLine).Split('\n', StringSplitOptions.RemoveEmptyEntries))
             Require(CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line).Passed, "LAB-01 failed on: " + line);
+    }
+
+    internal static Task<int> StatusCardAsync() => RunOne("CfdRunCli_Status_GivesTheClassAndTheCardOfTheWindow", CheckCfdRunStatusCardAsync);
+
+    internal static Task<int> WallFailedJsonAsync() => RunOne("StudioSolveCli_WallFailedAfterSolve_JsonReportNamesYPlusAndFailedGate", CheckWallFailedJsonAsync);
+
+    /// <summary>A y+ check that fails after the solve: the JSON report names the failed gate and says what the card says.</summary>
+    private static async Task CheckWallFailedJsonAsync()
+    {
+        string root = TestTemp.NewDirectory("studio-solve-wall-");
+        using var session = await Cli.OpenAsync("example", CancellationToken.None);
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { RunsRoot = root, WallYPlusMax = 6 };
+        StudioSolveConsole.SubstrateFactory = new StubFactory(solver, null);
+        var parsed = StudioSolveConsole.Parse("/solve confirm --points 15kn@3deg --depth 45cm", out var options);
+        using var output = new StringWriter();
+        var step = await new StudioSolveConsole().RunAsync(session, (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)parsed.Command!, options, output, print: false, CancellationToken.None);
+        var run = session.ReadCfdLedger().Runs.Single().Run;
+        string cardText = CfdRunClass.Of(run, null).Card!.WhatHappened;
+        Require(!step.AllConverged && run.CurrentState == CfdRunState.Completed && run.MeshGate is { Passed: false }, "setup: post-solve y+ failure");
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(step.Report));
+        var row = doc.RootElement[0];
+        Require(row.TryGetProperty("meshGatePassed", out var passed) && passed.ValueKind == JsonValueKind.False, "JSON report records meshGatePassed=false: " + row);
+        Require(row.GetProperty("reason").GetString() == cardText && cardText.Contains("y+", StringComparison.Ordinal), "JSON report reason matches the card and names y+: " + row);
+        Require(row.GetProperty("notes").EnumerateArray().Any(n => n.GetString() == MeshCardCopy.WallFailedAfter), "JSON report notes include wall failure: " + row);
+        Require(row.GetProperty("card").EnumerateArray().Any(p => p.GetProperty("title").GetString() == MeshCardCopy.Happened && p.GetProperty("text").GetString() == cardText), "JSON report carries the card: " + row);
     }
 
     private static async Task<int> RunOne(string name, Func<Task> check)
@@ -381,6 +408,35 @@ internal static class StudioSolveCliTests
         Require(exit == 0 && !text.Contains("Assumed", StringComparison.Ordinal), $"nothing is said when everything is stated ({exit}): {text}");
         (exit, text) = await CommandAsync("/solve confirm --points 15kn@3deg --water-temp 20 --depth 45cm", "--json");
         Require(text.Contains("\"assumed\"", StringComparison.Ordinal), "the JSON result carries what was assumed: " + text);
+    }
+
+    /// <summary>The window draws <see cref="CfdRunClass.Of"/> of the run; the command line prints the same class, sentences and card, part for part.</summary>
+    private static async Task CheckCfdRunStatusCardAsync()
+    {
+        string work = TestTemp.NewDirectory("cfd-run-card-");
+        using var session = new AuthoringSession();
+        byte[] drawn = FoilSource.NewDefault();   // made 7 % thick, a class without a mesher
+        session.Open(FoilSource.PatchControlValues(drawn, [.. FoilSource.MasterCurveControls(drawn).Where(c => c.Channel == "thickness").Select(c => (c.Channel, c.VertexId, 0.07))]), Guid.NewGuid().ToString("D"), true);
+        var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+        foreach (var metrics in new[] { CfdRunFakes.GoodMeshMetrics(), CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 71.2 } })
+            await new CfdCasePipelineService(session, new FakeCfdRunSubstrate(Path.Combine(work, Guid.NewGuid().ToString("N")), false, true, metrics)).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512);
+        string file = Path.Combine(work, "card.cfdw");
+        await File.WriteAllBytesAsync(file, session.SaveImage());
+        var output = new StringWriter();
+        Require(await Cli.RunAsync(["cfd-run", "status", file], output) == 0, "cfd-run status: " + output);
+        var printed = JsonDocument.Parse(output.ToString()).RootElement.GetProperty("runs").EnumerateArray().ToDictionary(r => r.GetProperty("runId").GetString()!, StringComparer.Ordinal);
+        int cards = 0;
+        foreach (var stored in session.ReadCfdLedger().Runs)
+        {
+            var (shown, row) = (CfdRunClass.Of(stored.Run, null), printed[stored.Run.RunId]);
+            string[] card = shown.Card is null ? [] : [.. shown.Card.Parts.Select(p => p.Title + ": " + p.Text)];
+            string[] text = row.GetProperty("card") is { ValueKind: JsonValueKind.Array } parts ? [.. parts.EnumerateArray().Select(p => p.GetProperty("title").GetString() + ": " + p.GetProperty("text").GetString())] : [];
+            Require(shown.ClassLine is not null && row.GetProperty("foilClass").GetString() == shown.ClassLine, "the class: " + row.GetProperty("foilClass"));
+            Require(row.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).SequenceEqual(shown.Notes), "the sentences: " + row.GetProperty("notes"));
+            Require(text.SequenceEqual(card), "the card: " + string.Join(" | ", text));
+            cards += card.Length > 0 ? 1 : 0;
+        }
+        Require(cards >= 1, "the case: one of the two runs has a card");
     }
 
     private static async Task CheckCfdRunWaterAsync()
