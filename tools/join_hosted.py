@@ -4,6 +4,7 @@
   join_hosted.py <command...>   stands before each command of that list in `checks` of docs/coordination/join.json
   join_hosted.py --daily <dir>  runs each command of the list in this checkout and adds a line for each to <dir>/join-hosted-daily.tsv
                                 (tools/desktop-daily.sh calls it, in its worktree of main, after the whole Desktop harness)
+  join_hosted.py --text <commit>             exit 1 when the workflow of that merge does not fit its list (before a join moves main)
   join_hosted.py --remind <repo> [<today>]   says what the daily records of the last day with joins hold
   join_hosted.py --desktop-owed <repo>       exit 3 when the last daily Desktop run was red: the join runs that harness here
   join_hosted.py --self-test
@@ -11,18 +12,25 @@
 Without CFDW_HOSTED_RUN the command runs here, and its exit status is the one of this tool. With CFDW_HOSTED_RUN=<run id>:
 - it runs here all the same, with the reason in a line, when
   - the checkout has a change outside .agents/log/, so that it is not the tree that ran;
-  - the last day with joins has no daily record of this command, or none of the whole Desktop harness, that holds its last join;
-  - the last daily record of this command is red. Its green run here is then what lets the join go on.
+  - the last day with joins has no record of this command, or none of the whole Desktop harness, that holds its last join;
+  - the last record of this command is red. Its green run here is then what lets the join go on;
+  - one of the command's `programs`, or one of EVERY, is not as it was when the command last ran here (Ruling 480, the veto of the Test
+    Architect): Linux can stay green on what is broken on Windows alone. What a command only reads as text (documents, C#, XAML) is no
+    program: it has the same bytes on both (.gitattributes);
+  - this is not the pinned Python.
+  Such a run is a record too when the checkout is the commit: the next join compares with it.
 - else it is taken, when all of this holds; if not, the join stops with the reason (exit 1). Nothing is run in the place of a refused run.
   - tools/check-hosted-run.py says yes to the run for HEAD: the same tree and parents, tests.yml, every job there and green;
   - the job `docs` in the workflow of the merge is, as a whole, docs_job(rows): the text that this tool holds. A step that may fail
     (`continue-on-error`), may be left out (`if`) or does something else has another text;
-  - the step of this command is in that job once, and ended with success.
+  - the step of this command is in that job once, and ended with success;
+  - for the self-test of the join tool, its one part that only Windows has: here a .sh that fails stops the join (red_shell_stops).
 Each thing that was taken is named in the audit entry of the join (.tmp-readiness/hosted-took.txt, read by tools/join-ring.sh).
 The records are files of the primary checkout, not in git, as desktop-daily.tsv is: a guard against forgetting, not against forging.
 """
 from contextlib import redirect_stdout
 from datetime import date, datetime
+from fnmatch import fnmatchcase
 from functools import lru_cache
 import importlib.util
 import io
@@ -39,6 +47,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST, CONTRACT = "docs/coordination/join-hosted.json", "docs/coordination/join.json"
 WRAPPER = ["python3", "tools/join_hosted.py"]
 TOOK, DAILY, DESKTOP_DAILY = "hosted-took.txt", "join-hosted-daily.tsv", "desktop-daily.tsv"
+JOIN_TOOL = "docs/ai-forward-pack/scripts/conductor-join.py"
+EVERY = (".gitattributes", ".python-version", "tools/ensure-python.sh")   # a program of every command
 LIMIT_S = 1800   # one command of the daily run; the longest took 270 s
 DOCS_HEAD = """  docs:   # each step is a row of docs/coordination/join-hosted.json; tools/join_hosted.py holds this text
     runs-on: ubuntu-latest
@@ -75,13 +85,13 @@ def read_rows(text):
     return json.loads(text)["rows"]
 
 
-def docs_job(rows):
-    return DOCS_HEAD + "".join(f"      - name: {row['step']}\n        run: {'bash ' if row['command'][0].endswith('.sh') else ''}{' '.join(row['command'])}\n" for row in rows)
+def docs_job(rows, head=DOCS_HEAD):
+    return head + "".join(f"      - name: {row['step']}\n        run: {'bash ' if row['command'][0].endswith('.sh') else ''}{' '.join(row['command'])}\n" for row in rows)
 
 
-def workflow_problem(text, rows):
+def workflow_problem(text, rows, head=DOCS_HEAD):
     jobs = re.findall(r"^  docs:.*?(?=^ {0,2}[^ \n#]|\Z)", text, re.M | re.S)
-    if [job.rstrip() for job in jobs] != [docs_job(rows).rstrip()]:
+    if [job.rstrip() for job in jobs] != [docs_job(rows, head).rstrip()]:
         return f"tests.yml has no job `docs` that is docs_job of {LIST} and nothing more, once"
     keys = [key for key in re.findall(r"^([^\s#][^:\n]*):", text, re.M)]
     if sorted(keys) != ["jobs", "name", "on", "permissions"]:
@@ -154,12 +164,33 @@ def daily_state(root, name, key, join):
     return "green"
 
 
+def other_changes(root):
+    code, text = git(root, "status", "--porcelain", "--untracked-files=all")
+    return ["what git cannot say"] if code else [line[3:] for line in text.splitlines() if not line[3:].startswith(".agents/log/")]
+
+
+def is_the_commit(root):
+    return not other_changes(root)
+
+
+@lru_cache
+def differing(root, commit, head):
+    code, text = git(root, "diff", "--name-only", "--no-renames", commit, head)
+    if code:
+        raise No(f"git cannot compare {head[:9]} with {commit[:9]}")
+    return text.splitlines()
+
+
+def programs_in(row, names):
+    """Those of these files that are a program of the row; a `*` stands for folders too."""
+    return [name for name in names if any(fnmatchcase(name, entry) or name.startswith(entry + "/") for entry in (*row["programs"], *EVERY))]
+
+
 def must_run_here(root, command, today):
     """Why the command runs on the laptop although there is a hosted run, or None."""
-    code, text = git(root, "status", "--porcelain", "--untracked-files=all")
-    other = [line[3:] for line in text.splitlines() if not line[3:].startswith(".agents/log/")]
-    if code or other:
-        return "git gives no status" if code else f"the checkout is not the tree that ran, it changes {', '.join(other[:3])}"
+    other = other_changes(root)
+    if other:
+        return f"the checkout is not the tree that ran, it changes {', '.join(other[:3])}"
     join = last_join(root, today)
     if join is None:
         return "no day with a join before today is known"
@@ -168,7 +199,38 @@ def must_run_here(root, command, today):
     state = daily_state(root, DAILY, " ".join(command), join)
     if state == "missing":
         return f"no daily run of it holds the last join of {join[1]} ({join[0][:9]})"
-    return "its last daily run on the laptop was red, so it must be green here" if state == "red" else None
+    if state == "red":
+        return "its last run on the laptop was red, so it must be green here"
+    pin = (root / ".python-version").read_text(encoding="utf-8").strip()
+    if pin != "%d.%d.%d" % sys.version_info[:3]:
+        return f"this is not the pinned Python {pin}"
+    ran = records(root, DAILY)[" ".join(command)][-1][0]
+    mine = next(row for row in read_rows((root / LIST).read_text(encoding="utf-8")) if row["command"] == command)
+    changed = programs_in(mine, differing(root, ran, git_words(root, "rev-parse", "HEAD")[0]))
+    return f"since its last run on the laptop ({ran[:9]}) {', '.join(changed[:3])}{' and more' if len(changed) > 3 else ''} changed" if changed else None
+
+
+def red_shell_stops(conductor=None):
+    """Raises No unless a .sh of a join that ends with 7 stops the join tool of this checkout, on this machine, and one that ends with 0 does not."""
+    conductor = conductor or load(JOIN_TOOL)
+    with tempfile.TemporaryDirectory() as folder:
+        for code, wanted in ((7, 4), (0, None)):
+            script, got = Path(folder) / f"ends-{code}.sh", None
+            script.write_text(f"#!/usr/bin/env bash\nexit {code}\n", encoding="utf-8", newline="\n")
+            script.chmod(0o755)
+            try:
+                conductor.Join(Path(folder), dict(os.environ), log=lambda _: None).run(4, "probe", [str(script)])
+            except SystemExit as stop:
+                got = stop.code
+            if got != wanted:
+                raise No(f"on this machine a .sh that ends with {code} gives the join {got}, not {wanted}")
+
+
+def record(folder, commit, command, code, seconds):
+    line = "\t".join([datetime.now().astimezone().isoformat(timespec="seconds"), commit, " ".join(command), str(code), str(round(seconds))])
+    with (folder / DAILY).open("a", encoding="utf-8", newline="\n") as file:
+        file.write(line + "\n")
+    return line
 
 
 def take(root, command, run_id, api=None, show=None, reader=""):
@@ -178,6 +240,8 @@ def take(root, command, run_id, api=None, show=None, reader=""):
     head = ask("rev-parse", "HEAD")[0]
     kept = []
     line = hosted.judge(run_id, head, ask, api or hosted.api, show, reader, kept)
+    if JOIN_TOOL in command:
+        red_shell_stops()
     step = shown(command, read_rows(show(f"{head}:{LIST}")), kept, show(f"{head}:{hosted.WORKFLOW}"))
     return head, f"HOSTED-TOOK {' '.join(command)} | docs / {step} | {line}"
 
@@ -214,7 +278,13 @@ def check(root, command):
             print(f"HOSTED-REFUSED {' '.join(command)}: {reason}")
             return 1
         print(f"HOSTED-NOT-TAKEN {' '.join(command)}: {here}; it runs here", flush=True)
-    return subprocess.run(resolved(command), cwd=root, check=False).returncode
+    began = time.monotonic()
+    code = subprocess.run(resolved(command), cwd=root, check=False).returncode
+    if run_id and is_the_commit(root):
+        folder = primary_of(root) / ".tmp-readiness"
+        folder.mkdir(exist_ok=True)
+        record(folder, git_words(root, "rev-parse", "HEAD")[0], command, code, time.monotonic() - began)
+    return code
 
 
 def daily(root, folder, run=None, rows=None):
@@ -222,16 +292,14 @@ def daily(root, folder, run=None, rows=None):
     commit, red = git_words(root, "rev-parse", "HEAD")[0], 0
     env = {name: value for name, value in os.environ.items() if not name.startswith(("CFDW_", "CFD_"))}
     for number, row in enumerate(rows, 1):
-        name, began = " ".join(row["command"]), time.monotonic()
+        began = time.monotonic()
         with (folder / f"join-hosted-daily-{number}.log").open("w", encoding="utf-8") as log:
             try:
                 code = (run or subprocess.run)(resolved(row["command"]), cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                                timeout=LIMIT_S, check=False).returncode
             except subprocess.TimeoutExpired:
                 code = 124
-        line = "\t".join([datetime.now().astimezone().isoformat(timespec="seconds"), commit, name, str(code), str(round(time.monotonic() - began))])
-        with (folder / DAILY).open("a", encoding="utf-8", newline="\n") as file:
-            file.write(line + "\n")
+        line = record(folder, commit, row["command"], code, time.monotonic() - began)
         print(("DAILY-GREEN " if code == 0 else "DAILY-RED ") + line.replace("\t", " "), flush=True)
         red += code != 0
     print(f"DAILY-HOSTED {len(rows) - red} of {len(rows)} green at {commit[:12]}")
@@ -255,6 +323,20 @@ def remind(root, today):
     return "\n".join(lines)
 
 
+def programs_fit(row):
+    """Its own script is a program of it, and each entry names something that is there."""
+    own = next(word for word in row["command"] if word.endswith((".py", ".sh")))
+    entries = row.get("programs") or []
+    return all(any(ROOT.glob(entry)) for entry in entries) and own in programs_in({"programs": entries}, [own])
+
+
+def text_problem(commit, show=None):
+    """Does the workflow of this merge fit its own list and its own text of the job `docs`? The join asks before main moves."""
+    show = show or hosted.show
+    rows, head = read_rows(show(f"{commit}:{LIST}")), re.search(r'^DOCS_HEAD = """(.*?)^"""$', show(f"{commit}:tools/join_hosted.py"), re.M | re.S)
+    return workflow_problem(show(f"{commit}:{hosted.WORKFLOW}"), rows, head[1]) if head else "tools/join_hosted.py of the merge has no DOCS_HEAD"
+
+
 def live_problems(rows, contract, workflow):
     """What does not fit between the list, the contract of the join and the workflow, as they are in this checkout."""
     found = []
@@ -265,6 +347,7 @@ def live_problems(rows, contract, workflow):
     found += [f"{CONTRACT} runs `{' '.join(command)}` a second time without join_hosted.py" for command in commands if command in contract["checks"]]
     if len({row["step"] for row in rows}) != len(rows):
         found.append(f"{LIST} names a step twice")
+    found += [f"{LIST}: `{' '.join(row['command'])}` has no `programs` with a file in each, or not its own script" for row in rows if not programs_fit(row)]
     found += [f"the gate `{' '.join(gate)}` has no row in {LIST}" for gate in contract["gates"] if gate not in commands]
     problem = workflow_problem(workflow, rows)
     return found + ([problem] if problem else [])
@@ -284,11 +367,24 @@ def self_test():
         except No as reason:
             return "NO " + str(reason)
 
-    texts = {name: (ROOT / name).read_text(encoding="utf-8") for name in (LIST, CONTRACT, hosted.WORKFLOW)}
+    texts = {name: (ROOT / name).read_text(encoding="utf-8") for name in (LIST, CONTRACT, hosted.WORKFLOW, ".python-version", "tools/join_hosted.py")}
     rows, contract, workflow = read_rows(texts[LIST]), json.loads(texts[CONTRACT]), texts[hosted.WORKFLOW]
     row("the list, the contract and the workflow of this checkout fit", "; ".join(live_problems(rows, contract, workflow)) or "they fit", "they fit")
     row("a row that the join does not ask for", "; ".join(live_problems(rows, contract | {"checks": [one for one in contract["checks"] if one != [*WRAPPER, *rows[-1]["command"]]]}, workflow)), f"{CONTRACT} has join_hosted.py before")
     row("a command that also runs unwrapped", "; ".join(live_problems(rows, contract | {"checks": [*contract["checks"], rows[0]["command"]]}, workflow)), f"{CONTRACT} runs `")
+    for fault, entries in (("without programs", []), ("without its own script", ["tools/check-docs.py"]), ("with a program that is not there", [*rows[-1]["programs"], "tools/gone.py"])):
+        row(f"a row {fault}", "; ".join(live_problems([*rows[:-1], rows[-1] | {"programs": entries}], contract, workflow)), f"{LIST}: `{' '.join(rows[-1]['command'])}` has no `programs`")
+
+    class Deaf:
+        """The join tool, broken on this machine alone: a red .sh does not stop the join."""
+        def __init__(self, *_, **__):
+            pass
+
+        def run(self, *_):
+            pass
+
+    row("here a red .sh stops the join, and a green one does not", said(red_shell_stops), "None")
+    row("a join tool that a red .sh does not stop", said(red_shell_stops, type("Broken", (), {"Join": Deaf})), "NO on this machine a .sh that ends with 7 gives the join None, not 4")
     row("a gate that has no row", "; ".join(live_problems(rows, contract | {"gates": [["python3", "x.py"]]}, workflow)), "the gate `python3 x.py` has no row")
 
     def jobs():
@@ -384,6 +480,21 @@ def self_test():
             row(f"the job `docs` {conclusion}", ask(world(lambda _, listed, conclusion=conclusion: docs(listed).update(conclusion=conclusion))), f"NO job docs is completed, {conclusion}")
         row("another job red", ask(world(lambda _, listed: listed[0].update(conclusion="failure"))), "NO job harnesses")
 
+        tool = next(one["command"] for one in rows if JOIN_TOOL in one["command"])
+        row("the join tool's own row", ask(world(), tool), "HOSTED-TOOK")
+        probe = globals()["red_shell_stops"]
+
+        def deaf():
+            raise No("a red .sh does not stop the join here")
+
+        globals()["red_shell_stops"] = deaf
+        row("the same when a red .sh does not stop the join here", ask(world(), tool), "NO a red .sh does not stop the join here")
+        row("which another row does not ask", ask(world()), "HOSTED-TOOK")
+        globals()["red_shell_stops"] = probe
+        row("the text of the job `docs` of the merge", said(text_problem, "HEAD", shows), "None")
+        bent = {f"HEAD:{hosted.WORKFLOW}": workflow.replace("      - name: Event subscribers\n", "      - name: Event subscribers\n        continue-on-error: true\n")}
+        row("a step of it that may fail", said(text_problem, "HEAD", lambda name: bent.get(name) or shows(name)), "tests.yml has no job `docs` that is docs_job")
+
         # The daily records, read by the join.
         def desktop(commit, result="0\t9\t0"):
             return f"t\t{commit}\t{result}\n"
@@ -396,18 +507,43 @@ def self_test():
             write(".tmp-readiness/" + DESKTOP_DAILY, desktop_text)
             return must_run_here(root, first, today)
 
-        good = desktop(joined)
         row("no daily record at all", must_run_here(root, first, "2030-01-03"), "no daily Desktop run holds the last join of 2030-01-02")
+
+        # Each row, with a change in each of its programs: Linux has shown it green, and it runs here all the same.
+        good = desktop(joined)
+        write(".tmp-readiness/" + DESKTOP_DAILY, good)
+        write(".tmp-readiness/" + DAILY, "".join(line(joined, command=one["command"]) for one in rows))
+        merged, now = do("rev-parse", "HEAD"), "2030-01-03"
+        for one in rows:
+            row(f"no program of {' '.join(one['command'][:2])} changed", must_run_here(root, one["command"], now), "None")
+        for one in rows:
+            for entry in (*one["programs"], *EVERY):
+                name = entry.replace("*", "zz") if Path(entry).suffix or entry in EVERY else entry + "/deep/zz.txt"
+                row(f"{name} is a program of {' '.join(one['command'][:2])}", programs_in(one, ["docs/a.md", name, "src/A.cs"]), str([name]))
+            row(f"documents and source are no program of {' '.join(one['command'][:2])}", programs_in(one, ["docs/a.md", "src/A.cs", "toolsx/a.sh"]), "[]")
+        own = {" ".join(one["command"]): next(word for word in one["command"] if word.endswith((".py", ".sh"))) for one in rows}
+        for name in own.values():
+            write(name, texts.get(name, "") + "# changed\n")
+        do("add", "-A")
+        do("commit", "-qm", "each of them changed")
+        for one in rows:
+            got = must_run_here(root, one["command"], now)
+            row(f"the merge changes {own[' '.join(one['command'])]}", str(got).startswith(f"since its last run on the laptop ({joined[:9]}) ") and own[" ".join(one["command"])] in programs_in(one, differing(root, joined, do("rev-parse", "HEAD"))), "True")
+        do("reset", "-q", "--hard", merged)
+        write(".python-version", "3.1.4\n")
+        do("commit", "-qam", "another pin")
+        row("another Python than the pin", must_run_here(root, first, now), "this is not the pinned Python 3.1.4")
+        do("reset", "-q", "--hard", merged)
         row("both records hold the last join", here(line(joined), good), "None")
         row("no daily Desktop run", here(line(joined), ""), "no daily Desktop run holds")
         row("no daily run of this command", here(line(joined, command=rows[1]["command"]), good), "no daily run of it holds the last join of 2030-01-02")
         row("a daily run before the last join of the day", here(line(early), good), "no daily run of it holds")
         row("a Desktop run before the last join of the day", here(line(joined), desktop(early)), "no daily Desktop run holds")
-        row("a red daily run", here(line(joined, 1), good), "its last daily run on the laptop was red")
-        row("a red one after a green one", here(line(joined) + line(joined, 1), good), "its last daily run on the laptop was red")
+        row("a red daily run", here(line(joined, 1), good), "its last run on the laptop was red")
+        row("a red one after a green one", here(line(joined) + line(joined, 1), good), "its last run on the laptop was red")
         row("a green one after a red one", here(line(joined, 1) + line(joined), good), "None")
-        row("a red one of an older day stays red", here(line(early, 1), good), "its last daily run on the laptop was red")
-        row("a line that cannot be read", here(line(joined) + "broken\n", good), "its last daily run on the laptop was red")
+        row("a red one of an older day stays red", here(line(early, 1), good), "its last run on the laptop was red")
+        row("a line that cannot be read", here(line(joined) + "broken\n", good), "its last run on the laptop was red")
         row("no day with a join", here(line(joined), good, "2030-01-01"), "no day with a join before today")
         here(line(joined), desktop(joined, "1\t9\t1"))
         row("a red Desktop run does not hold back the rows: the join runs Desktop itself", must_run_here(root, first, "2030-01-03"), "None")
@@ -422,6 +558,21 @@ def self_test():
         row("a changed file is", must_run_here(root, first, "2030-01-03"), "the checkout is not the tree that ran, it changes src/A.cs")
         do("commit", "-qam", "a mend on the merge")
         row("a commit after the merge", ask(world()), f"NO run 1234567 is of {ran[:8]}, which has another tree")
+
+        # A run in a join is a record too, when the checkout is the commit.
+        fine, bad_one = ["git", "diff", "--quiet", "HEAD", "HEAD"], ["git", "diff", "--quiet", "HEAD^1", "HEAD"]
+        write(LIST, json.dumps({"rows": [{"command": one, "step": "s", "programs": ["src"]} for one in (fine, bad_one)]}))
+        do("commit", "-qam", "a list of two")
+        os.environ["CFDW_HOSTED_RUN"] = "1234567"
+        for label, command, dirty, wanted in (("green", fine, False, [(do("rev-parse", "HEAD"), True)]), ("red", bad_one, False, [(do("rev-parse", "HEAD"), False)]), ("of a changed checkout", fine, True, [])):
+            here("", good)
+            if dirty:
+                write("src/A.cs", "z\n")
+            with redirect_stdout(io.StringIO()):
+                ended = check(root, command)
+            row(f"a run in a join that was {label}", (ended == 0, records(root, DAILY).get(" ".join(command), [])), str((command == fine, wanted)))
+        del os.environ["CFDW_HOSTED_RUN"]
+        do("checkout", "-q", "--", "src/A.cs")
 
         # The daily run writes what the join reads.
         folder = root / ".tmp-readiness"
@@ -448,6 +599,13 @@ def main(words):
         return self_test()
     if len(words) == 2 and words[0] == "--daily":
         return daily(ROOT, Path(words[1]).resolve())
+    if len(words) == 2 and words[0] == "--text":
+        try:
+            problem = text_problem(words[1])
+        except No as reason:
+            problem = str(reason)
+        print(f"HOSTED-REFUSED {problem}" if problem else "HOSTED-TEXT the job `docs` of the merge is the text of its list")
+        return 1 if problem else 0
     if words[:1] == ["--remind"] and len(words) in (2, 3):
         print(remind(Path(words[1]), words[2] if len(words) == 3 else date.today().isoformat()))
         return 0

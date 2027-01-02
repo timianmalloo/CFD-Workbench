@@ -1232,6 +1232,7 @@ def self_test() -> int:
         }.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8", newline="\n")
+            (root / name).chmod(0o755)   # outside Windows a .sh step is started by its name
         git(root, "add", "-A")
         git(root, "commit", "-qm", "rings")
         (root / ".tmp-cfd").mkdir()
@@ -1254,6 +1255,8 @@ def self_test() -> int:
         (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
         (root / "tools/a.sh").write_text("[ -f .tmp-a ]\n", encoding="utf-8", newline="\n")
         (root / "tools/b.sh").write_text("[ -f .tmp-b ]\n", encoding="utf-8", newline="\n")
+        for name in ("a", "b"):
+            (root / f"tools/{name}.sh").chmod(0o755)
         git(root, "add", "-A")
         git(root, "commit", "-qm", "steps")
         codes = [run(checks=[["tools/a.sh"], ["tools/b.sh"]])]

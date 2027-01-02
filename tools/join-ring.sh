@@ -238,23 +238,25 @@ join_ring_settle() {
   if [ "$rest" -gt 0 ]; then echo "RING-SETTLE $rest s before the timed checks"; join_ring_sleep "$rest"; fi
 }
 
-# run id. What the audit entry says: the run, and each thing that this join took from it by name (tools/join_hosted.py). A line of
-# another commit is of another join.
+# run id, what its judge said. What the audit entry says: the run, each thing that this join took from it by name (tools/join_hosted.py),
+# and the notes of the judge: a red attempt before this one, the slow suites. A line of another commit is of another join.
 join_ring_tell() {
-  local head took count
+  local head took count note
   mkdir -p .tmp-readiness
   head=$(git rev-parse HEAD 2>/dev/null)
   took=$(awk -v head="$head" -v run="$1" '$1 == head && $2 == run { $1 = ""; $2 = ""; sub(/^ +/, ""); print }' .tmp-readiness/hosted-took.txt 2>/dev/null | sort -u)
   count=$(printf '%s\n' "$took" | grep -c .)
   if [ "$count" -eq 0 ]; then echo "$1" > .tmp-readiness/hosted-run.txt
   else echo "$1, which showed $count thing(s) that did not run here: $(printf '%s' "$took" | paste -sd';' - | sed 's/;/; /g')" > .tmp-readiness/hosted-run.txt; fi
+  note=$(printf '%s\n' "${2:-}" | tr -d '\r' | sed -n 's/^HOSTED-NOTE //p' | paste -sd'|' - | sed 's/|/; /g')
+  if [ -n "$note" ]; then echo "$(cat .tmp-readiness/hosted-run.txt). Of that run: $note" > .tmp-readiness/hosted-run.txt; fi
 }
 
 # run id, in the repo. The join that rests on a hosted run.
 join_ring_hosted() {
-  local owed
-  if ! join_ring_hosted_judge "$1"; then echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
-  join_ring_tell "$1"   # judged: conductor-join.py puts it into the audit entry
+  local owed told
+  if told=$(join_ring_hosted_judge "$1"); then printf '%s\n' "$told"; else printf '%s\n' "$told"; echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
+  join_ring_tell "$1" "$told"   # judged: conductor-join.py puts it into the audit entry
   unset CFDW_JOIN_RUN
   if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
   join_ring_settle
@@ -278,7 +280,7 @@ join_ring_main() {
   case "$verdict" in
     skip*) join_ring_forget "$root"
       # A documents join takes its checks by name too, so its audit entry names them; the run was judged by each of them.
-      if [ -n "${CFDW_HOSTED_RUN:-}" ] && grep -q "^$(git -C "$root" rev-parse HEAD) $CFDW_HOSTED_RUN " "$root/.tmp-readiness/hosted-took.txt" 2>/dev/null; then (cd "$root" && join_ring_tell "$CFDW_HOSTED_RUN"); fi
+      if [ -n "${CFDW_HOSTED_RUN:-}" ] && grep -q "^$(git -C "$root" rev-parse HEAD) $CFDW_HOSTED_RUN " "$root/.tmp-readiness/hosted-took.txt" 2>/dev/null; then (cd "$root" && join_ring_tell "$CFDW_HOSTED_RUN" "$(join_ring_hosted_judge "$CFDW_HOSTED_RUN")"); fi
       echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
   esac
   if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
@@ -504,7 +506,7 @@ join_ring_self_test() {
     local out code said label wanted kept="$repo/.tmp-readiness"
     said="$work/said"; mkdir -p "$kept" "$repo/.tmp-tests"
     join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "$DECIDE"; }
-    join_ring_hosted_judge() { echo "judge $1" >> "$said"; [ "${RED:-}" != judge ]; }
+    join_ring_hosted_judge() { echo "judge $1" >> "$said"; printf '%s' "${NOTES:-}"; [ "${RED:-}" != judge ]; }
     join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
@@ -537,6 +539,10 @@ a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|
       wanted="77, which showed 2 thing(s) that did not run here: a --x; b"
       [ "$(cat "$kept/hosted-run.txt")" = "$wanted" ]; result $? "the things that were taken are named ($DECIDE)" "expected '$wanted', got '$(cat "$kept/hosted-run.txt")'"
     done
+    NOTES=$'HOSTED-NOTE attempt 1 was not green: b failure\r\nHOSTED-NOTE SLOW --a 130 s\nHOSTED-RUN 77 x\n'; rm -f "$kept/hosted-took.txt"
+    DECIDE="run x" RED="" CFDW_HOSTED_RUN=77 join_ring_main > /dev/null 2>&1; NOTES=""
+    wanted="77. Of that run: attempt 1 was not green: b failure; SLOW --a 130 s"
+    [ "$(cat "$kept/hosted-run.txt")" = "$wanted" ]; result $? "a red attempt before, and the slow suites, are named" "expected '$wanted', got '$(cat "$kept/hosted-run.txt")'"
     # The quiet before the timed checks: what has passed since no step of an author starts any more counts.
     while IFS='|' read -r label since wanted; do
       : > "$said"; CFDW_QUIET_SINCE="$since" join_ring_settle > /dev/null; got=$(paste -sd' ' "$said")
@@ -548,7 +554,7 @@ a time to come: the whole minute|$(($(date +%s) + 900))|sleep 60
 nobody said since when: no wait||"
   }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:16"
+  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:17"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)
