@@ -31686,7 +31686,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "Before any mesh: one blunt test piece at 0.40 mm, the product's snappyHexMesh settings, three named configurations, and the pass, fail and cannot-tell rule. No mesh has been run.",
+      "summary": "Before any mesh: one blunt test piece at 0.40 mm, three configurations, the cell count the caps come from, and one word for each way a row can end. No mesh has been run.",
       "tags": [
         "w9",
         "m4",
@@ -31722,7 +31722,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3e2f7798817385fcb8429448cfd35acd6aa6aeeac8b69c4008c479fc5e8600fb"
+      "sourceSha256": "9a11187a613df6a8b225b4831bbe557fa526dd92c79bf5a0437b076bdb29b720"
     },
     {
       "id": "proof-wdf-red-first",
@@ -39479,5 +39479,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "92e946f14878aa354f2936e347cdddd2e743332bc96d872e6b85e0bd9471636c"
+  "graphSha256": "961b6bb7773a515a1a4e7ad4e3d142e4c51ef94a4962df9178d10aaf5931cc5a"
 };

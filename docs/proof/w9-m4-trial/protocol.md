@@ -15,208 +15,114 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: "2027-04-01"
 summary: >-
-  Before any mesh: one blunt test piece at 0.40 mm, the product's snappyHexMesh settings, three named
-  configurations, and the pass, fail and cannot-tell rule. No mesh has been run.
+  Before any mesh: one blunt test piece at 0.40 mm, three configurations, the cell count the caps
+  come from, and one word for each way a row can end. No mesh has been run.
 ---
 
 # M4 trial protocol — snappyHexMesh on a blunt trailing edge
 
-Session `m4-trial`, branch `w9/m4-trial`, author Grok 4.7, reader Codex GPT-6.3 Astra. This is the page the step asks for before any mesh. The reader and the Coordinator answer it. No mesh is run from this page.
+Session `m4-trial`, branch `w9/m4-trial`, author Grok 4.7, reader Codex GPT-6.3 Astra. No mesh is run from this page. The question is whether snappyHexMesh can mesh one foil whose trailing edge has a real thickness, so the unchanged gate passes. A pass makes this engine the candidate for foils that are not lofts. A shown failure names cfMesh next. The trial ends there. There is no solve and no second solver.
 
-The question is one question. Can snappyHexMesh mesh one foil whose trailing edge has a real thickness, so that the unchanged gate R1–R5 passes? A pass makes this engine the candidate for foils that are not lofts (fillets, tubercles, scans). A fail is recorded, and the next engine is the one named below. The trial ends there.
+## The surface
 
-A pass is a mesh-screen result. It is not a validation. SU2 and OpenFOAM on one mesh would share that mesh's grid error: agreement would test the setup and the reading of the results. This trial has no solve and no second solver.
+The wing is the family wing `base` (`tests/CfdWorkbench.Core.Tests/WingFamily.cs:19-37`, drawn at `WingFamily.cs:61`). Half span 450 mm of a 900 mm wing, mirrored at the root. Root chord 120 mm, tip chord 72 mm, sweep 40 mm, droop 2% of the half span, twist −2° at the tip, thickness 12%. The section is the example foil (`src/CfdWorkbench.Desktop/Assets/example.foil:2`).
 
-## The test piece
+The trailing edge is the aftmost place where the two sides are 0.40 mm apart. The piece behind that place is dropped. A straight base closes the cut. The same 0.40 mm is used at every station, in millimetres, not as a fraction of the chord. The tip is the flat cap, closed, with no corner radius. The half surface has a root cap at y = 0. That cap does not count as wetted area (`CfMeshSurface.cs:20`, `IsRootCap` at `CfMeshSurface.cs:149`).
 
-The wing is the family wing `base`, the plain control in `WingFamily.Drawing` (`tests/CfdWorkbench.Core.Tests/WingFamily.cs:19-37`, drawn at `WingFamily.cs:61`).
+A small generator beside this page, `blunt_surface.py`, writes the changed surface. It uses the product's loft (`Placement.Surface`) and `StlExport`. Before any mesh, `StlExport.Check` says Closed, and the measured gap is 0.40 mm within ±0.02 mm (`StlExport.PrintMm`, `StlExport.cs:36`) at ten stations: eta 0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85 and 0.95.
 
-| Length | Value |
-|---|---|
-| Full span | 900 mm |
-| Half span, the case | 450 mm, mirror at the root |
-| Root chord | 120 mm |
-| Tip chord | 72 mm |
-| Sweep | 40 mm, tip leading edge aft of the root |
-| Droop | 2% of the half span |
-| Twist | −2° at the tip |
-| Thickness | 12% |
-| Tip | open, flat cap, no corner radius |
-| Section | the example foil's manufactured degree-5 section (`src/CfdWorkbench.Desktop/Assets/example.foil:2`, both sides end at one point) |
+`surfaceFeatureExtract` uses includedAngle 150, fixed. The eMesh is in metres, fixed. The STL is in millimetres, and `scale 0.001` on the geometry entry (`OpenFoamCaseEmitter.cs:588-589`) does not scale an eMesh, so the extract reads a metre copy of the same STL. assume: v2512 keeps an edge whose face normals differ by more than 30°, the same angle as `resolveFeatureAngle` 30 (`OpenFoamCaseEmitter.cs:603`). A 90° base edge present in the eMesh, and a 10° loft crease absent, would confirm it.
 
-The case is the product's 3D wing case: half a wing, no water surface, fully turbulent, one mesh, no independent reference. The foil in this trial is still a loft. A fillet, a tubercle or a scan is not in the three meshes. Those shapes are what a pass would later be allowed to serve. Putting one of them in the trial would change two things at once.
+0.40 mm is the floor the wing-design path enforces (`MultiSectionRecipeSeeder.cs:11`). The export floor of 0.30 mm is labelled as having no source (`Settings.cs:29-32`). The structured mesher refuses a gap above 1e-9 m, which is 0.000001 mm (`StructuredWingMesh.cs:1526-1528`). The 0.04 mm a mesh may round an edge by is a tenth of this 0.40 mm edge, and it is a mesh measurement, not the foil (`docs/proposals/mesh-strategy-openfoam-su2.md:44`).
 
-**The trailing edge is opened to 0.40 mm.** After the section is placed, in each section plane, the upper and lower surfaces are cut where they are 0.40 mm apart, measured along the thickness direction in that plane. The piece behind the cut is dropped. A straight base closes the cut. The same 0.40 mm is used at every station, including the tip, in millimetres, not as a fraction of the chord. The foil coordinates are this blunt shape. The mesher is not asked to change them.
+## What all three share
 
-### Why 0.40 mm
+The dictionary is the one the product writes for snappy (`ValidCaseMesh`, `CfdRunVerb.cs:618-619`, through `BuildSnappyHexMeshDict`). The gate is not a mesher setting.
 
-Today's wings that the structured mesher accepts have a sharp trailing edge. `StructuredWingMesh` refuses a section whose trailing-edge gap is above 1e-9 m, which is 0.001 mm (`StructuredWingMesh.cs:1526-1528`). The family of 88 does not yet hold a trailing edge of real thickness (`docs/proof/wing-family/README.md:75`). The screen line for a sharp edge is "Computed for a sharp trailing edge; a built edge is not included." (`StudioVerdictWords.cs:126`). A recipe may store a thickness and still emit a wing whose edge is not measured (`MultiSectionRecipeSeeder.cs:31`, Ruling 417 D9).
-
-What the product calls a built edge:
-
-| Source | Thickness | Confidence |
+| Setting | Value | Where |
 |---|---|---|
-| Export floor, label "app default, no source" | 0.30 mm | The label says there is no source (`Settings.cs:29-32`, Ruling 196) |
-| `K3D-MFG-01` in code | at least 0.40 mm, or an explicit flagged override | The code floor (`MultiSectionRecipeSeeder.cs:11`) |
-| The same rule in the knowledge text | thicken a 0.00 mm edge to 0.4–0.6 mm, with a 30–45° bevel | Inferred / Flagged, secondary synthesis `[K12]` (`docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md:44`) |
+| First-cell centre, first layer, minimum thickness | 2.5 µm, 5.0 µm, 0.50 µm | emitter lines 622–623 |
+| Layers asked, expansion asked | 20, 1.18 | `ValidCaseMesh` |
+| featureAngle, resolveFeatureAngle | 130, 30 | emitter lines 626 and 603. Neither is varied |
+| maxThicknessToMedialRatio | 0.3 | emitter line 633. S3 changes it |
+| features | empty | emitter line 599. S2 and S3 fill it |
+| Surface level, background cell | (5 6), 0.20 m | level 5 plus one; divisions use `BaseCellSizeMeters * 4` (lines 83–85) |
+| Cell at level 6, cell at level 10 | 3.125 mm, 0.195 mm | 0.20 m / 64 and 0.20 m / 1024 |
+| maxGlobalCells; snappy maxNonOrtho; relaxed maxNonOrtho | 8,000,000; 65; 75 | lines 596, 639 and 653 |
+| Block divisions | 22 × 16 × 14 = 4,928 | the emitter's rounding on the box below |
 
-0.40 mm is the low end of that band and the floor the wing-design path enforces. A 0.60 mm edge would leave more room for layers, so a pass there would not answer the thin end of the band. The 0.04 mm round the mesh is allowed to make is a hundredth of this edge, and it is a mesh measurement, not the foil. The 30–45° bevel is a second shape change, about shedding, and it is Flagged. The base in this trial is square to the thickness direction.
+The root-chord override. The emitter builds the box on `Reference.CRef`, the mean chord (`OpenFoamCaseEmitter.cs:187-194`, `ReferenceQuantities.cs:14`). The gate divides that box by the largest section chord, passed as `RootChordMeters` (`CfdCasePipelineService.cs:375`, `ICfdRunSubstrate.cs:487-491`). On every row the box uses the 120 mm root instead: x from −1.44 to 3.00, y from 0 to 3.15, z ±1.44. S1 is otherwise what the product writes today.
 
-The mesh may still leave an edge by up to 0.04 mm. The run states the measured distance. The foil is not rewritten to match the mesh.
+The relaxed 75° is the emitter's `relaxed { maxNonOrtho 75; }` (`OpenFoamCaseEmitter.cs:653`). The gate fails a mesh above 70° (`MeshGateEvaluator.cs:60`). Snappy may keep a cell the gate rejects. The expansion the gate reads is the measured p95 over the wing's columns (`ICfdRunSubstrate.cs:507`), and the limit is 1.2 (`MeshGateEvaluator.cs:68`, `MeshGateEvaluator.cs:155`). The asked ratio stays 1.18.
 
-## Settings that all three share
-
-These are the settings the product already writes when the mesher is snappy. The source is `ValidCaseMesh` (`CfdRunVerb.cs:613-619`) passed through `BuildSnappyHexMeshDict` and the block division in `OpenFoamCaseEmitter.cs`. The gate is not a setting of the mesher, and none of its limits move.
-
-| Setting | Value | Where it is written |
-|---|---|---|
-| First-cell centre | 2.5 µm | `ValidCaseMesh.FirstLayerHeightMeters` |
-| First-layer thickness | 5.0 µm | emitter sets `firstLayerThickness` to twice the centre (`OpenFoamCaseEmitter.cs:622`) |
-| Layers asked | 20 | `ValidCaseMesh.SurfaceLayers` |
-| Expansion asked | 1.18 | `ValidCaseMesh.ExpansionRatio` |
-| `relativeSizes` | false | emitter |
-| `featureAngle` | 130 | emitter. The comment there says 130 let layers wrap a sharp edge and 60 collapsed them. SPIKE-03 inferred the opposite on a sharp edge (`docs/proof/spike-03/verdict.md:130-132`). This trial does not vary the angle |
-| `maxThicknessToMedialRatio` | 0.3 | emitter, line 633. S3 is the one change |
-| `minThickness` | 0.50 µm | 0.2 times the first-cell centre (emitter line 623) |
-| Surface level | (5 6) | `RefinementLevel` 5, emitter adds one |
-| Background cell | 0.20 m | block divisions use `BaseCellSizeMeters * 4` (`OpenFoamCaseEmitter.cs:83-85`), and `BaseCellSizeMeters` is 0.05 m |
-| Surface cell at level 5 / 6 | 6.25 mm / 3.125 mm | computed: 0.20 m / 32 and 0.20 m / 64 |
-| `features` | empty | emitter line 599. S2 is the one change |
-| `maxGlobalCells` | 8,000,000 | emitter. Not raised |
-| Quality controls inside snappy | as the emitter writes them, including max non-orthogonality 65 and minimum face weight 0.05 | not loosened toward the gate |
-| Domain | 12 chords upstream, 24 downstream, 6 half-spans to the side, 12 chords above and below | `DomainExtents` defaults (`TypedCaseModel.cs:15-19`). The chord in this trial is the 120 mm root |
-| Box, in metres | x from −1.44 to 3.00, y from 0 to 3.15, z ±1.44 around the wing | computed on that chord. Same box for S1, S2 and S3 |
-| Block divisions | 22 × 16 × 14 = 4,928 cells | computed, the emitter's rounding |
-
-The structured route's first-cell centre is 1.40 µm at the checked speeds (`StructuredWingMesh.Options.ReferenceFirstLayerHeightMeters`). The snappy path does not use it. All three configurations use 2.5 µm. A pass at 2.5 µm does not say what 1.40 µm would do.
-
-The product's reference chord is the mean chord (`ReferenceQuantities.cs:14`), the integral of chord over the span fraction (`WingEstimates.cs:37-44`). This round did not run that integral on the foil. The drawing's control points hold the root chord until eta 0.1 and then taper (`WingFamily.cs:162`). The integral of that control-point chord is 0.0984 m. Twelve of those lengths are 1.1808 m. The gate wants 10 lengths of the largest section chord, the 120 mm root, so 1.20 m (`docs/design/cfd-run-pipeline.md:477`). Twenty-four of those lengths are 2.3616 m against 2.40 m. A straight taper with no root hold is 0.096 m and is shorter. The spline the product integrates is not this control-point chord. Both figures are short of the gate. The design already says a mean-chord box can fail this check on a tapered wing (`cfd-run-pipeline.md:433`). The box above is built on the root. That is the box the design says passes while the largest chord is the root. It is the same box for all three configurations. It is not a change to the gate.
-
-OpenFOAM is ESI v2512, the pin in ADR-0014. One rank or several is a run detail of the later round. Parallel snappy is not repeatable to the cell (`docs/proof/spike-03/verdict.md:113`). Each configuration is run once. The mesh identity is the written mesh.
-
-## Wall distance and the layers
-
-The wall distance wanted is a first-cell centre of 2.5 µm, so the first cell is 5.0 µm thick. Twenty layers are asked, at growth 1.18.
-
-Computed stack, `h (r^n − 1) / (r − 1)`, with `h` = 5.0 µm and `r` = 1.18:
-
-| Layers | Stack |
-|---|---|
-| 10 | 0.118 mm |
-| 20 | 0.733 mm |
-
-The gate wants at least 20 layers on at least 95% of the wing faces, and at least 10 layers on every wing face, including every face of the trailing-edge region (`MeshGateEvaluator.cs:159-177`). The 0.40 mm base is 0.20 mm from its middle to the wall. The 20-layer stack, 0.733 mm, is thicker than that base. The 10-layer stack, 0.118 mm, fits in the 0.20 mm. These lengths are computed. What snappy does with them is what the trial measures.
-
-At the product's medial ratio of 0.3, a stack of 0.3 × 0.20 mm = 0.060 mm is the length that matches that ratio on the middle of the base. The documented control reduces layer growth where the stack is large beside the medial distance (`docs/knowledge/hydrofoil-workbench/08-simulation-openfoam-su2-interop.md:171-174`). 0.060 mm is below the 10-layer stack. That reading of the control is Inferred from the documented meaning. It is not a measurement.
-
-The finest surface cell in the shared settings is 3.125 mm. The base is 0.40 mm, which is 0.128 of that cell. Computed: the shared settings do not put a cell across the base.
-
-A smaller coupon with a 0.5 mm blunt edge, a 25 mm half span and a first cell of 8 µm already failed layer coverage under snappy, and one finer level made the layers worse (`docs/proof/spike-03/tip-bl-route/verdict.md:36-64`). That coupon is not this wing and not these three settings. It is why this trial does not go on to a fourth configuration if the layers fall as the cells get smaller.
-
-## Cells and memory expected
-
-Computed from the areas and the cell sizes above. The wetted area uses a factor 2.05 on the planform for a 12% section, plus a flat elliptical tip and the base. That factor is a model. The planform in the count is the straight trapezoid, 0.0432 m². The control-point planform is 0.04428 m², 2.5% larger, so these face counts sit about that far low. The memory bands do not move. The counts are computed, not validated. The castellated cells between the surface and the far field are not in the face count, so the face count is a floor on the layer cells only.
-
-| | S1 and S3 | S2 |
-|---|---|---|
-| What was counted | wing surface at level 5, and again at level 6 | edge band only, levels 10 down to 5, three cells between levels |
-| Surface faces | 2,284 at level 5; 9,137 at level 6 | 18,059 |
-| Layer cells if all 20 grow | 46,000 to 183,000 | 361,000 on the band, plus the rest of the wing at level 5 |
-| Memory scale | 3.10 and 3.82 kB per cell, from the two finished snappy runs that recorded RSS (1.43 GB on 374,422 cells, 3.28 GB on 1,059,695) | same scale |
-| Memory at that scale | under 2 GB for a mesh of a few hundred thousand cells | about 2 to 4 GB if the mesh stays near the layer count; an 8,000,000-cell mesh is 32 GB at 4 kB a cell |
-
-The 8,000,000-cell stop is the product's. It is not raised. A mesh that snappy writes because it hit that stop is a mesh, and the gate judges it. A process killed by the cap below, before a mesh exists, is "never ran".
+The layer stack is `h (r^n − 1) / (r − 1)`, with h = 5.0 µm and r = 1.18. Ten layers are 0.118 mm. Twenty layers are 0.733 mm. The base is 0.20 mm from its middle to the wall. Ratio 0.3 stops the stack at 0.060 mm. Ratio 1.0 stops it at 0.200 mm.
 
 ## The three configurations
 
-No other configuration is added after these, whatever the rows say.
+No fourth configuration is added, whatever the rows say.
 
-| Id | The one change from the shared settings | Why it is the change |
+| Id | The change | Expected before the run, and the number |
 |---|---|---|
-| **S1** | None. The product dictionary and the blunt wing | Does the blunt edge alone, on the dictionary the product writes today, pass? |
-| **S2** | `surfaceFeatureExtract` runs, and every edge it returns is put in `features` at level 10. The surface level stays (5 6). No edge is drawn by hand and none is removed | The shared cell is 3.125 mm and the base is 0.40 mm. Level 10 on a 0.20 m block is a 0.195 mm cell, which is 2.05 cells across the base |
-| **S3** | `maxThicknessToMedialRatio` is 1.0 | The shared value is 0.3. This is the control the annotated dictionary names for a thin edge. The gate limits stay |
+| **S1** | None, apart from the root-chord override | A shown failure. The base is 0.128 of the 3.125 mm cell, and 0.060 mm is under the 0.118 mm of ten layers |
+| **S2** | Every extracted edge goes in `features` at level 10. The surface level stays (5 6). No edge is drawn or removed | A shown failure. The 0.195 mm cell gives 2.05 cells across the base, and the stack is still stopped at 0.060 mm |
+| **S3** | S2, plus `maxThicknessToMedialRatio` 1.0 | The only row that meets both obstacles: 2.05 cells across the base, and 0.118 mm under the 0.200 mm cap. Twenty layers on the base are not expected, because 0.733 mm is over 0.200 mm |
 
-S2 does not also change the medial ratio. S3 does not also refine the edges. If the trial needs both at once, the trial has failed. There is no S4.
+## Cells, caps, and where the rows run
 
-## What the gate is
+Computed, not meshed. The wetted area is 0.0891 m²: 2.05 times the straight planform 0.0432 m², plus the flat tip and the base, and not the root cap. Each shell is 3 cells thick (`nCellsBetweenLevels`, emitter line 598). Each edge band is a fluid-side tube, 7 cells across by 4 into the fluid, along 1.294 m of extracted edge (both base junctions, the tip outline, the root outline). Overlap is left in, so the count is high. Part counts are rounded to the cell. Totals are the sums before rounding.
 
-`MeshGateEvaluator`, version 5 (`MeshGateEvaluator.cs:55`), `MeshKind.UnstructuredOpenFoam`, `FieldIsStationary` false. There is no solve, so y+ is not evaluated. A pass is not a y+ result. The result may be marked screen-only. The words on a screen, when this route is shown, follow DESIGN.md: a computed figure is marked computed, not validated (COPY-319's pair of words).
-
-The code names four of the rules. The others sit in the same function and do not move either.
-
-| | Rule | Limit |
-|---|---|---|
-| R1 | `checkMesh` failures, by name | any failed check fails, except a name that starts with "Cells with small determinant" or "Concave cells" (`MeshGateEvaluator.cs:112-117`, `284-286`) |
-| R2 | cell determinant | reported, and not a failure on an unstructured mesh (`MeshGateEvaluator.cs:133-134`) |
-| R3 | layers by region | leading-edge, trailing-edge, tip and root (`PolyMeshProbe.cs:208-238`). The edge regions are the first and last 5% of the local chord. The tip and the root are the outer and inner 2% of the span (`PolyMeshProbe.cs:42-45`). Each region has faces, and every face in it has at least 10 layers. Also at least 20 layers on at least 95% of wing faces, and at least 10 on every wing face |
-| R5 | the wing patch against the staged surface | area within 1%, each side of the bounding box within 0.3 mm (`MeshGateEvaluator.cs:179-189`) |
-| Domain | upstream and downstream | at least 10 and 20 chords of the largest section chord |
-| Expansion | layer growth | at most 1.2 |
-| The rest of the same function | volume, faces, cells, weight, angles | volume positive; no invalid, zero-area or open faces or cells; face weight at least 0.05; non-orthogonality at most 70°; internal skewness at most 4; boundary skewness at most 20 |
-
-A missing region is a failure of R3. It is not "cannot tell".
-
-The distance from the drawn surface is the family's `surface_mm`: the meshed wall against the drawn surface, cap included, both ways (`docs/proof/wing-family/README.md:94`). The drawn surface is the blunt wing. A value counts as within 0.3 mm only when it is below 0.25 mm, because the sampled measure can miss 0.050 mm. The distance is reported on every row that ran. It does not loosen R5 and it does not replace R5.
-
-Every number in a row is finite. A number that is not finite makes that row a failure (FR-355).
-
-## Pass, fail, and cannot tell
-
-Each configuration has its own cap: **1,800 s** wall time, and **16 GB** peak resident set of the snappy process. 1,800 s is the cap at which an earlier finer snappy run was killed with no mesh (`docs/proof/spike-03/tip-bl-route/verdict.md:39`). 16 GB sits above the 3.28 GB of the larger of those two finished runs and below the 32 GB an 8,000,000-cell mesh would be at 4 kB a cell. A kill by either cap, before `checkMesh` and the gate have both read a mesh, is **never ran**.
-
-| Word | When it is used |
+| Part | Cells |
 |---|---|
-| **Pass** | snappy wrote a mesh, `checkMesh` was read, and the gate above records no failure. The surface distance was measured and is finite. y+ is absent and is not required |
-| **Fail** | a mesh was written and the gate records a failure, or a number the row must carry is not finite |
-| **Cannot tell** | the cap killed the run before a mesh existed for `checkMesh` and the gate. The words in the row are "never ran". This is not a failure of the mesher |
+| Background, level 0 | 4,928 |
+| Refinement box, level 2 | 1,366 |
+| Shell, level 1, surface plus the outside of the box | 605 |
+| Shell, level 2 | 107 |
+| Shell, level 3 | 428 |
+| Shell, level 4 | 1,711 |
+| Shell, level 5 | 6,844 |
+| Shell, level 6 | 27,376 |
+| Edge band, level 7, S2 and S3 | 23,184 |
+| Edge band, level 8 | 46,368 |
+| Edge band, level 9 | 92,735 |
+| Edge band, level 10 | 185,471 |
+| Castellated, S1 | 43,363 |
+| Castellated, S2 and S3 | 391,121 |
+| Twenty layers if they all grow, S1 | 182,504, together 225,867 |
+| Twenty layers if they all grow, S2 and S3 | 1,237,913, together 1,629,034 |
 
-The trial:
+The memory scale is 3.82 kB a cell, from 1.43 GB on 374,422 cells. The other finished run was 3.10 kB a cell, 3.28 GB on 1,059,695 (`docs/proof/spike-03/tip-bl-route/verdict.md:49`). At 3.82 kB, S1 is 0.86 GB. S2 and S3 are 6.22 GB. Twice that is 12.4 GB. S2 and S3 fit in 16 GB by this count. Eight million cells, the product stop, would be 30.6 GB, and that stop is not raised.
 
-- **Passes** if one or more rows pass. That row's configuration is the candidate. The other rows stay in the table.
-- **Fails** if at least one row ran and no row passed. The next engine is then cfMesh.
-- **Cannot tell** if every row is "never ran". The next engine is not named, because snappy was not shown to fail.
+The caps sit above that count, so the cap does not decide the row by itself. The memory cap is **14 GB** peak resident set of the one process. The time cap is **8,000 s** wall time. The time scale is those two serial runs, 238 s and 1,628 s, as cells to the power 1.85, which gives about 3,600 s for the S2 count. Eight thousand seconds is above twice that. The same caps apply to S1.
 
-cfMesh is next because its recorded failure is the same class: trailing-edge layer coverage 0.575 and expansion ratio p95 6.32 (`docs/reviews/forensic-review-rev2.md:98`). Gmsh grew the layers (coverage 0.9995 and 1.0) and failed non-orthogonality, skewness and negative volumes (`forensic-review-rev2.md:99-101`). A thicker edge was chosen for the layer failure, so Gmsh is not the next engine. Both stay recorded failures until a coupon of their own. This trial does not run them.
+A 16-core solve has this computer. The scripts run unchanged, as one process, one row after another (S1, then S2, then S3), in either place: the Linux of this computer after that solve, or a GitHub-hosted Linux, x64, 4 cores, 16 GB, with OpenFOAM ESI v2512 from the publisher's packages. The row records the processor model and `uname -m`.
 
-The failure mode of snappy does not rename the next engine.
+## The gate, and one word for each end
 
-## What a card of M1 may say today
+`MeshGateEvaluator` version 5, unstructured, and not stationary, so y+ is not required. R1: any failed `checkMesh` name fails, except a name that starts with "Cells with small determinant" or "Concave cells" (`MeshGateEvaluator.cs:112-117`). R2: the determinant is reported and is not a failure on this mesh. R3: at least 10 layers on every face of the leading edge, the trailing edge, the tip and the root, at least 20 layers on 95% of the wing faces, and at least 10 on every wing face (`MeshGateEvaluator.cs:159-177`). A missing region fails R3. R5: the wing-patch area within 1%, and each side of the box within 0.3 mm. The domain check is at least 10 and 20 chords of the largest section chord, which is what the root-chord override is for. The expansion check is the measured p95, at most 1.2. Also: volume positive; no invalid, zero-area or open faces or cells; face weight at least 0.05; non-orthogonality at most 70°; internal skewness at most 4; boundary skewness at most 20.
 
-Today, before any mesh of this trial, a card may say:
+The gate refuses a missing measure as NaN or null (`ICfdRunSubstrate.cs:482`). On this page that row is unmeasured. It is not a shown failure.
 
-- "This foil is not a loft. A surface mesh is the route that fits it. That route has not passed the mesh checks."
-- "snappyHexMesh, cfMesh and Gmsh are not offered. None of them has a pass on a trailing edge of real thickness."
-- A cell count or a memory figure taken from this page is marked "Computed, not validated."
+| End | Word |
+|---|---|
+| A cap kills the run before a mesh exists | unmeshed |
+| A cap kills it after a mesh exists and before checkMesh | unchecked |
+| A cap kills it after checkMesh and before the gate | ungated |
+| The process crashes | crashed |
+| A log cannot be read | unreadable |
+| A measure is missing | unmeasured |
+| Every measure is present and the gate records a failure | failed |
+| Every measure is present and the gate records no failure | passed |
 
-A card does not recommend this route, and it does not switch to it. The 57 of 88 family wings that the structured mesher keeps as drawn keep that mesh, node for node. This trial does not remesh them.
+The trial is **passed** if any row is passed. It is **failed** if any row is failed and none is passed. That is a shown failure, and the next engine is cfMesh. It is **incomplete** if no row is passed or failed. Incomplete and failed are two words. cfMesh's recorded failure is the same class, trailing-edge layer coverage 0.575 and expansion p95 6.32 (`docs/reviews/forensic-review-rev2.md:98`). Gmsh grew the layers and failed non-orthogonality, skewness and negative volumes (`forensic-review-rev2.md:99-101`). This trial does not run them.
 
-After the three rows exist, a card may add one of these, and no other:
+Every row keeps the mesh, or its hash and the path where it lies; the dictionaries; the exit status; the wall time and the peak memory; the checkMesh log; the gate output; and the processor type. A row with no mesh keeps that absence in the same fields.
 
-- If the trial passed: "snappyHexMesh passed the mesh checks on one blunt trailing edge of 0.40 mm. It is a candidate for a foil that is not a loft. It is not validated, and y+ was not measured."
-- If the trial failed: "snappyHexMesh did not pass the mesh checks on a 0.40 mm trailing edge. The next engine to try is cfMesh. It has not been tried on this edge."
-- If the trial cannot tell: "The snappyHexMesh trial did not finish. There is no result to recommend."
+## What a card may say
 
-If a passing row has `surface_mm` of 0.25 mm or more, the card also says the measured distance and does not call the mesh the drawing.
+Before the rows exist, a card may say that this route has not passed the mesh checks, that snappyHexMesh, cfMesh and Gmsh are not offered, and that a figure from this page is computed, not validated. It does not switch to this route. The 57 family wings the structured mesher keeps are not remeshed.
 
-## What the later round adds, and what it does not
+After the rows, a card may add one of these, and no other. Passed: snappyHexMesh passed the mesh checks on one blunt edge of 0.40 mm. It is a candidate for a foil that is not a loft. It is not validated, and y+ was not measured. Failed: snappyHexMesh did not pass the mesh checks on a 0.40 mm trailing edge. The next engine to try is cfMesh. It has not been tried on this edge. Incomplete: the trial did not finish. There is no result to recommend.
 
-The later round runs S1, S2 and S3, each with its log, `checkMesh`, and this gate. It fills one table of three rows and applies the rule above. It keeps two pictures, chosen now: a cut through the layers at the trailing-edge base, and a cut through the layers at the tip.
-
-Out of this trial: a solve, a second engine, product code, a change to any gate limit, a sharp trailing edge, a fourth configuration, a mesh of the 57 faithful wings.
-
-## Claims
-
-| Claim | Source | Confidence |
-|---|---|---|
-| The structured mesher refuses a trailing-edge gap above 0.001 mm | `StructuredWingMesh.cs:1526-1528` | Verified |
-| The family base is span 900 mm, root 120 mm, tip 72 mm, 12%, open tip, sweep 40 mm, droop 2%, twist −2° | `WingFamily.cs:19-37`, `WingFamily.cs:61` | Verified |
-| The snappy path uses a 2.5 µm centre, 20 layers, growth 1.18, level 5 | `CfdRunVerb.cs:613-619`, `CfdRunVerb.cs:634` | Verified |
-| The first layer written is 5.0 µm, and the level-6 cell is 3.125 mm | emitter lines 83–85 and 622; the millimetres are computed | Verified for the formula, computed for the millimetres |
-| A 20-layer stack at this growth is 0.733 mm, and a 10-layer stack is 0.118 mm | computed in this page | Computed |
-| The base drawing's control-point chord integrates to 0.0984 m; 12 and 24 of those lengths are 1.1808 m and 2.3616 m | computed from `WingFamily.Share`. The product's spline integral was not run | Computed |
-| The gate limits in the table are the evaluator's constants, version 5 | `MeshGateEvaluator.cs` | Verified |
-| cfMesh and Gmsh failed R1–R5 as the forensic table says; snappy had no full layers at the trailing edge and the tip | `forensic-review-rev2.md:93-101`, `docs/proof/spike-03/verdict.md:121`, ADR-0014 Amendment 1 | Verified |
-| Peak RSS of about 3 to 4 kB a cell will hold for this wing | two coupon runs only | Inferred. The caps exist because it may not |
+Out of this trial: a solve, a second engine, product code, a change to any gate limit, a sharp trailing edge, a fourth configuration.
 
 STOP. No mesh until the reader and the Coordinator answer this page.
