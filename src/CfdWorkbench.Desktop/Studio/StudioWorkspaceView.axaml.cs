@@ -821,7 +821,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 rawText: rawInput);
             string offlineSeedCommand = offlinePreset.Command;
             string offlineNotUsedNote = offlinePreset.NotUsed.Count > 0
-                ? "\nNot used by Run offline preset: " + string.Join("; ", offlinePreset.NotUsed) + "."
+                ? "\n" + StudioCopy.OfflinePresetNotUsed(offlinePreset.NotUsed)
                 : "";
 
             if (extracted.MatchedAnyField)
@@ -835,7 +835,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             }
 
             if (IsGuidedByokReady())
-                return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand);
+                return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand, offlineNotUsedNote);
 
             if (requestsCreation)
             {
@@ -1659,7 +1659,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             controller!.Assistant.Service,
             new CfdWorkbench.Analysis.Notebook.NotebookCandidateRunner(geometryCertificationOnly: true));
 
-    private async Task<StudioCommandOutcome> StartAiInitialBriefDecompAsync(string briefText, string? offlineSeedCommand)
+    private async Task<StudioCommandOutcome> StartAiInitialBriefDecompAsync(
+        string briefText,
+        string? offlineSeedCommand,
+        string? offlineNotUsedNote = null)
     {
         if (controller is null)
             return FailNaturalLanguageTurn(briefText, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
@@ -1686,12 +1689,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             StopStudioBusy();
         }
 
+        string note = offlineNotUsedNote ?? "";
         if (!prep.Allowed || prep.Prepared is not { } call)
         {
             return FailNaturalLanguageTurn(
                 briefText,
                 prep.BlockCode ?? OfflineGateCode(),
-                prep.Message ?? OfflineInitialBriefGateMessage(),
+                (prep.Message ?? OfflineInitialBriefGateMessage()) + note,
                 showCfg: true,
                 repairCommand: offlineSeedCommand,
                 repairLabel: "Run offline preset");
@@ -1701,9 +1705,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             await DeclineByokConsentAsync();
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.InitialDecomp(briefText, call, offlineSeedCommand),
+            new PendingStudioByokConsent.InitialDecomp(briefText, call, offlineSeedCommand, offlineNotUsedNote),
             "Step 1 of 2: Review redacted design-brief decomposition request before sending once.");
-        const string consentReceipt = "Prepared redacted design-brief request. Review byte count and hash below, then confirm Send.";
+        string consentReceipt = "Prepared redacted design-brief request. Review byte count and hash below, then confirm Send." + note;
         AppendStreamEntry("assistant-consent", briefText, consentReceipt);
         OnStatusReported?.Invoke(new StatusReport(consentReceipt));
         var outcome = new StudioCommandOutcome(true, false, "assistant-consent", consentReceipt);
@@ -1722,14 +1726,22 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         activeFoilReq ??= DefaultFoilReq2.Value;
         var req1 = activeFoilReq.ToFoilReq1Document();
-        string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq, acknowledgeFlagged: true, request: ReadableStanding()?.Request);
         string effectiveBriefPrompt = !string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
             ? pendingAiInitialBriefPrompt
             : (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? activeUserRawBriefPrompt : triggerLabel);
+        var offlinePreset = StudioBriefExtractor.CompileOfflinePreset(
+            activeFoilReq,
+            ReadableStanding()?.Request,
+            acknowledgeFlagged: true,
+            rawText: effectiveBriefPrompt);
+        string offlineSeedCommand = offlinePreset.Command;
+        string offlineNotUsedNote = offlinePreset.NotUsed.Count > 0
+            ? "\n" + StudioCopy.OfflinePresetNotUsed(offlinePreset.NotUsed)
+            : "";
 
         // Ensure Envelope.Notebook / in-memory session carries the active requirement version so HandoffNotebookCandidate resolves it!
         string reqVerId = EnsureNotebookRequirementVersionRecorded(req1);
-        return await PrepareInitialCandidateConsentAsync(effectiveBriefPrompt, req1, reqVerId, offlineSeedCommand);
+        return await PrepareInitialCandidateConsentAsync(effectiveBriefPrompt, req1, reqVerId, offlineSeedCommand, offlineNotUsedNote);
     }
 
     private string EnsureNotebookRequirementVersionRecorded(CfdWorkbench.Core.Notebook.FoilReqDocument req1)
@@ -1786,7 +1798,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         string briefLabel,
         CfdWorkbench.Core.Notebook.FoilReqDocument req1,
         string reqVersionId,
-        string? offlineSeedCommand)
+        string? offlineSeedCommand,
+        string? offlineNotUsedNote = null)
     {
         if (controller is null)
             return FailNaturalLanguageTurn(briefLabel, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
@@ -1815,12 +1828,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             StopStudioBusy();
         }
 
+        string note = offlineNotUsedNote ?? "";
         if (!prep.Allowed || prep.Prepared is not { } call)
         {
             return FailNaturalLanguageTurn(
                 briefLabel,
                 prep.BlockCode ?? OfflineGateCode(),
-                prep.Message ?? OfflineInitialBriefGateMessage(),
+                (prep.Message ?? OfflineInitialBriefGateMessage()) + note,
                 showCfg: true,
                 repairCommand: offlineSeedCommand,
                 repairLabel: "Run offline preset");
@@ -1830,9 +1844,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             await DeclineByokConsentAsync();
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.InitialCandidate(briefLabel, req1, reqVersionId, 0, call, offlineSeedCommand),
+            new PendingStudioByokConsent.InitialCandidate(briefLabel, req1, reqVersionId, 0, call, offlineSeedCommand, offlineNotUsedNote),
             "Step 2 of 2: Review redacted candidate wing synthesis request before sending once.");
-        const string consentReceipt = "Prepared redacted candidate synthesis request. Review byte count and hash below, then confirm Send.";
+        string consentReceipt = "Prepared redacted candidate synthesis request. Review byte count and hash below, then confirm Send." + note;
         AppendStreamEntry("assistant-consent", briefLabel, consentReceipt);
         OnStatusReported?.Invoke(new StatusReport(consentReceipt));
         var outcome = new StudioCommandOutcome(true, false, "assistant-consent", consentReceipt);
@@ -2008,9 +2022,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         var payload = pending.Call.Payload;
         string cleanModel = StudioCopy.SanitizeModelDisplay(pending.Call.ResolvedModelId);
         ByokConsentHeaderText.Text = StudioCopy.ConsentHeaderActionRequired;
-        ByokConsentSummaryText.Text = summary.Contains(cleanModel, StringComparison.OrdinalIgnoreCase)
+        ByokConsentSummaryText.Text = (summary.Contains(cleanModel, StringComparison.OrdinalIgnoreCase)
             ? summary
-            : $"{summary} Target model: {cleanModel}.";
+            : $"{summary} Target model: {cleanModel}.") + (pending.OfflineFallbackNote ?? "");
         ByokPayloadSizeText.Text = CfdWorkbench.Desktop.Assistant.GuidedCopy.PayloadSize(payload.PromptUtf8Bytes);
         ByokPayloadHashText.Text = CfdWorkbench.Desktop.Assistant.GuidedCopy.PayloadHash(payload.PayloadSha256);
         ByokRedactionText.Text = CfdWorkbench.Desktop.Assistant.AssistantCopy.RedactionSummaryLine(payload.Summary);
@@ -2346,7 +2360,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
                 if (!decomp.Succeeded || decomp.Document is not { } req1 || decomp.RequirementVersion is not { } reqVer)
                 {
-                    string failMsg = SanitizeUserText(decomp.ErrorMessage ?? "Design-brief decomposition was not admitted.");
+                    string failMsg = SanitizeUserText((decomp.ErrorMessage ?? "Design-brief decomposition was not admitted.") + (decompPending.OfflineFallbackNote ?? ""));
                     AppendStreamEntry(
                         "refusal",
                         decompPending.BriefText,
@@ -2391,7 +2405,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                     decompPending.BriefText,
                     req1,
                     reqVer.ReqVersionId,
-                    decompPending.OfflineSeedCommand);
+                    decompPending.OfflineSeedCommand,
+                    decompPending.OfflineFallbackNote);
                 return;
             }
 
@@ -2434,7 +2449,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                                     candPending.ReqVersionId,
                                     candPending.RepairAttemptIndex + 1,
                                     repairCall,
-                                    candPending.OfflineSeedCommand),
+                                    candPending.OfflineSeedCommand,
+                                    candPending.OfflineFallbackNote),
                                 "Candidate geometry needed adjustment — review redacted repair request before sending once.");
                             AppendStreamEntry("refusal", candPending.BriefText, failMsg);
                             OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
@@ -2444,15 +2460,16 @@ public sealed partial class StudioWorkspaceView : UserControl
                         }
                     }
 
+                    string failWithNote = SanitizeUserText(failMsg + (candPending.OfflineFallbackNote ?? ""));
                     AppendStreamEntry(
                         "refusal",
                         candPending.BriefText,
-                        failMsg,
+                        failWithNote,
                         repairCommand: candPending.OfflineSeedCommand,
                         repairLabel: "Run offline preset");
-                    OnStatusReported?.Invoke(new StatusReport(failMsg, ReportKind.Warning));
+                    OnStatusReported?.Invoke(new StatusReport(failWithNote, ReportKind.Warning));
                     OnCommandExecuted?.Invoke(new StudioCommandOutcome(
-                        false, false, "assistant-seed", failMsg,
+                        false, false, "assistant-seed", failWithNote,
                         RefusalCode: candOut.ErrorCode ?? "NB-CANDIDATE-REFUSED",
                         RepairCommand: candPending.OfflineSeedCommand,
                         RepairLabel: "Run offline preset"));
@@ -6589,7 +6606,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         PreparedAssistantCall Call,
         string? OfflineFallbackCommand = null,
         string? OfflineFallbackLabel = null,
-        StudioEditExecutionPlan? OfflineEditPlan = null)
+        StudioEditExecutionPlan? OfflineEditPlan = null,
+        string? OfflineFallbackNote = null)
     {
         /// <summary>The question whose figures the request holds; null when it holds none.</summary>
         public StudioVerdictQuestion? Question { get; init; }
@@ -6597,8 +6615,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         public sealed record InitialDecomp(
             string BriefText,
             PreparedAssistantCall Call,
-            string? OfflineSeedCommand)
-            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset");
+            string? OfflineSeedCommand,
+            string? OfflineFallbackNote = null)
+            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset", null, OfflineFallbackNote);
 
         public sealed record InitialCandidate(
             string BriefText,
@@ -6606,8 +6625,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             string ReqVersionId,
             int RepairAttemptIndex,
             PreparedAssistantCall Call,
-            string? OfflineSeedCommand)
-            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset");
+            string? OfflineSeedCommand,
+            string? OfflineFallbackNote = null)
+            : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset", null, OfflineFallbackNote);
 
         public sealed record CadEdit(
             string PromptText,

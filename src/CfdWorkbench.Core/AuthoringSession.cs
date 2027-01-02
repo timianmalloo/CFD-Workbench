@@ -3773,7 +3773,8 @@ public sealed class AuthoringSession : IDisposable
             SweepQuarterChordDeg: 0.0,
             ProfileId: genEntry.Id,
             PreferredProfileId: preferredId,
-            FallbackReason: fallbackReason);
+            FallbackReason: fallbackReason,
+            RootChordIsTarget: request.RootChordIsTarget);
 
         var solved = RecipeSeeder.Solve(solveInput);
         byte[] foilBytes = RecipeSeeder.EmitFoilDsl(solved.Recipe, genEntry, preset.Name);

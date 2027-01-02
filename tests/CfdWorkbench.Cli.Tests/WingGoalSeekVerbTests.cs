@@ -26,6 +26,226 @@ internal static class WingGoalSeekVerbTests
             catch (Exception ex) { Fail(name, ex); }
         }
 
+        await RunCheck("Cli_WingPrompt_AllCe333b9fdLimits_BuiltValuesAndFlagsWin", async () =>
+        {
+            // Every limit read by ce333b9fd tested by what is BUILT (WingEstimates.From / TipCornerState.Of),
+            // never by comparing two paths that could share a fault: words, flags-win, and saved brief.
+            string dir = TestTemp.NewDirectory("wing-limits-built-");
+            try
+            {
+                async Task<(WingEstimates Est, TipCornerState? Corners)> BuildWing(string tag, params string[] cliArgs)
+                {
+                    string outDir = Path.Combine(dir, tag);
+                    var w = new StringWriter();
+                    string[] prefix = cliArgs.Contains("--brief") ? ["wing", "goal-seek"] : ["wing", "goal-seek", "--discipline", "surf"];
+                    int exit = await Cli.RunAsync([.. prefix, "--candidates", "2", "--seed", "42", "--out-dir", outDir, .. cliArgs], w);
+                    if (exit != 0) throw new Exception($"{tag}: exit {exit}: {w}");
+                    string foil = Directory.GetFiles(outDir, "*.foil").OrderBy(f => f, StringComparer.Ordinal).FirstOrDefault()
+                        ?? throw new Exception($"{tag}: no .foil emitted: {w}");
+                    byte[] bytes = await File.ReadAllBytesAsync(foil);
+                    return (WingEstimates.From(bytes, "check", 0), TipCornerState.Of(bytes));
+                }
+
+                async Task<(WingEstimates Est, TipCornerState? Corners)> BuildViaSavedBrief(string tag, string prompt, params string[] briefFlags)
+                {
+                    string briefPath = Path.Combine(dir, tag + "-brief.json");
+                    var bw = new StringWriter();
+                    int bexit = await Cli.RunAsync(["wing", "brief", "--discipline", "surf", .. briefFlags, "--prompt", prompt, "--out", briefPath, "--json"], bw);
+                    if (bexit != 0) throw new Exception($"{tag} brief: exit {bexit}: {bw}");
+                    return await BuildWing(tag + "-from-brief", "--brief", briefPath);
+                }
+
+                const string basePrompt = "surf, 90 kg rider, 10 to 18 kn";
+
+                // 1. Span upper (under 860 mm)
+                var (spUp, _) = await BuildWing("sp-up", "--prompt", basePrompt + ", area 800 cm2, span under 860 mm");
+                if (!(spUp.OverallSpanMeters * 1000 < 860.0)) throw new Exception($"Span upper words failed: {spUp.OverallSpanMeters * 1000:0.0} mm");
+                var (spUpFlag, _) = await BuildWing("sp-up-flag", "--max-span-m", "0.80", "--prompt", basePrompt + ", area 800 cm2, span under 860 mm");
+                if (!(spUpFlag.OverallSpanMeters * 1000 <= 800.5)) throw new Exception($"Span upper flag-win failed: {spUpFlag.OverallSpanMeters * 1000:0.0} mm");
+                var (spUpSaved, _) = await BuildViaSavedBrief("sp-up-saved", basePrompt + ", area 800 cm2, span under 860 mm");
+                if (!(spUpSaved.OverallSpanMeters * 1000 < 860.0)) throw new Exception($"Span upper saved brief failed: {spUpSaved.OverallSpanMeters * 1000:0.0} mm");
+
+                // 2. Span lower (at least 950 mm)
+                var (spLo, _) = await BuildWing("sp-lo", "--prompt", basePrompt + ", area 850 cm2, span at least 950 mm");
+                if (!(spLo.OverallSpanMeters * 1000 >= 949.5)) throw new Exception($"Span lower words failed: {spLo.OverallSpanMeters * 1000:0.0} mm");
+                var (spLoFlag, _) = await BuildWing("sp-lo-flag", "--max-span-m", "0.84", "--prompt", basePrompt + ", area 850 cm2, span at least 950 mm");
+                if (!(spLoFlag.OverallSpanMeters * 1000 <= 840.5)) throw new Exception($"Span lower flag-win failed: {spLoFlag.OverallSpanMeters * 1000:0.0} mm");
+                var (spLoSaved, _) = await BuildViaSavedBrief("sp-lo-saved", basePrompt + ", area 850 cm2, span at least 950 mm");
+                if (!(spLoSaved.OverallSpanMeters * 1000 >= 949.5)) throw new Exception($"Span lower saved brief failed: {spLoSaved.OverallSpanMeters * 1000:0.0} mm");
+
+                // 3. Span range (820 to 860 mm)
+                var (spRng, _) = await BuildWing("sp-rng", "--prompt", basePrompt + ", area 800 cm2, span 820 to 860 mm");
+                if (!(spRng.OverallSpanMeters * 1000 >= 819.5 && spRng.OverallSpanMeters * 1000 <= 860.5))
+                    throw new Exception($"Span range words failed: {spRng.OverallSpanMeters * 1000:0.0} mm");
+                var (spRngFlag, _) = await BuildWing("sp-rng-flag", "--max-span-m", "0.78", "--prompt", basePrompt + ", area 800 cm2, span 820 to 860 mm");
+                if (!(spRngFlag.OverallSpanMeters * 1000 <= 780.5)) throw new Exception($"Span range flag-win failed: {spRngFlag.OverallSpanMeters * 1000:0.0} mm");
+                var (spRngSaved, _) = await BuildViaSavedBrief("sp-rng-saved", basePrompt + ", area 800 cm2, span 820 to 860 mm");
+                if (!(spRngSaved.OverallSpanMeters * 1000 >= 819.5 && spRngSaved.OverallSpanMeters * 1000 <= 860.5))
+                    throw new Exception($"Span range saved brief failed: {spRngSaved.OverallSpanMeters * 1000:0.0} mm");
+
+                // 4. Area upper (under 820 cm2)
+                var (arUp, _) = await BuildWing("ar-up", "--prompt", basePrompt + ", area under 820 cm2");
+                if (!(arUp.AreaSquareMeters * 1e4 < 820.0)) throw new Exception($"Area upper words failed: {arUp.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arUpFlag, _) = await BuildWing("ar-up-flag", "--area-cm2", "920", "--prompt", basePrompt + ", area under 820 cm2");
+                if (!(Math.Abs(arUpFlag.AreaSquareMeters * 1e4 - 920.0) < 2.0)) throw new Exception($"Area upper flag-win failed: {arUpFlag.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arUpSaved, _) = await BuildViaSavedBrief("ar-up-saved", basePrompt + ", area under 820 cm2");
+                if (!(arUpSaved.AreaSquareMeters * 1e4 < 820.0)) throw new Exception($"Area upper saved brief failed: {arUpSaved.AreaSquareMeters * 1e4:0.0} cm2");
+
+                // 5. Area lower (at least 930 cm2)
+                var (arLo, _) = await BuildWing("ar-lo", "--prompt", basePrompt + ", area at least 930 cm2");
+                if (!(arLo.AreaSquareMeters * 1e4 >= 929.5)) throw new Exception($"Area lower words failed: {arLo.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arLoFlag, _) = await BuildWing("ar-lo-flag", "--area-cm2", "780", "--prompt", basePrompt + ", area at least 930 cm2");
+                if (!(Math.Abs(arLoFlag.AreaSquareMeters * 1e4 - 780.0) < 2.0)) throw new Exception($"Area lower flag-win failed: {arLoFlag.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arLoSaved, _) = await BuildViaSavedBrief("ar-lo-saved", basePrompt + ", area at least 930 cm2");
+                if (!(arLoSaved.AreaSquareMeters * 1e4 >= 929.5)) throw new Exception($"Area lower saved brief failed: {arLoSaved.AreaSquareMeters * 1e4:0.0} cm2");
+
+                // 6. Area range (760 to 820 cm2)
+                var (arRng, _) = await BuildWing("ar-rng", "--prompt", basePrompt + ", area 760 to 820 cm2");
+                if (!(arRng.AreaSquareMeters * 1e4 >= 759.5 && arRng.AreaSquareMeters * 1e4 <= 820.5))
+                    throw new Exception($"Area range words failed: {arRng.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arRngFlag, _) = await BuildWing("ar-rng-flag", "--area-cm2", "920", "--prompt", basePrompt + ", area 760 to 820 cm2");
+                if (!(Math.Abs(arRngFlag.AreaSquareMeters * 1e4 - 920.0) < 2.0)) throw new Exception($"Area range flag-win failed: {arRngFlag.AreaSquareMeters * 1e4:0.0} cm2");
+                var (arRngSaved, _) = await BuildViaSavedBrief("ar-rng-saved", basePrompt + ", area 760 to 820 cm2");
+                if (!(arRngSaved.AreaSquareMeters * 1e4 >= 759.5 && arRngSaved.AreaSquareMeters * 1e4 <= 820.5))
+                    throw new Exception($"Area range saved brief failed: {arRngSaved.AreaSquareMeters * 1e4:0.0} cm2");
+
+                // 7. Tip chord ratio bounds: upper (under 22 %), lower (at least 42 %), range (20 to 25 %)
+                var (trUp, _) = await BuildWing("tr-up", "--prompt", basePrompt + ", area 850 cm2, tip chord under 22 % of root");
+                double trUpPct = 100 * trUp.TipChordBeforeRoundingMeters / trUp.RootChordMeters;
+                if (!(trUpPct < 22.0)) throw new Exception($"Tip ratio upper words failed: {trUpPct:0.0} %");
+                var (trUpFlag, _) = await BuildWing("tr-up-flag", "--taper", "0.35", "--prompt", basePrompt + ", area 850 cm2, tip chord under 22 % of root");
+                double trUpFlagPct = 100 * trUpFlag.TipChordBeforeRoundingMeters / trUpFlag.RootChordMeters;
+                if (!(trUpFlagPct > 28.0)) throw new Exception($"Tip ratio upper flag-win failed: {trUpFlagPct:0.0} %");
+                var (trUpSaved, _) = await BuildViaSavedBrief("tr-up-saved", basePrompt + ", area 850 cm2, tip chord under 22 % of root");
+                double trUpSavedPct = 100 * trUpSaved.TipChordBeforeRoundingMeters / trUpSaved.RootChordMeters;
+                if (!(trUpSavedPct < 22.0)) throw new Exception($"Tip ratio upper saved brief failed: {trUpSavedPct:0.0} %");
+
+                var (trLo, _) = await BuildWing("tr-lo", "--prompt", basePrompt + ", area 850 cm2, tip chord at least 42 % of root");
+                double trLoPct = 100 * trLo.TipChordBeforeRoundingMeters / trLo.RootChordMeters;
+                if (!(trLoPct >= 41.9)) throw new Exception($"Tip ratio lower words failed: {trLoPct:0.0} %");
+                var (trLoFlag, _) = await BuildWing("tr-lo-flag", "--taper", "0.25", "--prompt", basePrompt + ", area 850 cm2, tip chord at least 42 % of root");
+                double trLoFlagPct = 100 * trLoFlag.TipChordBeforeRoundingMeters / trLoFlag.RootChordMeters;
+                if (!(trLoFlagPct < 32.0)) throw new Exception($"Tip ratio lower flag-win failed: {trLoFlagPct:0.0} %");
+                var (trLoSaved, _) = await BuildViaSavedBrief("tr-lo-saved", basePrompt + ", area 850 cm2, tip chord at least 42 % of root");
+                double trLoSavedPct = 100 * trLoSaved.TipChordBeforeRoundingMeters / trLoSaved.RootChordMeters;
+                if (!(trLoSavedPct >= 41.9)) throw new Exception($"Tip ratio lower saved brief failed: {trLoSavedPct:0.0} %");
+
+                var (trRng, _) = await BuildWing("tr-rng", "--prompt", basePrompt + ", area 850 cm2, tip chord 20 to 25 % of root");
+                double trRngPct = 100 * trRng.TipChordBeforeRoundingMeters / trRng.RootChordMeters;
+                if (!(trRngPct >= 19.9 && trRngPct <= 25.1)) throw new Exception($"Tip ratio range words failed: {trRngPct:0.0} %");
+                var (trRngSaved, _) = await BuildViaSavedBrief("tr-rng-saved", basePrompt + ", area 850 cm2, tip chord 20 to 25 % of root");
+                double trRngSavedPct = 100 * trRngSaved.TipChordBeforeRoundingMeters / trRngSaved.RootChordMeters;
+                if (!(trRngSavedPct >= 19.9 && trRngSavedPct <= 25.1)) throw new Exception($"Tip ratio range saved brief failed: {trRngSavedPct:0.0} %");
+
+                // 8. Tip chord mm bound (at least 48 mm) + --taper flag wins
+                var (tcLo, _) = await BuildWing("tc-lo", "--prompt", basePrompt + ", area 900 cm2, tip chord at least 48 mm");
+                if (!(tcLo.TipChordBeforeRoundingMeters * 1000 >= 47.8)) throw new Exception($"Tip chord mm words failed: {tcLo.TipChordBeforeRoundingMeters * 1000:0.0} mm");
+                var (tcLoFlag, _) = await BuildWing("tc-lo-flag", "--taper", "0.20", "--prompt", basePrompt + ", area 900 cm2, tip chord at least 48 mm");
+                if (!(tcLoFlag.TipChordBeforeRoundingMeters * 1000 < 36.0)) throw new Exception($"Tip chord mm flag-win failed: {tcLoFlag.TipChordBeforeRoundingMeters * 1000:0.0} mm");
+                var (tcLoSaved, _) = await BuildViaSavedBrief("tc-lo-saved", basePrompt + ", area 900 cm2, tip chord at least 48 mm");
+                if (!(tcLoSaved.TipChordBeforeRoundingMeters * 1000 >= 47.8)) throw new Exception($"Tip chord mm saved brief failed: {tcLoSaved.TipChordBeforeRoundingMeters * 1000:0.0} mm");
+
+                // 9. Root chord mm (at most 115 mm and at least 145 mm)
+                var (rcUp, _) = await BuildWing("rc-up", "--prompt", basePrompt + ", area 800 cm2, root chord at most 115 mm");
+                if (!(rcUp.RootChordMeters * 1000 <= 115.2)) throw new Exception($"Root chord upper words failed: {rcUp.RootChordMeters * 1000:0.0} mm");
+                var (rcUpSaved, _) = await BuildViaSavedBrief("rc-up-saved", basePrompt + ", area 800 cm2, root chord at most 115 mm");
+                if (!(rcUpSaved.RootChordMeters * 1000 <= 115.2)) throw new Exception($"Root chord upper saved brief failed: {rcUpSaved.RootChordMeters * 1000:0.0} mm");
+
+                var (rcLo, _) = await BuildWing("rc-lo", "--prompt", basePrompt + ", area 900 cm2, root chord at least 145 mm");
+                if (!(rcLo.RootChordMeters * 1000 >= 144.8)) throw new Exception($"Root chord lower words failed: {rcLo.RootChordMeters * 1000:0.0} mm");
+                var (rcLoSaved, _) = await BuildViaSavedBrief("rc-lo-saved", basePrompt + ", area 900 cm2, root chord at least 145 mm");
+                if (!(rcLoSaved.RootChordMeters * 1000 >= 144.8)) throw new Exception($"Root chord lower saved brief failed: {rcLoSaved.RootChordMeters * 1000:0.0} mm");
+
+                // 10. Aspect ratio (at least 9.5, and range 7.5 to 8.0) + --max-span-m / --area-cm2 flag wins
+                var (aspLo, _) = await BuildWing("asp-lo", "--prompt", basePrompt + ", area 800 cm2, aspect ratio at least 9.5");
+                if (!(aspLo.AspectRatio >= 9.48)) throw new Exception($"AR lower words failed: {aspLo.AspectRatio:0.00}");
+                var (aspLoFlag, _) = await BuildWing("asp-lo-flag", "--max-span-m", "0.80", "--prompt", basePrompt + ", area 800 cm2, aspect ratio at least 9.5");
+                if (!(aspLoFlag.AspectRatio < 8.5)) throw new Exception($"AR lower flag-win failed: {aspLoFlag.AspectRatio:0.00}");
+                var (aspLoSaved, _) = await BuildViaSavedBrief("asp-lo-saved", basePrompt + ", area 800 cm2, aspect ratio at least 9.5");
+                if (!(aspLoSaved.AspectRatio >= 9.48)) throw new Exception($"AR lower saved brief failed: {aspLoSaved.AspectRatio:0.00}");
+
+                var (aspRng, _) = await BuildWing("asp-rng", "--prompt", basePrompt + ", area 850 cm2, aspect ratio 7.5 to 8.0");
+                if (!(aspRng.AspectRatio >= 7.48 && aspRng.AspectRatio <= 8.02)) throw new Exception($"AR range words failed: {aspRng.AspectRatio:0.00}");
+                var (aspRngSaved, _) = await BuildViaSavedBrief("asp-rng-saved", basePrompt + ", area 850 cm2, aspect ratio 7.5 to 8.0");
+                if (!(aspRngSaved.AspectRatio >= 7.48 && aspRngSaved.AspectRatio <= 8.02)) throw new Exception($"AR range saved brief failed: {aspRngSaved.AspectRatio:0.00}");
+
+                // 11. Given corner radii (leading 2.6 mm, trailing 2.2 mm — fits tapered max ~2.73 mm and strictly exceeds plain-rounded ~2.47 mm & sharp 0 mm) on words & saved brief
+                async Task<TipCornerState?> BuildTaperedCorners(string tag, params string[] cliArgs)
+                {
+                    string outDir = Path.Combine(dir, tag);
+                    var w = new StringWriter();
+                    string[] prefix = cliArgs.Contains("--brief") ? ["wing", "goal-seek"] : ["wing", "goal-seek", "--discipline", "wingfoil-freeride"];
+                    int exit = await Cli.RunAsync([.. prefix, "--candidates", "2", "--seed", "42", "--out-dir", outDir, .. cliArgs], w);
+                    if (exit != 0) throw new Exception($"{tag}: exit {exit}: {w}");
+                    string foil = Path.Combine(outDir, "dihedral-cruiser.foil");
+                    if (!File.Exists(foil)) throw new Exception($"{tag}: missing dihedral-cruiser.foil: {w}");
+                    return TipCornerState.Of(await File.ReadAllBytesAsync(foil));
+                }
+                const string corPrompt = "90 kg rider, 10 to 18 kn, area 900 cm2, tip chord 30 % of root, rounded tips, leading corner radius 2.6 mm, trailing corner radius 2.2 mm";
+                var corWords = await BuildTaperedCorners("cor-words", "--prompt", corPrompt);
+                if (corWords is not { LeadingRadiusMeters: >= 0.00259, TrailingRadiusMeters: >= 0.00219 })
+                    throw new Exception($"Corner radii words failed: {corWords}");
+                string corBrief = Path.Combine(dir, "cor-saved-brief.json");
+                var corBw = new StringWriter();
+                if (await Cli.RunAsync(["wing", "brief", "--discipline", "wingfoil-freeride", "--prompt", corPrompt, "--out", corBrief, "--json"], corBw) != 0)
+                    throw new Exception($"cor brief failed: {corBw}");
+                var corSaved = await BuildTaperedCorners("cor-saved", "--brief", corBrief);
+                if (corSaved is not { LeadingRadiusMeters: >= 0.00259, TrailingRadiusMeters: >= 0.00219 })
+                    throw new Exception($"Corner radii saved brief failed: {corSaved}");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingPrompt_StrategyShapeHonestAndBriefReadOnce", async () =>
+        {
+            const int ShearedEllipseId = (int)PlanformOutline.ShearedEllipse;
+            const int CrestedGullId = (int)ArchFamily.CrestedGull;
+            string dir = TestTemp.NewDirectory("wing-strat-shape-");
+            try
+            {
+                string stratPath = Path.Combine(dir, "strat.json");
+                string briefPath = Path.Combine(dir, "brief.json");
+                var w = new StringWriter();
+                if (await Cli.RunAsync(["wing", "strategize", "--discipline", "surf", "--load-n", "850", "--speeds-kn", "10,14,18", "--candidates", "2", "--out", stratPath, "--json"], w) != 0)
+                    throw new Exception("setup strat: " + w);
+                w.GetStringBuilder().Clear();
+                if (await Cli.RunAsync(["wing", "brief", "--discipline", "surf", "--load-n", "850", "--speeds-kn", "10,14,18", "--out", briefPath, "--json"], w) != 0)
+                    throw new Exception("setup brief: " + w);
+
+                // Part A: goal-seek --strategy ... --prompt "an ellipse" must NEVER claim "used as outline" while keeping the old non-ellipse strategy.
+                string stratOutDir = Path.Combine(dir, "strat-ellipse");
+                using (var d = await PromptJson("goal-seek", ["--strategy", stratPath, "--prompt", "an ellipse", "--out-dir", stratOutDir]))
+                {
+                    var nums = d.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                    bool claimedUsed = nums.Any(n => n.GetProperty("used").GetBoolean() && n.GetProperty("message").GetString()!.Contains("used as outline", StringComparison.OrdinalIgnoreCase));
+                    int firstOutline = d.RootElement.GetProperty("candidates")[0].GetProperty("planformOutline").GetInt32();
+                    if (claimedUsed && firstOutline != ShearedEllipseId)
+                        throw new Exception($"Claimed 'used as outline' while keeping old strategy outline {firstOutline}");
+                    if (firstOutline != ShearedEllipseId || !File.Exists(Path.Combine(stratOutDir, "sheared-ellipse-carve.foil")))
+                        throw new Exception($"Expected --strategy --prompt 'an ellipse' to build sheared-ellipse-carve, got outline={firstOutline}");
+                }
+
+                // Gull on --strategy too
+                using (var dg = await PromptJson("goal-seek", ["--strategy", stratPath, "--prompt", "gull wing"]))
+                {
+                    if (dg.RootElement.GetProperty("candidates")[0].GetProperty("archFamily").GetInt32() != CrestedGullId)
+                        throw new Exception("Expected --strategy --prompt 'gull wing' to build CrestedGull");
+                }
+
+                // Part B: --brief with a shape-only prompt is read ONCE, never twice.
+                Interlocked.Exchange(ref WingGoalSeekVerb.PromptReadsForTest, 0);
+                using (var db = await PromptJson("goal-seek", ["--brief", briefPath, "--prompt", "an ellipse"]))
+                {
+                    int reads = Volatile.Read(ref WingGoalSeekVerb.PromptReadsForTest);
+                    if (reads != 1)
+                        throw new Exception($"Expected shape-only prompt with --brief to be read once, but ReadPrompt ran {reads} times");
+                    if (db.RootElement.GetProperty("candidates")[0].GetProperty("planformOutline").GetInt32() != ShearedEllipseId)
+                        throw new Exception("Expected --brief --prompt 'an ellipse' to build ShearedEllipse");
+                }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        });
+
         await RunCheck("Cli_WingPrompt_ShapeAndNumbersMatrix", async () =>
         {
             // 14-prompt matrix pairing shape (ellipse, gull, both, heights, refusals, product names, quotes) with numbers, water, flags-win, and saved briefs.
@@ -136,16 +356,18 @@ internal static class WingGoalSeekVerbTests
                     Notice(n, "gull wing", true, "--prompt", "used as arch:", "gull");
                 }
 
-                // 7. Ellipse + no-flag numbers (AR, root chord, radius 2 mm) alongside used numbers
-                using (var d = await PromptJson("strategize", ["--discipline", "surf", "--prompt", "90 kg rider, 10 to 18 kn, area 820 cm2, aspect ratio 10, root chord 115 mm, radius 2 mm, straight trailing edge"]))
+                // 7. Ellipse + size limits (AR, root chord, corner radius) + truly unsupported (root thickness, cavitation)
+                using (var d = await PromptJson("strategize", ["--discipline", "surf", "--prompt", "90 kg rider, 10 to 18 kn, area 820 cm2, aspect ratio 10, root chord 115 mm, rounded tips, radius 2 mm, root thickness 11 %, cavitation 19 kn, straight trailing edge"]))
                 {
                     Equal(0.082, d.RootElement.GetProperty("brief").GetProperty("targetAreaM2").GetDouble(), "M7 area");
                     if (d.RootElement.GetProperty("candidates")[0].GetProperty("planformOutline").GetInt32() != ShearedEllipseId)
                         throw new Exception("M7 expected ShearedEllipse");
                     var n = d.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-                    Notice(n, "aspect ratio 10", false, null, "not used:");
-                    Notice(n, "root chord 115 mm", false, null, "not used:");
-                    Notice(n, "radius 2 mm", false, null, "not used:");
+                    Notice(n, "aspect ratio 10", true, "--prompt", "used in the wing size");
+                    Notice(n, "root chord 115 mm", true, "--prompt", "used in the wing size");
+                    Notice(n, "radius 2 mm", true, "--prompt", "used in the corners of the tip");
+                    Notice(n, "root thickness 11 %", false, null, "not used:");
+                    Notice(n, "cavitation 19 kn", false, null, "not used:");
                     Notice(n, "straight trailing edge", true, "--prompt", "used as outline:", "Sheared Ellipse Carve");
                 }
 
@@ -411,7 +633,7 @@ internal static class WingGoalSeekVerbTests
 
         await RunCheck("Cli_WingPrompt_P5_NoFlagFieldsNamedNotUsed", async () =>
         {
-            const string prompt = "aspect ratio 9; rounded tips, radius 2 mm; root thickness 11 %; root chord 115 mm; tip chord 25 mm; cavitation 19 kn; span at least 900 mm; area under 1100 cm2; depth at least 0.5 m; tip chord at most 25 % of root; wind 22 kn; mast 80 cm; kit 8 kg; \"span 800 mm\"";
+            const string prompt = "root thickness 11 %; cavitation 19 kn; depth at least 0.5 m; wind 22 kn; mast 80 cm; kit 8 kg; \"span 800 mm\"";
             foreach (string verb in new[] { "strategize", "goal-seek" })
             {
                 using var doc = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", prompt]);
@@ -421,7 +643,7 @@ internal static class WingGoalSeekVerbTests
                 var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                 if (nums.Any(n => n.GetProperty("used").GetBoolean()))
                     throw new Exception("An unsupported field was marked used: " + doc.RootElement.GetProperty("promptNumbers"));
-                foreach (string w in new[] { "aspect ratio 9", "radius 2 mm", "root thickness 11 %", "root chord 115 mm", "tip chord 25 mm", "cavitation 19 kn", "span at least 900 mm", "area under 1100 cm2", "depth at least 0.5 m", "tip chord at most 25 % of root", "wind 22 kn", "mast 80 cm", "kit 8 kg", "800" })
+                foreach (string w in new[] { "root thickness 11 %", "cavitation 19 kn", "depth at least 0.5 m", "wind 22 kn", "mast 80 cm", "kit 8 kg", "800" })
                     Notice(nums, w, false, null, "not used:");
             }
 
@@ -443,12 +665,13 @@ internal static class WingGoalSeekVerbTests
             using var doc = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", ranges]);
             var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
             if (nums.Length != 3) throw new Exception("Expected 3 reading receipts: " + doc.RootElement.GetProperty("promptNumbers"));
-            foreach (string w in new[] { "span 900 to 1100 mm", "area 900 cm 2 to 1200 cm 2", "tip chord 20 to 30 % of root" })
-                Notice(nums, w, false, null, "not used:", "range");
+            Notice(nums, "span 900 to 1100 mm", true, "--prompt", "used as --max-span-m 1.1");
+            Notice(nums, "area 900 cm 2 to 1200 cm 2", true, "--prompt", "used as --area-cm2 1050");
+            Notice(nums, "tip chord 20 to 30 % of root", true, "--prompt", "used as --taper 0.25");
             var human = new StringWriter();
             if (await Cli.RunAsync(["wing", "strategize", "--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", ranges, "--candidates", "2", "--seed", "42"], human) != 0)
                 throw new Exception("human ranges failed: " + human);
-            if (!human.ToString().Contains("Stated \"area 900 cm 2 to 1200 cm 2\": not used:", StringComparison.Ordinal))
+            if (!human.ToString().Contains("Stated \"area 900 cm 2 to 1200 cm 2\": used as --area-cm2 1050", StringComparison.Ordinal))
                 throw new Exception("Expected one human receipt for area range: " + human);
 
             using var spd = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds 10 to 20 kn"]);
@@ -468,7 +691,7 @@ internal static class WingGoalSeekVerbTests
             using var oorRange = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--area-cm2", "1100", "--prompt", "area 99999 to 100000 cm2"]);
             var orNums = oorRange.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
             if (orNums.Length != 1) throw new Exception("Expected 1 out-of-range area-range receipt: " + oorRange.RootElement.GetProperty("promptNumbers"));
-            Notice(orNums, "area 99999 to 100000 cm2", false, null, "not used:", "range");
+            Notice(orNums, "area 99999 to 100000 cm2", false, "--area-cm2", "not used: your --area-cm2 counts");
         });
 
         await RunCheck("Cli_WingPrompt_P7_CruiseAndSpanCeilingParity", async () =>
@@ -697,7 +920,7 @@ internal static class WingGoalSeekVerbTests
             string storeDir = TestTemp.NewDirectory("wing-p11-store-");
             try
             {
-                const string prompt = "aspect ratio 9; area 1100 cm2; fresh water at 18 C; salt water";
+                const string prompt = "root thickness 11 %; aspect ratio 9; area 1100 cm2; fresh water at 18 C; salt water";
                 string[] baseArgs = ["wing", "strategize", "--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "10,14,18", "--area-cm2", "1200", "--water", "salt", "--byok", "--prompt", prompt, "--store", storeDir];
 
                 var prevJson = new StringWriter();
@@ -707,7 +930,8 @@ internal static class WingGoalSeekVerbTests
                 Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, prevDoc.RootElement.GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "byok preview salt");
                 var pnums = prevDoc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                 Notice(pnums, "18 C", true, "--prompt", "used as --water-temp 18");
-                Notice(pnums, "aspect ratio 9", false, null, "not used by this command; the assistant reads your words");
+                Notice(pnums, "root thickness 11 %", false, null, "not used by this command; the assistant reads your words");
+                Notice(pnums, "aspect ratio 9", false, "--area-cm2", "not used by this command; the assistant reads your words");
                 Notice(pnums, "area 1100 cm2", false, "--area-cm2", "not used by this command; the assistant reads your words");
                 Notice(pnums, "fresh water", false, "--water", "not used by this command; the assistant reads your words");
                 Notice(pnums, "salt water", false, "--water", "not used by this command; the assistant reads your words");
@@ -725,7 +949,8 @@ internal static class WingGoalSeekVerbTests
                     throw new Exception("byok run json: " + runJson);
                 using var runDoc = JsonDocument.Parse(runJson.ToString());
                 var rnums = runDoc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-                Notice(rnums, "aspect ratio 9", false, null, "not used by this command; the assistant reads your words");
+                Notice(rnums, "root thickness 11 %", false, null, "not used by this command; the assistant reads your words");
+                Notice(rnums, "aspect ratio 9", false, "--area-cm2", "not used by this command; the assistant reads your words");
                 Notice(rnums, "area 1100 cm2", false, "--area-cm2", "not used by this command; the assistant reads your words");
             }
             finally { if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true); }

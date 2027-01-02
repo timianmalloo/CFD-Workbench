@@ -57,6 +57,7 @@ public static class StudioDesktopTests
         DesktopChecks.Check("StudioDesktop_ViewportCameraAndLayerChips_MeetWcagContrastAcrossAllThreeThemes", CheckViewportControlsWcagContrastAcrossThemes);
         DesktopChecks.Check("StudioDesktop_PlainEnglishWaveFreerideBrief_ExtractsFoilReqAndSeedsNonRaceUnder950Mm", CheckPlainEnglishWaveFreerideBriefAndSeed);
         DesktopChecks.Check("StudioDesktop_Fr360_OfflinePresetReachesWingAndNamesUnused", CheckFr360OfflinePresetReachesWingAndNamesUnused);
+        DesktopChecks.Check("StudioDesktop_Fr360_GuidedFallbackCarriesUnusedSpeeds", CheckFr360GuidedFallbackCarriesUnusedSpeeds);
         DesktopChecks.Check("StudioDesktop_PostSeedRefinementGrilling_ReturnAutoRun_DraftPreservation_AndViewSiblings", CheckPostSeedRefinementGrillingReturnAutoRunAndSiblings);
         DesktopChecks.Check("StudioDesktop_ByokConsentGate_CadEditAndOptInVerdictNarrative_ZeroPreConsentBytes_DriftAndDecline", CheckByokConsentGateCadEditAndVerdictNarrative);
         DesktopChecks.Check("StudioDesktop_SlashCommandAst_EveryViewAndDomainFieldPerturbsAuthoritativeStudioState", CheckSlashCommandAstViewAndDomainPerturbations);
@@ -1877,8 +1878,8 @@ public static class StudioDesktopTests
             double taper = est.TipChordBeforeRoundingMeters / est.RootChordMeters;
             if (Math.Abs(taper - 0.20) > 0.015)
                 throw new InvalidOperationException($"FR-360 wing dropped tip share: expected ~0.20, got {taper:0.###}");
-            if (est.RootChordMeters > 0.116)
-                throw new InvalidOperationException($"FR-360 wing dropped root chord: expected <= 116 mm, got {est.RootChordMeters * 1000:0.0} mm");
+            if (Math.Abs(est.RootChordMeters * 1000.0 - 115.0) >= 0.05)
+                throw new InvalidOperationException($"FR-360 wing missed root chord target: expected 115.0 mm, got {est.RootChordMeters * 1000:0.0} mm");
             if (est.OverallSpanMeters >= 0.92)
                 throw new InvalidOperationException($"FR-360 wing exceeded strict span < 920 mm: got {est.OverallSpanMeters * 1000:0.0} mm");
             var corners = TipCornerState.Of(source);
@@ -1912,6 +1913,76 @@ public static class StudioDesktopTests
         {
             hostWin.Close();
         }
+    }
+
+    private static void CheckFr360GuidedFallbackCarriesUnusedSpeeds()
+    {
+        const string prompt = "create a new wingfoil surf wing, 90 kg rider, 10 to 20 kn, area 850 cm2, span under 920 mm, root chord 115 mm, tip chord 20% of root, rounded tips";
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .ToArray();
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            using var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8);
+            string body = await reader.ReadToEndAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            string text = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+            var match = evalCases.First(c => text.Contains(c.Prompt, StringComparison.Ordinal));
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+        });
+
+        var window = new MainWindow(null, startInStudio: true) { Width = 1200, Height = 760 };
+        try
+        {
+            window.Show();
+            Settle();
+            var studio = window.StudioView;
+            var controller = window.Shell.Controller;
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-fr360-guided-test",
+                TimeoutSeconds = 30
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-fr360-guided-test").Succeeded)
+                throw new InvalidOperationException("Failed to save BYOK test key.");
+
+            var settingsDlg = new CfdWorkbench.Desktop.Assistant.AssistantSettingsDialog(controller.Assistant);
+            try
+            {
+                settingsDlg.Show(window);
+                Settle();
+                var evalRes = Wait(settingsDlg.RunEvaluationNowAsync())
+                    ?? throw new InvalidOperationException("Live eval returned null.");
+                if (!evalRes.Eligibility.GuidedEnabled)
+                    throw new InvalidOperationException("Expected V3 GuidedEnabled == true.");
+            }
+            finally { settingsDlg.Close(); }
+            Settle();
+
+            Wait(studio.ExecuteCommandAsync(prompt));
+            Settle();
+
+            var consentCard = studio.FindControl<Border>("ByokConsentCard")
+                ?? throw new InvalidOperationException("Missing ByokConsentCard.");
+            var consentSummary = studio.FindControl<TextBlock>("ByokConsentSummaryText")
+                ?? throw new InvalidOperationException("Missing ByokConsentSummaryText.");
+            var fallbackBtn = studio.FindControl<Button>("ByokOfflineFallbackButton")
+                ?? throw new InvalidOperationException("Missing ByokOfflineFallbackButton.");
+            if (!consentCard.IsVisible || !fallbackBtn.IsVisible)
+                throw new InvalidOperationException("Expected guided consent card with Run offline preset fallback visible.");
+
+            string summaryText = consentSummary.Text ?? "";
+            string streamSummary = studio.StreamEntries.LastOrDefault()?.Summary ?? "";
+            const string expected = "Not used by Run offline preset: speeds (10, 20 kn):";
+            if (!summaryText.Contains(expected, StringComparison.Ordinal) || !streamSummary.Contains(expected, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    $"FR-360 guided fallback dropped unused-speed sentence. consent='{summaryText}' stream='{streamSummary}'");
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckPlainEnglishWaveFreerideBriefAndSeed()

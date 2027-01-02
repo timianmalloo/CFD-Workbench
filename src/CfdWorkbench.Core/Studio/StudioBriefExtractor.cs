@@ -73,6 +73,8 @@ public static class StudioBriefExtractor
         @"\b(?:smaller\s+is\s+better|compact|as\s+small\s+as)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    public static bool PrefersCompactArea(string? text) => !string.IsNullOrWhiteSpace(text) && CompactAreaRegex.IsMatch(text);
+
     // Character sets for the Celsius reader: every dash, the vulgar fractions, and blanks that stay on one line.
     private const string Dash = @"\-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D";
     private const string Fraction = @"\u00BC-\u00BE\u2150-\u215E";
@@ -740,17 +742,21 @@ public static class StudioBriefExtractor
         else if ((About(WingLimitKind.TipChord) ?? Upper(WingLimitKind.TipChord) ?? Lower(WingLimitKind.TipChord)) is { } tipMm)
             notUsed.Add(string.Create(CultureInfo.InvariantCulture, $"tip chord ({tipMm.Value:0.#} mm): Run offline preset takes taper as a share of root chord (--taper), not tip chord in mm"));
 
-        // Root chord (--root-chord)
+        // Root chord (--root-chord target or --max-chord ceiling)
         double? rootChordMm = null;
-        if (About(WingLimitKind.RootChord) is { } rcAbout) rootChordMm = rcAbout.Value;
+        bool rootChordIsTarget = false;
+        if (About(WingLimitKind.RootChord) is { } rcAbout) { rootChordMm = rcAbout.Value; rootChordIsTarget = true; }
         else if (Lower(WingLimitKind.RootChord) is { } rcLow && Upper(WingLimitKind.RootChord) is { } rcHigh)
+        {
             rootChordMm = 0.5 * (rcLow.Value + rcHigh.Value);
+            rootChordIsTarget = true;
+        }
         else if (Upper(WingLimitKind.RootChord) is { } rcUp)
             rootChordMm = rcUp.Value - (rcUp.Relation == WingLimitRelation.Below ? 1.0 : 0.0);
         if (rootChordMm is { } rcMm && double.IsFinite(rcMm) &&
             rcMm is >= RecipeSeeder.MinRootChordMeters * 1000.0 and <= RecipeSeeder.MaxRootChordMeters * 1000.0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $" --root-chord {rcMm:0.#}mm");
+            sb.Append(CultureInfo.InvariantCulture, $" {(rootChordIsTarget ? "--root-chord" : "--max-chord")} {rcMm:0.#}mm");
         }
         else if (Lower(WingLimitKind.RootChord) is { } rcMin && Upper(WingLimitKind.RootChord) is null && About(WingLimitKind.RootChord) is null)
         {

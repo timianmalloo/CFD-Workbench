@@ -17,7 +17,8 @@ public sealed record RecipeSolveInput(
     double SweepQuarterChordDeg = 0.0,
     string ProfileId = "naca-4412",
     string? PreferredProfileId = null,
-    string? FallbackReason = null);
+    string? FallbackReason = null,
+    bool RootChordIsTarget = false);
 
 /// <summary>Output of <see cref="RecipeSeeder.Solve"/>.</summary>
 public sealed record RecipeSolveResult(
@@ -55,7 +56,8 @@ public sealed record SetupSeedRequest(
     bool RoundTipLeading = false,
     bool RoundTipTrailing = false,
     double? CornerLeMeters = null,
-    double? CornerTeMeters = null);
+    double? CornerTeMeters = null,
+    bool RootChordIsTarget = false);
 
 public static class RecipeSeeder
 {
@@ -142,14 +144,16 @@ public static class RecipeSeeder
         }
 
         // 2 & 3. Interior stationary points on fixed-b lines and S = S* hyperbola for J1 weights (and zero-weight J2 tie-break).
-        AddStationaryFamilies(candidates, bVals, bLo, bHi, k, bMax, wb, cMax, wc, areaM2, wS, arTarget, wAr);
+        bool chordTarget = input.RootChordIsTarget;
+        AddStationaryFamilies(candidates, bVals, bLo, bHi, k, bMax, wb, cMax, wc, areaM2, wS, arTarget, wAr, chordTarget);
         if ((bMax > 0 && wb == 0) || (cMax > 0 && wc == 0) || (areaM2 > 0 && wS == 0) || (arTarget > 0 && wAr == 0))
         {
             AddStationaryFamilies(candidates, bVals, bLo, bHi, k,
                 bMax, bMax > 0 && wb == 0 ? 1.0 : 0.0,
                 cMax, cMax > 0 && wc == 0 ? 1.0 : 0.0,
                 areaM2, areaM2 > 0 && wS == 0 ? 1.0 : 0.0,
-                arTarget, arTarget > 0 && wAr == 0 ? 1.0 : 0.0);
+                arTarget, arTarget > 0 && wAr == 0 ? 1.0 : 0.0,
+                chordTarget);
         }
 
         CandidateScore best = default;
@@ -164,7 +168,7 @@ public static class RecipeSeeder
             double s = b * c * k;
             double ar = b / (c * k);
             double db = bMax > 0 ? Math.Max(0.0, (b - bMax) / bMax) : 0.0;
-            double dc = cMax > 0 ? Math.Max(0.0, (c - cMax) / cMax) : 0.0;
+            double dc = cMax > 0 ? (chordTarget ? Math.Abs(c - cMax) / cMax : Math.Max(0.0, (c - cMax) / cMax)) : 0.0;
             double dS = areaM2 > 0 ? Math.Abs(s - areaM2) / areaM2 : 0.0;
             double dAr = arTarget > 0 ? Math.Abs(ar - arTarget) / arTarget : 0.0;
 
@@ -191,13 +195,14 @@ public static class RecipeSeeder
         if (bMax > 0)
             deviations.Add(new("maxSpan", bMax, best.B, best.B > bMax ? (best.B - bMax) / bMax : 0.0));
         if (cMax > 0)
-            deviations.Add(new("maxChord", cMax, best.C, best.C > cMax ? (best.C - cMax) / cMax : 0.0));
+            deviations.Add(new(chordTarget ? "targetChord" : "maxChord", cMax, best.C,
+                chordTarget ? (best.C - cMax) / cMax : (best.C > cMax ? (best.C - cMax) / cMax : 0.0)));
         if (areaM2 > 0)
             deviations.Add(new("targetArea", areaM2, best.S, (best.S - areaM2) / areaM2));
         if (arTarget > 0)
             deviations.Add(new("targetAR", arTarget, best.Ar, (best.Ar - arTarget) / arTarget));
 
-        string? conflictNotice = conflict ? BuildConflictNotice(st, best, k) : null;
+        string? conflictNotice = conflict ? BuildConflictNotice(st, best, k, chordTarget) : null;
         double tipChord = best.C * lam;
         double meanChord = best.S / best.B;
         double mac = Mac(best.C, lam);
@@ -241,18 +246,19 @@ public static class RecipeSeeder
         double bMax, double wb,
         double cMax, double wc,
         double areaM2, double wS,
-        double arTarget, double wAr)
+        double arTarget, double wAr,
+        bool chordTarget = false)
     {
-        // Fixed-b interior stationary points in c (AR > AR*, wAr > 0, sigma_c in {0, 1}, sigma_S in {-1, 0, +1}).
+        // Fixed-b interior stationary points in c (AR > AR*, wAr > 0, sigma_c in {-1, 0, +1} for target or {0, 1} for ceiling, sigma_S in {-1, 0, +1}).
         if (arTarget > 0 && wAr > 0)
         {
             foreach (double b in bVals)
             {
                 if (b <= 0) continue;
                 double bigB = (wAr * b) / (k * arTarget);
-                for (int sc = 0; sc <= 1; sc++)
+                for (int sc = chordTarget ? -1 : 0; sc <= 1; sc++)
                 {
-                    double tc = sc == 1 && cMax > 0 ? wc / cMax : 0.0;
+                    double tc = sc != 0 && cMax > 0 ? (sc * wc) / cMax : 0.0;
                     for (int sS = -1; sS <= 1; sS++)
                     {
                         double tS = areaM2 > 0 ? (sS * wS * b * k) / areaM2 : 0.0;
@@ -327,14 +333,15 @@ public static class RecipeSeeder
         return 0.5 * (a + b);
     }
 
-    private static string BuildConflictNotice(SoftTargetSet st, CandidateScore best, double k)
+    private static string BuildConflictNotice(SoftTargetSet st, CandidateScore best, double k, bool chordTarget = false)
     {
+        string chordLabel = chordTarget ? "target root chord" : "max chord";
         string a, b;
         if (st.TargetAreaSquareMeters is { } area && st.MaxSpanMeters is { } span && st.MaxChordMeters is { } chord &&
             span.Value * chord.Value * k < area.Value - 1e-9)
         {
             a = $"target area ({area.Value * 1e4:0} cm²)";
-            b = $"max span ({span.Value:0.##} m) × max chord ({chord.Value * 1e3:0} mm)";
+            b = $"max span ({span.Value:0.##} m) × {chordLabel} ({chord.Value * 1e3:0} mm)";
         }
         else if (st.MaxSpanMeters is { } sp && st.TargetAreaSquareMeters is { } arArea && st.TargetAspectRatio is { } ar &&
                  sp.Value < Math.Sqrt(arArea.Value * ar.Value) - 1e-9)
@@ -345,12 +352,12 @@ public static class RecipeSeeder
         else if (st.MaxChordMeters is { } ch && st.TargetAreaSquareMeters is { } cArea && st.TargetAspectRatio is { } cAr &&
                  ch.Value < Math.Sqrt(cArea.Value / cAr.Value) / k - 1e-9)
         {
-            a = $"max chord ({ch.Value * 1e3:0} mm)";
+            a = $"{chordLabel} ({ch.Value * 1e3:0} mm)";
             b = $"target area ({cArea.Value * 1e4:0} cm²) at AR {cAr.Value:0.##}";
         }
         else
         {
-            a = best.Db >= best.Dc ? "max span" : "max chord";
+            a = best.Db >= best.Dc ? "max span" : chordLabel;
             b = best.DS >= best.DAr ? "target area" : "target AR";
         }
         return $"Targets conflict: {a} and {b} — seeded the nearest feasible design; targets stay as preferences";

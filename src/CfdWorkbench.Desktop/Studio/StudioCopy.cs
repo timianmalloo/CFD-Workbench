@@ -652,6 +652,7 @@ public static class StudioCopy
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
     public const string WingBriefSizesWait = " Workbench checks your sizes against each other when this one is clear."; // COPY-2326
     public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
+    public static string OfflinePresetNotUsed(IEnumerable<string> items) => $"Not used by Run offline preset: {string.Join("; ", items)}."; // COPY-2667
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156
     public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140

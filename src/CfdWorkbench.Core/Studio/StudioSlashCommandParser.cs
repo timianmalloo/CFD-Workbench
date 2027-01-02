@@ -48,7 +48,8 @@ public abstract record StudioSlashCommand(string RawCommand)
         bool RoundTipLeading = false,
         bool RoundTipTrailing = false,
         double? CornerLeMeters = null,
-        double? CornerTeMeters = null) : StudioSlashCommand(RawCommand);
+        double? CornerTeMeters = null,
+        bool RootChordIsTarget = false) : StudioSlashCommand(RawCommand);
 
     public sealed record Edit(
         string RawCommand,
@@ -339,7 +340,7 @@ public static class StudioSlashCommandParser
 
         string preset = tokens[1];
         double? maxSpanM = null, areaM2 = null, ar = null, taper = null, tc = null, riderKg = null, rootChordM = null, cornerLeM = null, cornerTeM = null;
-        bool ack = false, roundLe = false, roundTe = false;
+        bool ack = false, roundLe = false, roundTe = false, rootChordIsTarget = false;
 
         for (int i = 2; i < tokens.Count; i++)
         {
@@ -385,6 +386,7 @@ public static class StudioSlashCommandParser
                         rcm < RecipeSeeder.MinRootChordMeters || rcm > RecipeSeeder.MaxRootChordMeters)
                         return Fail(RangeErrorCode, $"Invalid root chord '{val}'.");
                     rootChordM = rcm;
+                    rootChordIsTarget = flag == "--root-chord";
                     break;
                 case "--tip-le":
                     if (!TryParseLengthMeters(val, defaultMmWhenLarge: true, out double leM) || leM <= 0)
@@ -413,7 +415,7 @@ public static class StudioSlashCommandParser
             }
         }
 
-        return Ok(new StudioSlashCommand.Seed(raw, preset, maxSpanM, areaM2, ar, taper, tc, riderKg, ack, rootChordM, roundLe, roundTe, cornerLeM, cornerTeM));
+        return Ok(new StudioSlashCommand.Seed(raw, preset, maxSpanM, areaM2, ar, taper, tc, riderKg, ack, rootChordM, roundLe, roundTe, cornerLeM, cornerTeM, rootChordIsTarget));
     }
 
     private static StudioCommandParseResult ParseEdit(string raw, List<string> tokens) =>
@@ -1550,7 +1552,9 @@ public static class StudioEditExecutor
                     new SoftTargetScalar(seed.MaxSpanMeters ?? def.MaxSpanMeters!.Value, spanWeight, seed.MaxSpanMeters.HasValue ? "Stated" : def.MaxSpanMeters!.Provenance, "Studio /seed"),
                     new SoftTargetScalar(seed.RootChordMeters ?? def.MaxChordMeters!.Value, chordWeight, seed.RootChordMeters.HasValue ? "Stated" : def.MaxChordMeters!.Provenance, "Studio /seed"),
                     new SoftTargetScalar(seed.TargetAreaSquareMeters ?? def.TargetAreaSquareMeters!.Value, def.TargetAreaSquareMeters!.Weight, seed.TargetAreaSquareMeters.HasValue ? "Stated" : def.TargetAreaSquareMeters!.Provenance, "Studio /seed"),
-                    new SoftTargetScalar(seed.TargetAspectRatio ?? def.TargetAspectRatio!.Value, def.TargetAspectRatio!.Weight, seed.TargetAspectRatio.HasValue ? "Stated" : def.TargetAspectRatio!.Provenance, "Studio /seed"),
+                    !seed.TargetAspectRatio.HasValue && seed.RootChordIsTarget
+                        ? null
+                        : new SoftTargetScalar(seed.TargetAspectRatio ?? def.TargetAspectRatio!.Value, def.TargetAspectRatio!.Weight, seed.TargetAspectRatio.HasValue ? "Stated" : def.TargetAspectRatio!.Provenance, "Studio /seed"),
                     new SoftTargetTaper(seed.Taper ?? def.Taper.Value, seed.Taper.HasValue ? "Stated" : def.Taper.Provenance, "Studio /seed"),
                     weightBasis);
             }
@@ -1565,12 +1569,17 @@ public static class StudioEditExecutor
                 RoundTipLeading: seed.RoundTipLeading,
                 RoundTipTrailing: seed.RoundTipTrailing,
                 CornerLeMeters: seed.CornerLeMeters,
-                CornerTeMeters: seed.CornerTeMeters);
+                CornerTeMeters: seed.CornerTeMeters,
+                RootChordIsTarget: seed.RootChordIsTarget);
 
             var outcome = session.Seed(req, opId);
             var est = WingEstimates.From(session.Snapshot().Source, "accepted", 0);
+            string chordMiss = seed.RootChordIsTarget && seed.RootChordMeters is { } targetRc &&
+                Math.Abs(est.RootChordMeters * 1000.0 - targetRc * 1000.0) >= 0.05
+                ? string.Create(CultureInfo.InvariantCulture, $" Root chord {est.RootChordMeters * 1000.0:0.0} mm missed target {targetRc * 1000.0:0.0} mm.") // COPY-2669
+                : "";
             string receipt = string.Create(CultureInfo.InvariantCulture,
-                $"Seeded {outcome.Brief.DisciplinePresetId} revision r{outcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).");
+                $"Seeded {outcome.Brief.DisciplinePresetId} revision r{outcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).{chordMiss}");
             return new StudioCommandOutcome(
                 true, true, "seed", receipt,
                 AcceptedId: outcome.AcceptedId, SurfaceHash: outcome.SurfaceHash, RequestedLens: "Foil");

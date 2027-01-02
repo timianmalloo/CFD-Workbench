@@ -25,6 +25,7 @@ namespace CfdWorkbench.Cli;
 internal static class WingGoalSeekVerb
 {
     internal const int MaxJsonBytes = 4_194_304;
+    internal static int PromptReadsForTest;
     private static readonly JsonSerializerOptions PrettyJson = new(JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" };
     private static readonly JsonDocumentOptions StrictJsonOptions = new()
     {
@@ -154,17 +155,27 @@ internal static class WingGoalSeekVerb
         public bool HasAnyFlag;
         public List<PromptNumber> PromptNumbers { get; } = [];
         public bool HasPromptFlag => fromPrompt.Count > 0;
+        public bool HasPromptChange => fromPrompt.Count > 0 || limits.Count > 0 || rounding is not null || hasShape;
+        private bool hasShape;
         private readonly HashSet<string> typed = []; private readonly Dictionary<string, string> fromPrompt = []; private readonly List<double> promptSpeeds = [];
         private enum BoundKind { Target, Upper, Lower, Range }
         private sealed record FlagRow(string Flag, string? BlockedBy, WingBriefField? Field, WingLimitKind? Limit, WingNumberUse? Use, string UnitClass, BoundKind[] Bounds, Func<WingRequestReading, int, double> Value, Action<BriefFlagAccumulator, double> Set, Func<WingDesignBrief, string> Saved);
+        private static double SpanMeters(WingRequestReading r, int i) =>
+            (r.Unused?.Cause != WingUnusedCause.OutOfRange || Regex.IsMatch(r.Words, @"\bmm\b|millimet", RegexOptions.IgnoreCase) ? r.Values[i] / 1000.0 : Regex.IsMatch(r.Words, @"\bcm\b|centimet", RegexOptions.IgnoreCase) ? r.Values[i] / 100.0 : Regex.IsMatch(r.Words, @"\b(?:in|inch(?:es)?)\b|″", RegexOptions.IgnoreCase) ? r.Values[i] * 0.0254 : Regex.IsMatch(r.Words, @"\b(?:ft|feet|foot)\b", RegexOptions.IgnoreCase) ? r.Values[i] * 0.3048 : r.Values[i])
+            - (r.Unused?.Cause != WingUnusedCause.OutOfRange && r.Relation == WingLimitRelation.Below ? 0.001 : 0);
+        private static double AreaValueCm2(WingRequestReading r, int i) =>
+            (r.Unused?.Cause != WingUnusedCause.OutOfRange ? r.Values[i] : Regex.IsMatch(r.Words, @"\bm(?:\s*[²^]2?|2\b)|\bsq(?:uare|\.)?\s*m", RegexOptions.IgnoreCase) ? r.Values[i] * 10_000.0 : Regex.IsMatch(r.Words, @"\bin(?:ch(?:es)?)?\s*[²^2]|\bsq(?:uare|\.)?\s*in", RegexOptions.IgnoreCase) ? r.Values[i] * 6.4516 : r.Values[i])
+            + (r.Unused?.Cause != WingUnusedCause.OutOfRange ? r.Relation == WingLimitRelation.Below ? -1.0 : r.Relation == WingLimitRelation.Above ? 1.0 : 0.0 : 0.0);
+        private static double TaperValue(WingRequestReading r, int i) =>
+            r.Values[i] / 100.0 - (r.Unused?.Cause != WingUnusedCause.OutOfRange && r.Relation == WingLimitRelation.Below ? 0.001 : 0.0);
         private static readonly FlagRow[] FlagTable = [
             new("--mass-kg", "--load-n", WingBriefField.RiderMass, null, null, "Mass", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.MassKg = v, s => Fmt(s.LoadN) + " N"),
             new("--kit-kg", "--load-n", WingBriefField.KitMass, null, null, "Mass", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.KitKg = v, s => Fmt(s.LoadN) + " N"),
             new("--speeds-kn", null, null, null, WingNumberUse.Speed, "Speed", [BoundKind.Target, BoundKind.Range], (r, i) => r.Values[i], (a, v) => a.promptSpeeds.Add(v), s => string.Join(",", s.OperatingTargets.Select(t => Fmt(t.SpeedKn))) + " kn"),
             new("--depth-m", null, WingBriefField.Depth, null, null, "Length", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.DepthM = v, s => Fmt(s.DepthM) + " m"),
-            new("--max-span-m", null, null, WingLimitKind.Span, null, "Length", [BoundKind.Target, BoundKind.Upper], (r, i) => (r.Unused?.Cause != WingUnusedCause.OutOfRange || Regex.IsMatch(r.Words, @"\bmm\b|millimet", RegexOptions.IgnoreCase) ? r.Values[i] / 1000.0 : Regex.IsMatch(r.Words, @"\bcm\b|centimet", RegexOptions.IgnoreCase) ? r.Values[i] / 100.0 : Regex.IsMatch(r.Words, @"\b(?:in|inch(?:es)?)\b|″", RegexOptions.IgnoreCase) ? r.Values[i] * 0.0254 : Regex.IsMatch(r.Words, @"\b(?:ft|feet|foot)\b", RegexOptions.IgnoreCase) ? r.Values[i] * 0.3048 : r.Values[i]) - (r.Unused?.Cause != WingUnusedCause.OutOfRange && r.Relation == WingLimitRelation.Below ? 0.001 : 0), (a, v) => a.MaxSpanM = v, s => Fmt(s.MaxSpanM) + " m"),
-            new("--area-cm2", null, null, WingLimitKind.Area, null, "Area", [BoundKind.Target], (r, i) => r.Unused?.Cause != WingUnusedCause.OutOfRange ? r.Values[i] : Regex.IsMatch(r.Words, @"\bm(?:\s*[²^]2?|2\b)|\bsq(?:uare|\.)?\s*m", RegexOptions.IgnoreCase) ? r.Values[i] * 10_000.0 : Regex.IsMatch(r.Words, @"\bin(?:ch(?:es)?)?\s*[²^2]|\bsq(?:uare|\.)?\s*in", RegexOptions.IgnoreCase) ? r.Values[i] * 6.4516 : r.Values[i], (a, v) => a.AreaCm2 = v, s => Fmt(s.TargetAreaM2 * 1e4) + " cm2"),
-            new("--taper", null, null, WingLimitKind.TipChordRatio, null, "Percent", [BoundKind.Target], (r, i) => r.Values[i] / 100.0, (a, v) => a.Taper = v, s => Fmt(s.EstimatedTaper)),
+            new("--max-span-m", null, null, WingLimitKind.Span, null, "Length", [BoundKind.Target, BoundKind.Upper, BoundKind.Range], SpanMeters, (a, v) => a.MaxSpanM = v, s => Fmt(s.MaxSpanM) + " m"),
+            new("--area-cm2", null, null, WingLimitKind.Area, null, "Area", [BoundKind.Target, BoundKind.Upper, BoundKind.Lower, BoundKind.Range], AreaValueCm2, (a, v) => a.AreaCm2 = v, s => Fmt(s.TargetAreaM2 * 1e4) + " cm2"),
+            new("--taper", null, null, WingLimitKind.TipChordRatio, null, "Percent", [BoundKind.Target, BoundKind.Upper, BoundKind.Range], TaperValue, (a, v) => a.Taper = v, s => Fmt(s.EstimatedTaper)),
             new("--water", null, null, null, WingNumberUse.LoadOrWater, "WaterKind", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.WaterKind = v == 0 ? "fresh" : "salt", s => (s.Water.SalinityGPerKg == 0 ? "fresh" : "salt") + " water"),
             new("--water-temp", null, WingBriefField.WaterTemperature, null, null, "Temperature", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.TemperatureC = v, s => Fmt(s.Water.TemperatureC) + " C")];
 
@@ -216,14 +227,20 @@ internal static class WingGoalSeekVerb
         /// </summary>
         public static WingDesignBrief WithItsWords(WingDesignBrief stored)
         {
-            var words = new BriefFlagAccumulator { RawUserPrompt = stored.RawUserPrompt };
+            var words = new BriefFlagAccumulator { Discipline = stored.Discipline, RawUserPrompt = stored.RawUserPrompt };
             if (!string.IsNullOrWhiteSpace(stored.RawUserPrompt))
             {
                 try { words.ReadPrompt(stored.RawUserPrompt); }
                 catch (ContractError) { return stored with { StatedLimits = [] }; }
             }
-            bool Replaced(double? said, double value) => said is { } own && Math.Abs(own / value - 1) > 1e-9;
-            bool span = Replaced(words.MaxSpanM, stored.MaxSpanM), area = Replaced(words.AreaCm2 / 1e4, stored.TargetAreaM2), taper = Replaced(words.Taper, stored.EstimatedTaper);
+            var preset = DisciplinePresets.ResolvePurpose(stored.Discipline).Preset;
+            double expectedSpan = words.PlannedSpanM(preset, stored.TargetAreaM2);
+            double expectedArea = words.AreaCm2.HasValue ? words.AreaCm2.Value / 1e4 : preset.TargetAreaSquareMeters;
+            double expectedTaper = words.Taper ?? WingBriefCompiler.DefaultWorkedTaper;
+            bool Replaced(double expected, double actual) => Math.Abs(expected / actual - 1) > 1e-6;
+            bool span = Replaced(expectedSpan, stored.MaxSpanM);
+            bool area = Replaced(expectedArea, stored.TargetAreaM2);
+            bool taper = Replaced(expectedTaper, stored.EstimatedTaper);
             bool sameSpeeds = words.statedSpeeds is { Length: > 0 } read && read.Order().SequenceEqual(stored.OperatingTargets.Select(t => t.SpeedKn).Order());
             return stored with
             {
@@ -234,6 +251,33 @@ internal static class WingGoalSeekVerb
                 StatedSpeedsKn = sameSpeeds ? words.statedSpeeds : null,
                 RequiredSpeedsKn = sameSpeeds ? words.requiredSpeeds : null
             };
+        }
+
+        private double PlannedSpanM(DisciplinePreset preset, double effectiveAreaM2)
+        {
+            if (MaxSpanM is { } explicitSpan) return explicitSpan;
+            double span = preset.MaxSpanMeters;
+            var spanLowers = limits.Where(l => l.Kind == WingLimitKind.Span && l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).ToArray();
+            if (spanLowers.Length > 0)
+            {
+                double needM = spanLowers.Max(l => (l.Value + (l.Relation == WingLimitRelation.Above ? 2.0 : 1.0)) / 1000.0);
+                if (needM > span) span = Math.Min(RecipeSeeder.MaxSpanMeters, needM);
+            }
+            var arLimits = limits.Where(l => l.Kind == WingLimitKind.AspectRatio).ToArray();
+            if (arLimits.Length > 0)
+            {
+                double? lo = arLimits.Where(l => l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(l => (double?)l.Value + (l.Relation == WingLimitRelation.Above ? 0.02 : 0.01)).Max();
+                double? hi = arLimits.Where(l => l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(l => (double?)l.Value - (l.Relation == WingLimitRelation.Below ? 0.02 : 0.01)).Min();
+                double? about = arLimits.FirstOrDefault(l => l.Relation == WingLimitRelation.About)?.Value;
+                double? targetAr = lo.HasValue && hi.HasValue ? 0.5 * (lo.Value + hi.Value) : about ?? lo ?? hi;
+                if (targetAr is > 0)
+                {
+                    double arSpan = Math.Sqrt(effectiveAreaM2 * targetAr.Value);
+                    if (arSpan > span || arSpan < 0.8 * span)
+                        span = Math.Clamp(arSpan, RecipeSeeder.MinSpanMeters, RecipeSeeder.MaxSpanMeters);
+                }
+            }
+            return span;
         }
 
         public void ReadWater(string? prompt, WingDesignBrief? saved = null)
@@ -276,9 +320,10 @@ internal static class WingGoalSeekVerb
                 await writer.WriteLineAsync($"Possible temperature not used for water: '{unownedTemperature}'. Write 'water at 18 C' to state it.");
         }
 
-        public void ReadPrompt(string? prompt, WingDesignBrief? saved = null, bool byok = false)
+        public void ReadPrompt(string? prompt, WingDesignBrief? saved = null, bool byok = false, bool replacingStrategy = false)
         {
             if (string.IsNullOrWhiteSpace(prompt)) { ReadWater(prompt, saved); return; }
+            Interlocked.Increment(ref PromptReadsForTest);
             if (saved is not null && (saved.Water is null || saved.Water != WaterTable.At(saved.Water.TemperatureC, saved.Water.SalinityGPerKg))) throw new ContractError("WING-ARTIFACT-INVALID", "The saved water does not match the ITTC table. Compile the brief again.");
             var request = WingRequestReader.ReadRest(prompt);
             bool readKind = !typed.Contains("--water"), readTemp = !typed.Contains("--water-temp");
@@ -295,6 +340,8 @@ internal static class WingGoalSeekVerb
             string? waterTempQuote = waterWords.Temperature is { } rawWt && waterInput.IndexOf(rawWt, StringComparison.Ordinal) is >= 0 and int wtIdx ? prompt.Substring(wtIdx, rawWt.Length).Trim() : waterWords.Temperature;
             List<WingRequestReading> readings = [.. request.Readings, .. !readKind ? StudioBriefExtractor.WaterKindWords(prompt).Select(w => new WingRequestReading(w, WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [0.0], null, "WaterKind")) : waterKind is not null ? [new WingRequestReading(waterWords.Kind ?? $"{waterKind} water", WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [waterKind == "fresh" ? 0.0 : OperatingPoints.SaltSalinityGPerKg], null, "WaterKind")] : []];
             bool hasRider = MassKg.HasValue || request.Readings.Any(r => Classify(request, r) is (WingBriefField.RiderMass, _, _, _, BoundKind.Target, true));
+            bool compactArea = StudioBriefExtractor.PrefersCompactArea(prompt);
+            string strategyNote = replacingStrategy ? "; replaces the saved strategy" : "";
             foreach (var reading in readings)
             {
                 if (!readTemp && reading.Unused?.Word != "air" && (reading.UnitClass == "Temperature" || reading.UnitClass is "None" or "Other" && Regex.IsMatch(reading.Words, @"\d\s*(?:°\s*|deg(?:rees?|\.)?\s*)?(?:Fahrenheit|Kelvin|(?-i:[FK])|(?<=\d)f)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(reading.Words, @"\bair\b", RegexOptions.IgnoreCase)))
@@ -303,25 +350,73 @@ internal static class WingGoalSeekVerb
                 var r = isWaterTemp ? reading with { Use = WingNumberUse.LoadOrWater, Unused = null, UnitClass = "Temperature", Values = [waterTempC!.Value] } : reading;
                 if (r.Unused is not null && r.Values is [var gullValue] && WingArch.DrawsHeight(prompt, gullValue) is { } gullOk)
                 {
-                    if (gullOk) Notice(r.Words, true, "--prompt", string.Create(CultureInfo.InvariantCulture, $"used: the gull rises to {100 * WingArch.GullCrest:0.#} % of the half span at the leading edge"), byok);
-                    else Notice(r.Words, false, null, string.Create(CultureInfo.InvariantCulture, $"not used: Workbench draws one gull ({100 * WingArch.GullCrest:0.#} % of the half span); another height cannot be set yet."), byok);
+                    if (gullOk) Notice(r.Words, true, "--prompt", string.Create(CultureInfo.InvariantCulture, $"used: the gull rises to {100 * WingArch.GullCrest:0.#} % of the half span at the leading edge"), byok); // COPY-2664
+                    else Notice(r.Words, false, null, string.Create(CultureInfo.InvariantCulture, $"not used: Workbench draws one gull ({100 * WingArch.GullCrest:0.#} % of the half span); another height cannot be set yet."), byok); // COPY-2665
                     continue;
                 }
                 var (field, limit, use, unitClass, bound, ok) = Classify(request, r);
                 if (!ok) { Notice(r.Words, false, null, "not used: " + UnusedReason(r.Unused!), byok); continue; }
+                if (use == WingNumberUse.Rounding)
+                {
+                    if (r.Unused?.Cause == WingUnusedCause.OutOfRange)
+                        Notice(r.Words, false, null, "not used: no foil has this value.", byok);
+                    else
+                        Notice(r.Words, true, "--prompt", "used in the corners of the tip" + strategyNote, byok); // COPY-2666
+                    continue;
+                }
                 var row = FlagTable.FirstOrDefault(x => x.UnitClass == unitClass && x.Bounds.Contains(bound) && (x.Field is not null && x.Field == field || x.Limit is not null && x.Limit == limit || x.Use is not null && x.Use == use));
-                if (row is null) { Notice(r.Words, false, null, "not used: " + NoRowReason(field, limit, use, bound), byok); continue; }
+                if (row is null)
+                {
+                    if (limit is WingLimitKind.Span or WingLimitKind.TipChordRatio or WingLimitKind.TipChord or WingLimitKind.RootChord or WingLimitKind.AspectRatio)
+                    {
+                        string? limitBlocker = limit switch
+                        {
+                            WingLimitKind.Span => typed.Contains("--max-span-m") ? "--max-span-m" : null,
+                            WingLimitKind.TipChord or WingLimitKind.TipChordRatio => typed.Contains("--taper") ? "--taper" : null,
+                            WingLimitKind.AspectRatio => typed.Contains("--max-span-m") ? "--max-span-m" : typed.Contains("--area-cm2") ? "--area-cm2" : null,
+                            _ => null
+                        };
+                        if (limitBlocker is not null) { Notice(r.Words, false, limitBlocker, $"not used: your {limitBlocker} counts", byok); continue; }
+                        if (r.Unused?.Cause == WingUnusedCause.OutOfRange)
+                            throw new ContractError("WING-BRIEF-INVALID", $"Value in \"{r.Words}\" is outside the admitted range.");
+                        var matched = request.Limits.Where(l => l.Kind == limit && l.Quote == r.Words).ToArray();
+                        if (matched.Length > 0)
+                        {
+                            limits.AddRange(matched);
+                            Notice(r.Words, true, "--prompt", "used in the wing size" + strategyNote, byok); // COPY-2668
+                            continue;
+                        }
+                    }
+                    Notice(r.Words, false, null, "not used: " + NoRowReason(field, limit, use, bound), byok); continue;
+                }
                 if ((typed.Contains(row.Flag) ? row.Flag : row.BlockedBy is not null && typed.Contains(row.BlockedBy) ? row.BlockedBy : null) is { } blocker) { Notice(r.Words, false, blocker, $"not used: your {blocker} counts", byok); continue; }
                 string? skip = row.Flag == "--water-temp" && !isWaterTemp ? "the temperature is not owned by water." : row.Flag == "--kit-kg" && !hasRider ? "--kit-kg needs --mass-kg or a rider mass." : row.Flag != "--speeds-kn" && fromPrompt.ContainsKey(row.Flag) ? $"{row.Flag} was already set from the prompt." : null;
                 if (skip is not null) { Notice(r.Words, false, null, "not used: " + skip, byok); continue; }
                 fromPrompt[row.Flag] = fromPrompt.TryGetValue(row.Flag, out string? prev) ? $"{prev}; {r.Words}" : r.Words;
                 string extra = (row.Flag == "--speeds-kn" && Regex.IsMatch(r.Words, @"\bcruis", RegexOptions.IgnoreCase) ? "; this command does not weigh it as cruise" : "") + (saved is not null ? $"; replaces {row.Saved(saved)} of the saved brief" : "");
-                string[] vals = new string[r.Values.Count];
-                for (int i = 0; i < r.Values.Count; i++) { double v = row.Value(r, i); row.Set(this, v); vals[i] = row.Flag == "--water" ? (v == 0 ? "fresh" : "salt") : Fmt(v); }
-                if (row.Limit is { } usedLimit && !(usedLimit == WingLimitKind.Span && r.Relation == WingLimitRelation.AtMost) &&
-                    request.Limits.FirstOrDefault(l => l.Kind == usedLimit && l.Quote == r.Words) is { } matchedLimit)
-                    limits.Add(matchedLimit);
-                Notice(r.Words, true, "--prompt", $"used as {row.Flag} {string.Join(",", vals)}{extra}", byok);
+                string formattedVals;
+                if (bound == BoundKind.Range && row.Limit is not null)
+                {
+                    double v0 = row.Value(r, 0), v1 = row.Value(r, 1);
+                    double lo = Math.Min(v0, v1), hi = Math.Max(v0, v1);
+                    double chosen = row.Limit switch
+                    {
+                        WingLimitKind.Span => hi,
+                        WingLimitKind.Area => Math.Round(lo + (compactArea ? 0.35 : 0.5) * (hi - lo), 1),
+                        _ => 0.5 * (lo + hi)
+                    };
+                    row.Set(this, chosen);
+                    formattedVals = Fmt(chosen);
+                }
+                else
+                {
+                    string[] vals = new string[r.Values.Count];
+                    for (int i = 0; i < r.Values.Count; i++) { double v = row.Value(r, i); row.Set(this, v); vals[i] = row.Flag == "--water" ? (v == 0 ? "fresh" : "salt") : Fmt(v); }
+                    formattedVals = string.Join(",", vals);
+                }
+                if (row.Limit is { } usedLimit && !(usedLimit == WingLimitKind.Span && bound != BoundKind.Range && r.Relation == WingLimitRelation.AtMost))
+                    limits.AddRange(request.Limits.Where(l => l.Kind == usedLimit && l.Quote == r.Words));
+                Notice(r.Words, true, "--prompt", $"used as {row.Flag} {formattedVals}{extra}", byok);
             }
             if (promptSpeeds.Count > 0)
             {
@@ -330,15 +425,22 @@ internal static class WingGoalSeekVerb
                 range = request.SpeedRange;
                 requiredSpeeds = [.. request.Speeds.Where(s => s.Required).Select(s => s.SpeedKn)];
             }
-            if (request.Rounding is { LeadingMinMm: null, TrailingMinMm: null } roundWish)
+            if (request.Rounding is { } roundWish)
             {
                 rounding = roundWish;
-                Notice(roundWish.Quote, true, "--prompt", "used in the corners of the tip", byok);
+                if (roundWish.LeadingMinMm is null && roundWish.TrailingMinMm is null)
+                    Notice(roundWish.Quote, true, "--prompt", "used in the corners of the tip" + strategyNote, byok); // COPY-2666
             }
             if (WingOutlineWords.OutlineIn(prompt, request.Wishes) is { Count: > 0 } outline)
-                Notice(string.Join("; ", outline), true, "--prompt", "used as outline: Sheared Ellipse Carve (sheared ellipse)", byok);
+            {
+                hasShape = true;
+                Notice(string.Join("; ", outline), true, "--prompt", "used as outline: Sheared Ellipse Carve (sheared ellipse)" + strategyNote, byok); // COPY-2662
+            }
             if (WingOutlineWords.GullIn(prompt, request.Wishes) is { Count: > 0 } gull)
-                Notice(string.Join("; ", gull), true, "--prompt", string.Create(CultureInfo.InvariantCulture, $"used as arch: gull ({100 * WingArch.GullCrest:0.#} % crest, {100 * WingArch.GullTipDrop:0.#} % tip droop)"), byok);
+            {
+                hasShape = true;
+                Notice(string.Join("; ", gull), true, "--prompt", string.Create(CultureInfo.InvariantCulture, $"used as arch: gull ({100 * WingArch.GullCrest:0.#} % crest, {100 * WingArch.GullTipDrop:0.#} % tip droop){strategyNote}"), byok); // COPY-2663
+            }
             foreach (var q in request.Numbers.Where(n => n.Unused?.Word == "quotation")) Notice(q.Text, false, null, "not used: it is a quotation.", byok);
             unownedTemperature = null;
         }
@@ -367,7 +469,8 @@ internal static class WingGoalSeekVerb
             WingUnusedCause.TwoValues => "more than one value was stated, so Workbench does not choose.", WingUnusedCause.Conflict => "the words beside it can be read in more than one way.", WingUnusedCause.Wind => "it is a wind or a current, not a foil speed.",
             WingUnusedCause.NoQuantity => "the words do not say what it measures.", WingUnusedCause.NoUnit => "it has no unit.", WingUnusedCause.Replaced => "replaced by your later words.", WingUnusedCause.SameValue => "the same value is stated in another unit.",
             WingUnusedCause.OtherValue => "another value is stated for it.", WingUnusedCause.Notation => "its comma, blank, or fraction can be read in two ways.", WingUnusedCause.Tolerance => "it is a tolerance, not a size.",
-            WingUnusedCause.UpperRadius or WingUnusedCause.RangeEnd => "this command has no flag for tip rounding.", WingUnusedCause.UnknownWord => u.Word is { } w ? $"Workbench does not know what '{w}' does to the value." : "the words beside it are unknown.",
+            WingUnusedCause.UpperRadius => "only a least radius is measured.",
+            WingUnusedCause.RangeEnd => "only the lower end is measured.", WingUnusedCause.UnknownWord => u.Word is { } w ? $"Workbench does not know what '{w}' does to the value." : "the words beside it are unknown.",
             WingUnusedCause.TurnedAway => u.Word is { } w ? $"your word '{w}' turns it away." : "your words turn it away.", WingUnusedCause.OtherThing => u.Word is { } w ? $"it is read as a value of the {w}." : "it belongs to something else.", _ => "this command does not use it."
         };
         public WingDesignBrief CompileBrief(WingDesignBrief saved)
@@ -395,6 +498,13 @@ internal static class WingGoalSeekVerb
             if (TemperatureC is < 0 or > 50) throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 °C.");
             var targets = speedsOverride ?? ParseSpeedList(SpeedsRaw!);
             double? targetAreaM2 = areaM2Override ?? (AreaCm2.HasValue ? AreaCm2.Value / 10_000.0 : null);
+            double? effectiveMaxSpanM = MaxSpanM;
+            if (effectiveMaxSpanM is null && limits.Any(l => l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio))
+            {
+                var preset = DisciplinePresets.ResolvePurpose(Discipline).Preset;
+                double planned = PlannedSpanM(preset, targetAreaM2 ?? preset.TargetAreaSquareMeters);
+                if (Math.Abs(planned - preset.MaxSpanMeters) > 1e-9) effectiveMaxSpanM = planned;
+            }
 
             return WingBriefCompiler.Compile(new WingBriefRequest(
                 Discipline: Discipline,
@@ -403,7 +513,7 @@ internal static class WingGoalSeekVerb
                 KitKg: KitKg,
                 SpeedsKn: targets,
                 DepthM: DepthM,
-                MaxSpanM: MaxSpanM,
+                MaxSpanM: effectiveMaxSpanM,
                 TargetAreaM2: targetAreaM2,
                 FuselageMm: FuselageMm,
                 TeFloorMm: TeFloorMm,
@@ -614,8 +724,8 @@ internal static class WingGoalSeekVerb
             if (!string.IsNullOrWhiteSpace(briefPath) || briefFlags.HasAnyFlag)
                 throw new ContractError("WING-GOALSEEK-INVALID", "Specify either --strategy or --brief/brief flags, not both.");
             strategy = await ReadAndVerifyStrategyAsync(strategyPath, cancellation);
-            briefFlags.ReadPrompt(briefFlags.RawUserPrompt, strategy.Brief);
-            if (briefFlags.HasPromptFlag)
+            briefFlags.ReadPrompt(briefFlags.RawUserPrompt, strategy.Brief, replacingStrategy: true);
+            if (briefFlags.HasPromptChange)
                 strategy = new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(
                     briefFlags.CompileBrief(strategy.Brief), candidatesFlag ? candidates : strategy.Candidates.Count,
                     stationsFlag ? stations : strategy.Candidates.FirstOrDefault()?.Stations.Count ?? stations, strategy.Seed, cancellation);
@@ -1193,8 +1303,19 @@ internal static class WingGoalSeekVerb
             }
             var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
             string? newPrompt = strategyPrompt ?? briefFlags.RawUserPrompt;
-            if (applyPrompt) { briefFlags.ReadPrompt(newPrompt, loadedBrief, byok); if (briefFlags.HasPromptFlag) return briefFlags.CompileBrief(loadedBrief); }
-            else briefFlags.ReadWater(newPrompt, loadedBrief);
+            if (applyPrompt)
+            {
+                if (string.IsNullOrWhiteSpace(newPrompt))
+                {
+                    briefFlags.ReadWater(null, loadedBrief);
+                    return BriefFlagAccumulator.WithItsWords(loadedBrief);
+                }
+                briefFlags.ReadPrompt(newPrompt, loadedBrief, byok);
+                return briefFlags.HasPromptChange
+                    ? briefFlags.CompileBrief(loadedBrief)
+                    : loadedBrief with { RawUserPrompt = newPrompt };
+            }
+            briefFlags.ReadWater(newPrompt, loadedBrief);
             return BriefFlagAccumulator.WithItsWords(!string.IsNullOrWhiteSpace(newPrompt)
                 ? loadedBrief with { RawUserPrompt = newPrompt }
                 : loadedBrief);

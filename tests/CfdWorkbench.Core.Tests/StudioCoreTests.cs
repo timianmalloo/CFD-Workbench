@@ -119,6 +119,7 @@ internal static class StudioCoreTests
         Check("Studio_SeedMaxSpan_EnforcesStatedUpperBoundAcrossPresets", TestSeedMaxSpanEnforcement);
         Check("Studio_BriefExtractor_PlainEnglishDisciplinesConstraintsAndSeedCommand", TestBriefExtractorAndSeedCompiler);
         Check("Studio_Fr360_OfflinePresetCarriesReadTargetsAndNamesUnused", TestFr360OfflinePresetTargets);
+        Check("Studio_Fr360_RootChordTargetMetOrNamedMissed", TestFr360RootChordTargetMetOrNamedMissed);
         Check("Studio_SlashEdit_PlanformParityDualRailDeltaAndFlagValidation", TestSlashEditPlanformParityAndSiblings);
         Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
         Check("Studio_BriefExtractor_AWishForStiffnessIsNoNumber", TestStiffnessWish);
@@ -947,7 +948,7 @@ internal static class StudioCoreTests
         var est = WingEstimates.From(source, "check", 0);
         double taper = est.TipChordBeforeRoundingMeters / est.RootChordMeters;
         Must(Math.Abs(taper - 0.20) <= 0.015, $"FR-360 tip share lost on seeded wing: got {taper:0.###} ({seedCmd})");
-        Must(est.RootChordMeters <= 0.116, $"FR-360 root chord lost on seeded wing: got {est.RootChordMeters * 1000:0.0} mm");
+        Must(Math.Abs(est.RootChordMeters * 1000.0 - 115.0) < 0.05, $"FR-360 root chord target missed on seeded wing: expected 115.0 mm, got {est.RootChordMeters * 1000:0.0} mm");
         Must(est.OverallSpanMeters < 0.92, $"FR-360 strict span violated: got {est.OverallSpanMeters * 1000:0.0} mm");
         var corners = TipCornerState.Of(source);
         Must(corners is { LeadingRadiusMeters: > 0, TrailingRadiusMeters: > 0 }, $"FR-360 rounding lost on seeded wing: {corners}");
@@ -967,6 +968,33 @@ internal static class StudioCoreTests
         Must(out2.Succeeded, $"Seed2 failed: {out2.ReceiptLine}");
         var corners2 = TipCornerState.Of(session2.Snapshot().Source);
         Must(corners2 is { LeadingRadiusMeters: >= 0.00199, TrailingRadiusMeters: >= 0.00199 }, $"FR-360 explicit 2mm radii lost: {corners2}");
+    }
+
+    private static void TestFr360RootChordTargetMetOrNamedMissed()
+    {
+        // 1. Feasible larger root-chord target (140 mm) must be met to the printed digit (not treated as a soft ceiling yielding ~115 mm).
+        const string largeRcPrompt = "surf wing, 90 kg rider, 10 to 20 kn, area 850 cm2, span under 920 mm, root chord 140 mm, tip chord 20% of root";
+        var ex = StudioBriefExtractor.ExtractFromPlainText(largeRcPrompt);
+        var comp = StudioBriefExtractor.CompileOfflinePreset(ex.Document, ex.Request, acknowledgeFlagged: true, rawText: largeRcPrompt);
+        var parsed = StudioSlashCommandParser.Parse(comp.Command);
+        Must(parsed.IsValid && parsed.Command is StudioSlashCommand.Seed, parsed.ErrorMessage ?? $"Failed to parse '{comp.Command}'");
+        using var session = new AuthoringSession();
+        var outcome = StudioEditExecutor.ExecuteCommand(session, parsed.Command!);
+        Must(outcome.Succeeded, $"Seed failed: {outcome.ReceiptLine}");
+        var est = WingEstimates.From(session.Snapshot().Source, "check", 0);
+        Must(Math.Abs(est.RootChordMeters * 1000.0 - 140.0) < 0.05,
+            $"FR-360 root chord target 140 mm became a soft ceiling: built {est.RootChordMeters * 1000:0.0} mm");
+
+        // 2. Impossible root-chord target (22 mm at taper 0.2 -> TipChord floor forces >= 25 mm) must be named as missed.
+        var impossible = StudioSlashCommandParser.Parse("/seed wingfoil-surf --max-span 900mm --area 850cm2 --taper 0.2 --root-chord 22mm --acknowledge-flagged");
+        Must(impossible.IsValid && impossible.Command is StudioSlashCommand.Seed, impossible.ErrorMessage ?? "parse failed");
+        using var session2 = new AuthoringSession();
+        var out2 = StudioEditExecutor.ExecuteCommand(session2, impossible.Command!);
+        Must(out2.Succeeded, $"Seed2 failed: {out2.ReceiptLine}");
+        var est2 = WingEstimates.From(session2.Snapshot().Source, "check", 0);
+        bool met2 = Math.Abs(est2.RootChordMeters * 1000.0 - 22.0) < 0.05;
+        Must(!met2 && out2.ReceiptLine.Contains("root chord", StringComparison.OrdinalIgnoreCase) && out2.ReceiptLine.Contains("22", StringComparison.Ordinal),
+            $"FR-360 missed root chord target was not named in receipt: built {est2.RootChordMeters * 1000:0.0} mm, receipt='{out2.ReceiptLine}'");
     }
 
     private static void TestSlashEditPlanformParityAndSiblings()
