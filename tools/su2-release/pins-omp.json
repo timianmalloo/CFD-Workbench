@@ -1,12 +1,12 @@
 {
   "version": "8.5.0",
   "commit": "12eb826f049ef7f67df974dfcb44cf36ee07c0f8",
-  "proven_run": null,
+  "proven_run": 53317068373,
   "build_script": "docs/proof/su2-build-omp/build.sh",
   "build_script_sha256": "ea7d08968123c0b0b871a230ae4513cfeb008221d10f87779d1105fdda477c4d",
   "archives": {
-    "su2-8.5.0-omp-x86_64.tar.gz": null,
-    "su2-8.5.0-omp-aarch64.tar.gz": null
+    "su2-8.5.0-omp-x86_64.tar.gz": "f2d23bbae613e14400313a75c2eed2f9eed2b59aef81ba144d39bdcaec2170b5",
+    "su2-8.5.0-omp-aarch64.tar.gz": "d4e223e058b2adac7d737c89bc73b6b66a0750185bb541437c8421683eb97fda"
   },
   "source_exclude": [
     "externals/metis",
@@ -21,7 +21,7 @@
     "subprojects/MLPCpp"
   ],
   "su2_cfd_sha256": {
-    "su2-8.5.0-omp-x86_64.tar.gz": null,
-    "su2-8.5.0-omp-aarch64.tar.gz": null
+    "su2-8.5.0-omp-x86_64.tar.gz": "b4f9d5580237a3f7ae584b6dc3f6b2e51967d7a92b8c619b01eacf0266a24e57",
+    "su2-8.5.0-omp-aarch64.tar.gz": "e29961fa3643838c9e9d8b482d12acc721f311f63e8220ffc44e280fb69ec3dc"
   }
 }

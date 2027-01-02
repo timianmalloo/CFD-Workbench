@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T15:18:35Z",
+  "generated": "2027-01-02T15:41:46Z",
   "audit": [
     {
       "actor": null,
@@ -64363,6 +64363,25 @@ window.AUDIT_DATA = {
       "done_when": "recipe adds the include directory, siblings checked, tests green, committed",
       "started_at": "2027-01-02T15:17:32Z",
       "duration_seconds": 63.0
+    },
+    {
+      "id": "al-01MBBH0TD7QV4R6SZCG0Q7R8AX",
+      "shortname": "su2-release-pins",
+      "datetime": "2027-01-02T15:41:46Z",
+      "session": "su2-release2",
+      "prompt": "Coordinator: trial 53317068373 is green; check its hashes in the logs, pin them, record the result and its limits.",
+      "summary": "archive and SU2_CFD hashes pinned from the logs of both processors; no set file changed, so no further trial",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "The release refuses any build that differs from the proven one",
+      "done_when": "pins filled and checked against the logs, proof page updated, tests and check-docs green, committed",
+      "started_at": "2027-01-02T15:41:02Z",
+      "duration_seconds": 44.0
     }
   ],
   "changes": [

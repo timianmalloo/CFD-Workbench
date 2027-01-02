@@ -19,15 +19,15 @@ hand step, after all eight below. `TAG` is the draft's tag (`su2-8.5.0-omp-<run 
 `LIST` the file of private words outside the repository (one word of 3 characters or more on each line; it stays on
 this computer and is never put on GitHub), `RECEIPT` a file outside the repository and outside `.tmp-draft`.
 Run in the repository, in Git bash.
-**No draft exists yet; none of these commands has been run on one.**
+**No draft exists yet; none of these commands has been run on one.** When all eight hold, publish with
+`gh release edit TAG --draft=false`.
 
 ## Before the draft can exist
 
 - The workflow file is on main: GitHub starts a `workflow_dispatch` workflow only from there.
-- **First run (trial):** `gh workflow run su2-release.yml --ref main`. The pins are empty, so it builds, proves
-  the offline build and writes no set. Put `archive_sha256` and `su2_cfd_sha256` of both `build.json` prints
-  into `tools/su2-release/pins-omp.json`, set `proven_run`, and join that change.
-- **Second run:** the same command writes the draft.
+- The pins in `tools/su2-release/pins-omp.json` are those of trial run 53317068373. Then the draft:
+  `gh workflow run su2-release.yml --ref main`. A build that differs from a pin is refused. A change of `build.sh`
+  or of the pinned packages needs a new trial first.
 
 ## The eight
 

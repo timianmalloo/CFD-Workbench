@@ -90,10 +90,10 @@ The HDF Group's own list is <https://github.com/HDFGroup/cve_hdf5> (not read her
   (`Su2CaseEmitter.cs`). It never reads a CGNS file.
 - **Done:** one SU2 option, `-Denable-cgns=false`, takes CGNS and HDF5 out of the programs. The recipe uses it,
   and the source archive leaves out `externals/cgns`. `MESH_FORMAT= CGNS` is then not available.
-- **Not proven yet:** no build with this option has run. The hashes of the earlier trial (with CGNS) no longer apply.
+- **Proven:** trial run 53317068373 built it on both processors; no CGNS or HDF5 in the five programs.
 
 The older MPI build (`pins.json`) still holds HDF5 1.12.1. It is not released.
 
 ## The threaded variant (chosen after this review)
 
-`release.py --variant omp` leaves ParMETIS, METIS, GKlib, TecIO, CGNS and HDF5 out of the notices. The source archive leaves out `externals/metis`, `parmetis`, `tecio`, `cgns`, `codi`, `medi`, `opdi` and all of `subprojects/CoolProp`, `Mutationpp` and `MLPCpp`, none of which these programs compile (`SOURCE-LEFT-OUT.txt` says so; `source_exclude` in `pins-omp.json`). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp or another left-out part would need it from its own project. The release workflow builds from this archive with the network cut; that has not run yet.
+`release.py --variant omp` leaves ParMETIS, METIS, GKlib, TecIO, CGNS and HDF5 out of the notices. The source archive leaves out `externals/metis`, `parmetis`, `tecio`, `cgns`, `codi`, `medi`, `opdi` and all of `subprojects/CoolProp`, `Mutationpp` and `MLPCpp`, none of which these programs compile (`SOURCE-LEFT-OUT.txt` says so; `source_exclude` in `pins-omp.json`). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp or another left-out part would need it from its own project. Trial run 53317068373 built from this archive with the network cut and got the same bytes.

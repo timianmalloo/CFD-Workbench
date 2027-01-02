@@ -324,6 +324,9 @@ class Su2Release(unittest.TestCase):
         self.assertIn(b'export CXXFLAGS="$CFLAGS -I../source/SU2_CFD/src/interfaces"', recipe)
         self.assertFalse([p["name"] for p in kept if "CGNS" in p["name"]])
         self.assertEqual(set(pins["archives"]), set(pins["su2_cfd_sha256"]))
+        self.assertTrue(pins["proven_run"])
+        for digest in [*pins["archives"].values(), *pins["su2_cfd_sha256"].values()]:
+            self.assertRegex(digest or "", "^[0-9a-f]{64}$")
         check = proof("check_absent")
         for folder in pins["source_exclude"]:
             self.assertTrue(check.bad_paths(f"../source/{folder}/a.h"), folder)

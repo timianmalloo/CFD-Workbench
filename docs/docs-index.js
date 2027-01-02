@@ -30103,7 +30103,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4dab8d272768eff3ac3af4e89df4612c6dce8d679cbad478b92a7570d091229d"
+      "sourceSha256": "43c5fdd68b9b94dba57786a879811b7cee7192e0cc38f10f715b5e0c96dd1a34"
     },
     {
       "id": "proof-su2-build",
@@ -30144,14 +30144,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-su2-build-omp",
       "path": "docs/proof/su2-build-omp/README.md",
-      "title": "SU2 8.5.0 without MPI: trial recipe and what the product would have to change",
+      "title": "SU2 8.5.0 without MPI and CGNS: the build recipe, its proof and what the product would have to change",
       "type": "proof-pack",
       "status": "draft",
       "owner": "@timianmalloo",
       "phase": "experiment",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed. Not yet run.",
+      "summary": "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed; CGNS and HDF5 are out too. Built and proven on both processors by run 53317068373.",
       "tags": [
         "su2",
         "linux",
@@ -30171,7 +30171,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e48a9a003dbdfbb017b5e66a4fef4ef1ac9215b282278bc3396737bda2e5f5a"
+      "sourceSha256": "e59eb8b0f4b61003c03dcc49a96e28c3e9737522940d13bebb92fcf6ac97b431"
     },
     {
       "id": "proof-su2-section-mesh",
@@ -38555,6 +38555,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-azure-ephemeral-validation-and-cloud-burst"
     },
     {
+      "id": "surface-proof-su2-build-omp-before-publishing",
+      "path": "docs/proof/su2-build-omp/before-publishing.html",
+      "title": "Before Publishing",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-before-publishing"
+    },
+    {
       "id": "surface-knowledge-modern-wingfoil-benchmarks-benchmarks-outlines-and-sizing",
       "path": "docs/knowledge/modern-wingfoil-benchmarks/benchmarks-outlines-and-sizing.html",
       "title": "Benchmarks Outlines And Sizing",
@@ -40013,5 +40021,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a59a88089bf6652f570fcded664479c5285ffd790fe325f7c3feb1e6f5bb8831"
+  "graphSha256": "05f50258811279312c5ed002dbbc5a75c4d565aefc8eb74392bc0fc866275b6c"
 };
