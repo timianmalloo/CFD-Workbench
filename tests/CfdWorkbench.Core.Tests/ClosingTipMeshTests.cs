@@ -280,7 +280,7 @@ public class ClosingTipMeshTests
     public void Comparison_TakesAQuarterOfTheProcessors_InEveryPart()
     {
         string run = Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Core", "CfdRun");
-        string[] side = [.. new[] { "WingShapeDeviation.cs", "WingShapeDeviation.ClosingTip.cs" }.SelectMany(f => File.ReadLines(Path.Combine(run, f)))
+        string[] side = [.. new[] { "WingShapeDeviation.cs", "WingShapeDeviation.ClosingTip.cs" }.SelectMany(f => File.ReadAllText(Path.Combine(run, f)).Split('\n'))
             .Where(l => l.Contains("Parallel.", StringComparison.Ordinal) || l.Contains("new ClosingTipWork(", StringComparison.Ordinal)).Select(l => l.Trim())];
         Assert.Equal(3, side.Length);
         Assert.All(side, l => Assert.Contains("MostProcessors", l, StringComparison.Ordinal));
