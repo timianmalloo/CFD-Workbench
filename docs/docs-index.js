@@ -28213,6 +28213,66 @@ window.DOCS_INDEX = {
       "sourceSha256": "535bf69270259d3c7d8e7b9b0e10deae5b78da9b7dd98df1ebad355d92d99bb5"
     },
     {
+      "id": "proof-recipe-tips",
+      "path": "docs/proof/recipe-tips/README.md",
+      "title": "The eight recipes turn into their tips: what moved, and what it does to the numbers",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@m6-tips",
+      "phase": "Wave 9, step M6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Each new recipe wing closes to a small tip with Round tip, as the human agreed on 2027-01-02. Area and span stay, all chords grow by 0.02 to 1.02 percent. Tables of drag, roll and tip load before and after for three disciplines, and the meshes of the outlines.",
+      "tags": [
+        "recipes",
+        "wing-tip",
+        "outline",
+        "drag"
+      ],
+      "links": [
+        {
+          "to": "proof-recipe-tips-mend-rule",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5af3c4cd512fd997f3db8c16dc7e53e5793daf04c1564ea83ffe1ee397b88e7a"
+    },
+    {
+      "id": "proof-recipe-tips-mend-rule",
+      "path": "docs/proof/recipe-tips/mend-rule.md",
+      "title": "Two mends of the closing-tip mesher: the text, and the rule that judges it",
+      "type": "proof-pack",
+      "status": "proposed",
+      "owner": "@m6-tips",
+      "phase": "Wave 9, step M6 (Ruling 465, D1)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "The patch for the product's closing-tip mesher (the bent wall quad, and the layers that fold over a hollow), not applied, and the rule written before any mesh is made with it.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "736053916d8bc61f77ef350c72c851c58c8da5e1569bb98b9172c56fcdabef6c"
+    },
+    {
       "id": "proof-reg-red-first",
       "path": "docs/proof/reg/red-first.md",
       "title": "REG red-first receipt",
@@ -39411,6 +39471,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-proof-recipe-tips-mend-rule",
+      "path": "docs/proof/recipe-tips/mend-rule.html",
+      "title": "Mend Rule",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-recipe-tips-mend-rule"
+    },
+    {
       "id": "surface-proposals-mesh-strategy-openfoam-su2",
       "path": "docs/proposals/mesh-strategy-openfoam-su2.html",
       "title": "Mesh Strategy Openfoam Su2",
@@ -39744,6 +39812,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-optimizer-frozen-stiffness"
+    },
+    {
+      "id": "surface-proof-recipe-tips-readme",
+      "path": "docs/proof/recipe-tips/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-recipe-tips"
     },
     {
       "id": "surface-proof-section-family-r1-readme",
@@ -40209,5 +40285,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bdbc3bafb63cb80c97c253d811a488f99ef661bf3d7d597e78cc7eb8e97aab91"
+  "graphSha256": "c69eddc36e73bc3c9f2c8ecc0dfe4ff21cc9aa70f81c5a63a2b1ddb15f8a9ac5"
 };

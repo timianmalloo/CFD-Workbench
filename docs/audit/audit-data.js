@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:33:45Z",
+  "generated": "2027-01-02T16:23:11Z",
   "audit": [
     {
       "actor": null,
@@ -64562,25 +64562,103 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBB68H617FCAMVM0F8GGRKCH",
-      "shortname": "m2-closing-tip-slice3",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2027-01-02T12:33:45Z",
-      "session": "m2d-closing",
+      "done_when": "merge, slice 3 and the reader's conditions committed, checks green, live proof handed over",
+      "duration_seconds": 8318.0,
+      "goal": "Slice 3 of the closing-tip mesher on the joint branch",
+      "id": "al-01MBB68H617FCAMVM0F8GGRKCH",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "Wave 9 M2: merge the closing-tip mesher with the faster comparison, then slice 3 (a case of its own, started by name, reachable by nobody), then the reader's conditions on slice 2",
+      "session": "m2d-closing",
+      "shortname": "m2-closing-tip-slice3",
+      "skill": "implement",
+      "started_at": "2027-01-02T10:15:07Z",
       "summary": "Merged the closing-tip mesher (slices 1 and 2) with the faster comparison: one measure for both meshers, and the search of the peaks now keeps to a quarter of the processors (FR-366). Slice 3: a typed case for the closing-tip mesher, its name and wake angle in the dictionary, the angle in its mesh hash alone, one test for the product's own meshers, the pipeline on the fake substrate; no entry names it. Astra's conditions on slice 2: both ways held by region, plants at the nose and at the tip's corner, \"by up to 0.04 mm\", the rule's limit in the proof program. Repo-local deviation in a pack script: SURFACE_LIMIT in docs/ai-forward-pack/scripts/docs-graph.py goes from 250 to 400 (253 HTML pages under docs). The live proof in WSL is written and was not run.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T10:47:47Z",
+      "done_when": "Readers of record: Codex GPT-6.2 Sol (FR-366, mesher choice, Notebook), GPT-6.3 Astra (M4, M2's record), Claude Opus 5.6 as the CFD lens (the solve); authors Gemini 4 Neon and Carbon, Grok 4.7, Claude Opus 5.6, Copilot MAI Code 2.1. Hosted run 53280578716 green on both platforms.",
+      "duration_seconds": 955.0,
+      "fan_out": 0,
+      "goal": "Rulings 456 and 460 to 465. Rows: 'was meshed with' can overstate a run whose meshing failed; Studio's compare still measures on the window's thread; the recipes turn into the tip only on the word of the human.",
+      "id": "al-01MBB06G7D95WK088A7MERHGAY",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-25 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-25",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T10:31:52Z",
+      "summary": "FR-366: the tips of older 3D runs are measured beside the window, one at a time, with a quarter of the processors (61 s to 0.1 s with seven old runs). W9 M3 slice 1 (FR-246, FR-290): OpenFOAM and the structured mesher stay the default, another mesher for a wing is refused in words before any write or run as a named experiment; both refusals to start SU2 stand. FR-363 and FR-368: the Notebook measures at the speeds and in the water that the person stated. Three Desktop checks wait for what happens and not for a clock (Ruling 464). Records: the first closing-tip solve (row 11 of M0), SU2 built on both processors, both trials of snappyHexMesh (failed, M4). recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53280578716. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 41.0 ms of 400; worst gap of the dispatcher during the preview 38.0 ms of 400; worst gap of the dispatcher during the preview 37.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 135.50 median 53.35 max 143.98 (update median 51.66, render median 1.62); held n=89 p95 9.81 median 6.58 max 63.76 (update median 2.58, render median 3.48) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 91.0 ms of 200; Studio mount 52.1 ms of 200; Studio mount 54.9 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.8 ms of 50 (1.8, 1.6, 2.1); warm toggle to Studio 2.1 ms of 50 (2.3, 1.9, 2.1); warm toggle to Manual Workbench 1.5 ms of 50 (1.6, 1.5, 1.4); warm toggle to Studio 1.6 ms of 50 (2.0, 1.6, 1.6); warm toggle to Manual Workbench 1.6 ms of 50 (1.6, 1.6, 1.5); warm toggle to Studio 1.5 ms of 50 (7.3, 1.5, 1.3) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 23.3 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 6.5 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 3.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 45.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /analyze 30.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 67.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 115.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 66.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 83.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 62.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 98.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 25.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 124.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 53.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 83.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 94.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 82.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 17.3 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 110.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 65.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 81.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 65.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 51.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 30.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 114.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 98.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 98.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.7 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 16.3 ms of 33 (16.7, 15.4, 16.3); 50k-triangle orbit frame build (30 fps) 15.1 ms of 33 (15.1, 14.3, 15.5); 50k-triangle orbit frame build (30 fps) 15.7 ms of 33 (15.7, 13.9, 15.9) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 4.35; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.74; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 3.02.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T12:20:30Z",
+      "done_when": "Rulings 456, 457 and 463. Rows: narrow peaks between the samples of the tip's comparison can escape; the ten plain wings that lean past the warning stay solvable until the human decides.",
+      "duration_seconds": 976.0,
+      "fan_out": 0,
+      "goal": "The bytes of the placed sections are pinned on Windows ARM64 only (compared with the parent there); on x64 the two paths are held equal and their digests are printed.",
+      "id": "al-01MBB5G95MBY9DT3K90ZPJYGK2",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-27 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-27",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T12:04:14Z",
+      "summary": "CN r4c (the ellipse and the gull): a person's own words in the Studio and on the command line bring a sheared ellipse or a 5 % gull, the reading says so, a stored brief keeps its sizes, a table says which wing was taken, and the command line names a shape that a council cannot hold; the old recipes that droop at the tips are called so. A wing with a rounded tip has its mean aerodynamic chord. W9 M1 (FR-374, FR-375): a foil has a class from its own geometry before anything is meshed; a run records the class, who chose the mesher, the lean of its cells and where its mesh failed; a strongly leaning winglet is stopped in words, and \"not proven for this class\" stands beside every result it applies to. The comparison of a tip with its drawing is faster, and its search for the largest distance takes a quarter of the processors (FR-366). recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53287562995. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 33.0 ms of 400; worst gap of the dispatcher during the preview 35.0 ms of 400; worst gap of the dispatcher during the preview 33.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 126.66 median 49.13 max 130.85 (update median 47.07, render median 1.38); held n=89 p95 7.32 median 4.95 max 56.46 (update median 1.90, render median 2.63) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 87.2 ms of 200; Studio mount 44.2 ms of 200; Studio mount 59.5 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 2.1 ms of 50 (2.1, 3.0, 1.8); warm toggle to Studio 2.6 ms of 50 (2.6, 2.2, 7.3); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 1.0, 0.7); warm toggle to Studio 2.1 ms of 50 (2.1, 3.6, 1.6); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.8, 0.5); warm toggle to Studio 1.4 ms of 50 (1.4, 1.9, 1.4) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 3.3 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 3.5 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 7.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 58.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 26.6 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 65.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 115.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 81.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 83.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 67.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 82.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 26.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 127.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 50.6 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 85.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 89.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 80.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 25.3 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 113.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 49.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 81.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 113.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 81.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 30.2 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 118.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 51.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 81.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 8.9 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 16.8 ms of 33 (15.0, 18.9, 16.8); 50k-triangle orbit frame build (30 fps) 14.4 ms of 33 (14.4, 15.3, 14.2); 50k-triangle orbit frame build (30 fps) 18.2 ms of 33 (18.2, 35.7, 17.6) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.08 ms of 3 at load 0.74; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.78. ATTEMPTS 2: 1: the join, commit d6062490c, tree c28654ace25a5c38b167ee7a7c217a24155ba3fb, stopped at tools/join-ring.sh; exit of each step: python3 tools/check-main-ci.py --git-version 0, git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 -c credential.interactive=false fetch origin main 0, python3 tools/check-main-ci.py 0, python3 docs/ai-forward-pack/scripts/coord-core.py regen 0, python3 docs/ai-forward-pack/scripts/docs-graph.py derive 0, python3 docs/ai-forward-pack/scripts/conductor-join.py --self-test 0, python3 tools/check-docs.py 0, python3 docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py 0, tools/join-ring.sh 1; reds: T_TC_Perf_PlanHeldDragFrameMeasured InvalidOperationException: 2 of 3 runs are over the free ceiling: Ruling 291 ceilings: held p95 10.16 ms (ceiling 14.2), free p95 138.84 ms (ceiling 138.1); Ruling 291 ceilings: held p95 5.51 ms (ceiling 14.2), free p95 204.03 ms (ceiling 138.1) | 2: --continue, commit d6062490c, tree c28654ace25a5c38b167ee7a7c217a24155ba3fb, all steps green; exit of each step: python3 tools/check-main-ci.py --git-version 0, git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 -c credential.interactive=false fetch origin main 0, python3 tools/check-main-ci.py 0, python3 docs/ai-forward-pack/scripts/coord-core.py regen 0, python3 docs/ai-forward-pack/scripts/docs-graph.py derive 0, python3 docs/ai-forward-pack/scripts/conductor-join.py --self-test 0, python3 tools/check-docs.py 0, python3 docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py 0, tools/join-ring.sh 0, tools/readiness-ring.sh 0, tools/join-ring.sh --self-test 0, tools/laptop-checks.sh --self-test 0, tools/desktop-daily.sh --self-test 0, python3 tools/join_repeat.py --self-test 0, tools/readiness-ring.sh --self-test 0, python3 docs/ai-forward-pack/scripts/xaml-token-lint.py --root . src/CfdWorkbench.Desktop 0, python3 tools/check-event-subscribers.py 0.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MBBKCM9GCW69R4EZEYDBGWQJ",
+      "shortname": "w9-m6-recipe-tips",
+      "datetime": "2027-01-02T16:23:10Z",
+      "session": "m6b-tips",
+      "prompt": "Take over wave 9 M6 (the turned tips of the recipe wings): check and commit part 1, show the wide downwind tips, prepare the decision on the order of the cards, bring the two mends of the closing-tip mesher into the product under their written rule, and find why three drags at 11 kn fall.",
+      "summary": "Wave 9 M6, parts 1 and 2: all new recipe wings turn into their tips, as the human agreed (the eight outlines and the wide downwind tips). A stated tip radius that the tip cannot reach is named. Two planted faults seen red. The falls of drag at 11 kn came from the search for the angle, which stops within 1 percent of the load; Ruling 475 mends it on another branch. The numbers for the order of the cards were measured (Rulings 475 and 476). Joint 28 is merged.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
       "actor": null,
-      "artifacts": [],
+      "artifacts": [
+        "docs/proof/recipe-tips/README.md"
+      ],
       "tags": [],
-      "outcome": "success",
+      "outcome": "partial",
       "compiled": false,
-      "goal": "Slice 3 of the closing-tip mesher on the joint branch",
-      "done_when": "merge, slice 3 and the reader's conditions committed, checks green, live proof handed over",
-      "tier": "T2",
-      "started_at": "2027-01-02T10:15:07Z",
-      "duration_seconds": 8318.0
+      "goal": "The eight recipe outlines turn into their tips, and the closing-tip mesher carries the two mends",
+      "done_when": "Part 1 is committed on a merged tree with its checks green, and the mends are judged by their written rule",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T14:01:58Z",
+      "duration_seconds": 8472.0
     }
   ],
   "changes": [
@@ -71423,6 +71501,159 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBAS1VVVGRGCSDRQ80TFE5X0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M5ZQ0H045S1EZY295D2D",
+      "ts": "2027-01-02T12:22:38Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5M93WF9SJ0E8YKVSJP574",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M9HT651S07Q48PJE6B15",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M9H7VYMH0XV7BK8ARJMP",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PQN7C65THBW1MK23Q3SQ",
+      "ts": "2027-01-02T12:24:01Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PTYGYSBDYPFYJ1CZP4R9",
+      "ts": "2027-01-02T12:24:05Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5PVMMXMCZJ9NDGWF3FFWX",
+      "ts": "2027-01-02T12:24:06Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PYTNSAX1ZHTRQF45NGT0",
+      "ts": "2027-01-02T12:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5Q09DFRJZ1MX68GGHN2NJ",
+      "ts": "2027-01-02T12:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5Q9ZBY5E0T46QP5MJNTQ8",
+      "ts": "2027-01-02T12:24:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QACY26E15BAA6CTPS4TE",
+      "ts": "2027-01-02T12:24:21Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QD8NTRDTXHEYQJWG61RF",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QE3SJHCZ0P7PQQ3YN4TQ",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QH3YAPHZD45QFGCKEJZD",
+      "ts": "2027-01-02T12:24:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDX8054D3GKGTYQ9QDKTDY",
+      "ts": "2027-01-02T14:47:23Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXCC9QCAT1DNT4W4NSAW2",
+      "ts": "2027-01-02T14:47:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDXDQA0PDMQ1ACQ7Y4T9PK",
+      "ts": "2027-01-02T14:47:29Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXQ25EJJ8Y6DPH6WBA362",
+      "ts": "2027-01-02T14:47:39Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
       "session": "fable-owner-0102"
     }
   ]
