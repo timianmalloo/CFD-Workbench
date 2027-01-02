@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T18:10:10Z",
+  "generated": "2027-01-02T18:25:19Z",
   "audit": [
     {
       "actor": null,
@@ -64548,26 +64548,283 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBBSGGX1N8WJJJJKXF8512S9",
-      "shortname": "CN r8c answers, receipt, rows",
-      "datetime": "2027-01-02T18:10:09Z",
-      "session": "cn-r8c",
-      "prompt": "CN r8, third author: an answer replaces only what it speaks of; the receipt and the replies are kept before any geometry is measured; the rows; the six red checks of the seed hold.",
-      "summary": "fix(studio): FR-356 FR-357 FR-358 - an answer replaces only what it speaks of, and a receipt is kept before any draft is measured\n\n- An answer about an aspect ratio of 9.1 no longer erases the ceiling of 9.4 that the words gave. A target replaces the\n  target, a bound the bound on its side, and what cannot stand beside the answer falls. Held in the words, in the\n  requirements, and when a model reads the words again (WingLimit.GivesWayTo, StatedSizes).\n- The receipt of a council is written from the replies alone and is in the project before the first draft is measured.\n  When a check of ours fails during or after a council, every reply and its cost stand in the report and the stage facts,\n  and no model is paid to mend a draft that we could not check.\n- The command line prints a missed limit as it was typed.\n- Taken back: /seed no longer waits on a card. A seed is the act of the person (Ruling 472); the hold broke five checks.\n- The checks go the real way: words, answer, synthesis; a saved and reopened project; the text of the receipt.\n- The stand-in council of the end-to-end check now gets a brief that its wing meets: 1130 cm2 for an area of 1050 was a\n  miss of 7.6 %, and such a pick waits for the person.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Close points 1 and 6 of the second read and the rows",
+      "datetime": "2027-01-02T18:10:09Z",
       "done_when": "Each check red first, green after, main merged, clean head",
-      "tier": "T1",
+      "duration_seconds": 16911.0,
       "fan_out": 0,
+      "goal": "Close points 1 and 6 of the second read and the rows",
+      "id": "al-01MBBSGGX1N8WJJJJKXF8512S9",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "CN r8, third author: an answer replaces only what it speaks of; the receipt and the replies are kept before any geometry is measured; the rows; the six red checks of the seed hold.",
+      "session": "cn-r8c",
+      "shortname": "CN r8c answers, receipt, rows",
+      "skill": "implement",
       "started_at": "2027-01-02T13:28:18Z",
-      "duration_seconds": 16911.0
+      "summary": "fix(studio): FR-356 FR-357 FR-358 - an answer replaces only what it speaks of, and a receipt is kept before any draft is measured\n\n- An answer about an aspect ratio of 9.1 no longer erases the ceiling of 9.4 that the words gave. A target replaces the\n  target, a bound the bound on its side, and what cannot stand beside the answer falls. Held in the words, in the\n  requirements, and when a model reads the words again (WingLimit.GivesWayTo, StatedSizes).\n- The receipt of a council is written from the replies alone and is in the project before the first draft is measured.\n  When a check of ours fails during or after a council, every reply and its cost stand in the report and the stage facts,\n  and no model is paid to mend a draft that we could not check.\n- The command line prints a missed limit as it was typed.\n- Taken back: /seed no longer waits on a card. A seed is the act of the person (Ruling 472); the hold broke five checks.\n- The checks go the real way: words, answer, synthesis; a saved and reopened project; the text of the receipt.\n- The stand-in council of the end-to-end check now gets a brief that its wing meets: 1130 cm2 for an area of 1050 was a\n  miss of 7.6 %, and such a pick waits for the person.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/closing-tip-mesher.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T07:43:39Z",
+      "done_when": "Design, consumers and slices committed; first slice rests on nothing open",
+      "fan_out": 0,
+      "goal": "A page and a slice plan that a reader and the Owner can judge before any product code",
+      "id": "al-01MBANNB9EKR7QF0MD3QDD7KJ9",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "M2 round 1, part 2: the design page of the closing-tip mesher in the product, the table of consumers and at most six slices; the class picks, a card recommends after a failure, the person chooses; then stop.",
+      "session": "m2-closing",
+      "shortname": "m2-design",
+      "skill": "implement",
+      "summary": "The class picks the mesher, no switch after a failure. Found: the mesh hash leaves out the wake angle; the edited Swept fails at 1.15 and 1.00 um, so a shown wing needs a least first cell; layer growth passes by 0.001 to 0.02; Studio's reversal pin fires on the rounded edge; a 1.5 times coarser grid cannot pass the gate.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/three-grids.md",
+        "docs/design/closing-tip-mesher-slices.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T07:54:11Z",
+      "done_when": "Design, consumers, slices, the three grids and the sentence on the pauses committed",
+      "duration_seconds": 275.0,
+      "fan_out": 0,
+      "goal": "The blocking points of the reader are in the plan, each with its place in the code",
+      "id": "al-01MBAP8MADKM0QTRFEBNT9KN6X",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "M2 round 2, part 1: take in the points of the cross-vendor reader (three pictures, charts, who chose, the Swept edit, the first cell before a start, the gate limit, one switch until slice 6), correct the sentence about the pauses, and name the three grids before the coarse solve (Rulings 462 and 463).",
+      "session": "m2b-closing",
+      "shortname": "m2-plan-round2",
+      "skill": "implement",
+      "started_at": "2027-01-02T07:49:36Z",
+      "summary": "The plan holds one switch until slice 6, one mark on a sample for the pin and three pictures, charts that never mix meshers, the choice told by who made it, and asked and least first cell before a start. Three grids named: 2.0 M, 6.69 M, 22.6 M. Found: the medium solve stopped too early for the error of the fine grid; it must be solved on.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs",
+        "tests/CfdWorkbench.Core.Tests/ClosingTipMeshTests.cs"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T08:14:00Z",
+      "done_when": "ClosingTipMeshTests green on ARM64, plants red, committed head that compiles",
+      "fan_out": 0,
+      "goal": "Slice 1: the mesher in Core makes the solved mesh, hash for hash",
+      "id": "al-01MBAQCXE6Q01H1E2JZYATJQBP",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "M2 round 2, slice 1: the closing-tip mesher as product code in Core that nothing calls; the five files of the solved mesh hash for hash on ARM64, a coordinate reference for x64, exact connectivity, Bell ends in CFD-MESH-TIP, cancel and memory measured; the shape leaves one place each for the two mends of the M6 look.",
+      "session": "m2b-closing",
+      "shortname": "m2-slice1-mesher-in-core",
+      "skill": "implement",
+      "summary": "The mesher is in Core and nothing calls it. 15 mesh files of three wings equal the solved mesh or the proof program by hash on ARM64; 7 s and 1.7 GB for the solved wing. The solved input is the tracked ellipse with another name. 112 cases end in a mesh or CFD-MESH-TIP. Five plants seen red. x64 not run.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T10:03:14Z",
+      "done_when": "Both slices committed, closing-tip checks green with their plants red, gates green; whole suites at GitHub",
+      "duration_seconds": 2571.0,
+      "fan_out": 0,
+      "goal": "Slice 1 without its blocks, slice 2 as the page has it",
+      "id": "al-01MBAXMYJ3W8FETT9FQKRK6KVD",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Take over wave 9 M2, the closing-tip mesher in the product: mend slice 1 after its reader (one block on untyped overflow, rows, and the plan's block on --experiment), then build slice 2, the distance from the drawing and the rounding of the edges, so that it merges with joint 26.",
+      "session": "m2c-closing",
+      "shortname": "w9-m2-slices-1-2",
+      "signals": {
+        "verification_executed": true
+      },
+      "skill": "implement",
+      "started_at": "2027-01-02T09:20:23Z",
+      "summary": "W9 M2 (FR-376). Slice 1 after the read: counts are looked at before they become integers (CFD-FIRST-CELL-INVALID), the proof program's two refusals with their place, a cancel counted in looks, weighted sums in the coordinate reference, one switch that is off for everybody with --experiment too, two named exceptions in the rule of the angle constant. Slice 2: the closing-tip wall measured against the drawing both ways (0.0386 mm at the trailing edge) and its rounding recorded; old records keep their hash. 18 of 18 closing-tip checks on ARM64, the five files of the solved mesh hash for hash. Whole suites and x64 wait for a hosted run.",
+      "tags": [
+        "fr-376"
+      ],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T12:33:45Z",
+      "done_when": "merge, slice 3 and the reader's conditions committed, checks green, live proof handed over",
+      "duration_seconds": 8318.0,
+      "goal": "Slice 3 of the closing-tip mesher on the joint branch",
+      "id": "al-01MBB68H617FCAMVM0F8GGRKCH",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Wave 9 M2: merge the closing-tip mesher with the faster comparison, then slice 3 (a case of its own, started by name, reachable by nobody), then the reader's conditions on slice 2",
+      "session": "m2d-closing",
+      "shortname": "m2-closing-tip-slice3",
+      "skill": "implement",
+      "started_at": "2027-01-02T10:15:07Z",
+      "summary": "Merged the closing-tip mesher (slices 1 and 2) with the faster comparison: one measure for both meshers, and the search of the peaks now keeps to a quarter of the processors (FR-366). Slice 3: a typed case for the closing-tip mesher, its name and wake angle in the dictionary, the angle in its mesh hash alone, one test for the product's own meshers, the pipeline on the fake substrate; no entry names it. Astra's conditions on slice 2: both ways held by region, plants at the nose and at the tip's corner, \"by up to 0.04 mm\", the rule's limit in the proof program. Repo-local deviation in a pack script: SURFACE_LIMIT in docs/ai-forward-pack/scripts/docs-graph.py goes from 250 to 400 (253 HTML pages under docs). The live proof in WSL is written and was not run.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T16:19:51Z",
+      "done_when": "Rulings 457, 462, 463, 465, 467 and 473. Readiness_SectionReleaseFreeze_Under50Ms is listed until 4 January: by turns, nine rounds each, joint 25 had a median of 69.6 ms and joint 28 of 69.9 ms (budget 50, kept); the laptop is slower today. Rows: a narrow peak between two samples of the comparison can escape; an older program refuses a whole project that holds a mesher it does not know; a limit that ends during the last file written is seen one step late.",
+      "duration_seconds": 1276.0,
+      "fan_out": 0,
+      "goal": "For every 3D run: the mesh dictionary and the foil in the run's folder must be byte for byte what the run wrote, else the mesh step is refused in words; making a mesh inside the program ends after 30 minutes.",
+      "id": "al-01MBBK6H65X17N1BAPQB7AVT0Y",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-28 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-28",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T15:58:35Z",
+      "summary": "W9 M2, slices 1 to 3 of 6 (FR-376): the closing-tip mesher is a mesher of the product, its wall is compared with the drawing both ways with today's comparison, and a run on it can be made by the pipeline. `ClosingTipMesh.Offered` stays off: no command, file, retry or setting reaches it (Ruling 463). Shown live in Linux without a solve: 6,692,612 cells, the five files of the first solve byte for byte, the mesh gate passed, 0.0385 mm from the drawing. The edges are rounded by up to 0.04 mm; the influence is not measured. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53315163179. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 41.0 ms of 400; worst gap of the dispatcher during the preview 33.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 123.22 median 43.75 max 136.01 (update median 42.02, render median 1.67); held n=89 p95 7.12 median 5.01 max 56.28 (update median 1.67, render median 2.80) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 95.0 ms of 200; Studio mount 51.4 ms of 200; Studio mount 50.2 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.9 ms of 50 (1.9, 1.6, 2.3); warm toggle to Studio 2.3 ms of 50 (2.3, 3.9, 2.2); warm toggle to Manual Workbench 2.4 ms of 50 (2.3, 2.5, 2.4); warm toggle to Studio 2.8 ms of 50 (2.8, 2.8, 1.8); warm toggle to Manual Workbench 2.0 ms of 50 (2.3, 2.0, 1.9); warm toggle to Studio 2.1 ms of 50 (2.1, 2.1, 1.7) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 17.1 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 6.7 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 58.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 26.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 55.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 137.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 53.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 90.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 65.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 62.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 23.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 117.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 84.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 96.0 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 77.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 107.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 18.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 134.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 38.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 99.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 108.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 28.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 126.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 47.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 8.0 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 14.9 ms of 33 (17.3, 14.9, 14.5); 50k-triangle orbit frame build (30 fps) 14.6 ms of 33 (15.4, 14.3, 14.6); 50k-triangle orbit frame build (30 fps) 16.7 ms of 33 (16.7, 14.3, 39.5) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 6.45; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.76; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 2.65.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T15:45:20Z",
+      "done_when": "The page is ready to be ruled on and the GitHub half is ready for its trial push",
+      "duration_seconds": 947.0,
+      "goal": "Free the authors from the queue of one laptop",
+      "id": "al-01MBBH7BE6CPFHSZHG50C3HVNS",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Design, and build what is cleared, a way to run builds, focused checks and meshes away from the laptop: GitHub free machines first, one Azure machine for the rest; then, on the plan approval of 2 January 2027, build the GitHub half at once.",
+      "session": "remote-heavy",
+      "shortname": "remote-heavy",
+      "skill": "design-slice",
+      "started_at": "2027-01-02T15:29:33Z",
+      "summary": "Page for the Owner and the Security lens; tools/focus.py, its workflow and 11 tests built, runner half run once on the laptop; not yet tried on GitHub, Azure half not built",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T16:26:26Z",
+      "done_when": "The Security lens reads its blocks as closed and the branch can join",
+      "goal": "Authors can send single checks to GitHub safely",
+      "id": "al-01MBBKJKPKQ2AV6DX7KRMCA4ZM",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Build the blocks of the Security lens on part A red first, with the two conditions of Ruling 480; put the conditions of Ruling 481 and the points on part B into the page; commit without the Linux answers that are missing",
+      "session": "remote-heavy",
+      "shortname": "remote-heavy-blocks",
+      "skill": "implement",
+      "summary": "Three private histories and their paths refused in check-push-range.py and so in the hook; focus.py sends from the primary alone and starts the reader itself; 16 tests, 7 red first; x64 and ARM64 tried on GitHub, Linux for Core only; part B not built",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T17:21:56Z",
+      "done_when": "Each finding of the reader is red first and then closed; docs and tests green; clean tree",
+      "duration_seconds": 1844.0,
+      "fan_out": 0,
+      "goal": "An answer of focus.py that is green is true",
+      "id": "al-01MBBPR6VFVT1EPTKYVXVVN8NS",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend a reader's findings on tools/focus.py, each red first: no false green, the answer is bound, cleaning up by name and commit, the parent is origin/main of now; a run id for each machine in the tests; log each use of the release file; say what Linux shows less. No push.",
+      "session": "focus-mend",
+      "shortname": "focus-mend",
+      "skill": "implement",
+      "started_at": "2027-01-02T16:51:12Z",
+      "summary": "focus.py judges each log twice, needs the closing line of a harness, has an exit 4 for what was skipped there, binds the answer to workflow file, run, attempt, commit, mark, request, branch and machine, deletes a branch only by name and commit, cleans up after killed calls, and stands on a freshly fetched origin/main; the Cli harness prints a closing line; each use of cfd-may-leave is logged. Planted faults are red. Not tried on GitHub.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T17:46:09Z",
+      "done_when": "The three points are red first and then closed; docs and tests green; clean tree",
+      "fan_out": 0,
+      "goal": "An answer of focus.py that is green is true",
+      "id": "al-01MBBR4JG0V76E52EK9CE7RRZM",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the three points of the second read of tools/focus.py, each red first: closing words decide, tidy compares before it asks, only a committed tool is published",
+      "session": "focus-mend",
+      "shortname": "focus-mend-second",
+      "skill": "implement",
+      "summary": "Three points closed, each red first; tests and docs green; a copy laid into the primary no longer sends, so the tool joins first",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T18:00:16Z",
+      "done_when": "Both ends red first and then closed; docs and tests green; clean tree",
+      "fan_out": 0,
+      "goal": "An answer of focus.py that is green is true",
+      "id": "al-01MBBRYD6SK4888FSP2D9XRCK3",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the two ends of the third read of tools/focus.py, red first: a compiler error is red whatever follows; tidy needs no local commit object",
+      "session": "focus-mend",
+      "shortname": "focus-mend-third",
+      "skill": "implement",
+      "summary": "Both ends closed, each red first; tests and docs green",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     }
   ],
   "changes": [
@@ -71527,6 +71784,240 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDX8054D3GKGTYQ9QDKTDY",
+      "ts": "2027-01-02T14:47:23Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXCC9QCAT1DNT4W4NSAW2",
+      "ts": "2027-01-02T14:47:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDXDQA0PDMQ1ACQ7Y4T9PK",
+      "ts": "2027-01-02T14:47:29Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXQ25EJJ8Y6DPH6WBA362",
+      "ts": "2027-01-02T14:47:39Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBE6YPDYCE0K2TCMP3ZBJJ3",
+      "ts": "2027-01-02T14:52:42Z",
+      "from": "agy-parity-20270102",
+      "to": "opus-coord-0101",
+      "kind": "done",
+      "ref": null,
+      "session": "agy-parity-20270102"
+    },
+    {
+      "id": "mail-01MBBEZ3X48VR817PYPG7A8J8V",
+      "ts": "2027-01-02T15:05:53Z",
+      "from": "opus-coord-0101",
+      "to": "agy-parity-20270102",
+      "kind": "blocked",
+      "ref": null,
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKBYXQMXGHXW7RAMN9AJJN",
+      "ts": "2027-01-02T16:22:49Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKBYX8ZCP3YXXSWGYPMKEY",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKC25JWRW2D0W7451TJGZ6",
+      "ts": "2027-01-02T16:22:52Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKBYX8ZCP3YXXSWGYPMKEY",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKC3G0462XN9GFS61N2C8T",
+      "ts": "2027-01-02T16:22:53Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKC3FFYSDGVSBGQWSQ1FBS",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKCB2YWC77ESQJVP9KVD61",
+      "ts": "2027-01-02T16:23:01Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKC3FFYSDGVSBGQWSQ1FBS",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKCD7J45AF1ESE98BAC5PG",
+      "ts": "2027-01-02T16:23:03Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKCD72Z4CS43V2831TR4E3",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKCNX7WFHAQJMQTNZPAV18",
+      "ts": "2027-01-02T16:23:12Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKCD72Z4CS43V2831TR4E3",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKCPRFE1GHSXWCF7XHS1WE",
+      "ts": "2027-01-02T16:23:13Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKCPQVS1VAXE7EMYPQN26T",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKCXJ5SKN5MVM13GVTEJEX",
+      "ts": "2027-01-02T16:23:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKCPQVS1VAXE7EMYPQN26T",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKD0Q07S7NV7W772Y6QJXM",
+      "ts": "2027-01-02T16:23:23Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKD0PKCANQF6ZAK80BHDK2",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKDBEVK3RZTVRXGPFQF7P2",
+      "ts": "2027-01-02T16:23:34Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKD0PKCANQF6ZAK80BHDK2",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKDFZE9EA0KP5H5BDH8D0C",
+      "ts": "2027-01-02T16:23:39Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKDFYSMQXA3SVEC068G13H",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKDPD28S7QM8KFAK7BVYAR",
+      "ts": "2027-01-02T16:23:45Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKDFYSMQXA3SVEC068G13H",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKDTEKTRN4RPDGW36NNC6X",
+      "ts": "2027-01-02T16:23:49Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKDTDZXZBHTVPNHMJF7HF9",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKE57SP4E4V6W3MH0B1P5E",
+      "ts": "2027-01-02T16:24:01Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKDTDZXZBHTVPNHMJF7HF9",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKE8CRVT8D47F9AKZVFGEQ",
+      "ts": "2027-01-02T16:24:04Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKE8BD27QDXX6WNQ76ZSHE",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKEDJS5Z0DKFRSSPKKAESZ",
+      "ts": "2027-01-02T16:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKE8BD27QDXX6WNQ76ZSHE",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKEENANV765HGSKRG94WM0",
+      "ts": "2027-01-02T16:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKEEMV5H4X2N94ZCTV47HX",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKEM8ARREGFAM0VZN7SSZ1",
+      "ts": "2027-01-02T16:24:16Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKEEMV5H4X2N94ZCTV47HX",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBKEPRMGCV13ETRW9WEEC9N",
+      "ts": "2027-01-02T16:24:18Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBKEPR4GKWK1HFXZ2XETXEY",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBKEZHJ1GY5GKTSVW95R71P",
+      "ts": "2027-01-02T16:24:27Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBKEPR4GKWK1HFXZ2XETXEY",
       "session": "fable-owner-0102"
     }
   ]
