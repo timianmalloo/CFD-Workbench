@@ -312,7 +312,7 @@ processor, and a build from the source archive with the network cut, produced by
 `f2d23bbae613e14400313a75c2eed2f9eed2b59aef81ba144d39bdcaec2170b5`, aarch64
 `d4e223e058b2adac7d737c89bc73b6b66a0750185bb541437c8421683eb97fda`.
 At 1, 2, 4 and 8 threads both machines gave lift 0.3065, 0.3068, 0.3074 and 0.3072 respectively.
-The smoke case stops at 20 steps, far from converged. Neither trial establishes convergence.
+The smoke case stops at 20 steps, far from converged. These trials do not establish convergence; condition 1 below does, for this case.
 Without TecIO the build loses binary Tecplot output.
 
 ### Numerics lens: pass with conditions
@@ -320,8 +320,10 @@ Without TecIO the build loses binary Tecplot output.
 Enough for building and smoke tests, not for SU2's forces.
 
 1. Converge the smoke case with 1 and with 8 threads, and with the proven MPI build on eight ranks. The lifts must
-   be equal within 1e-5 (the lens's limit); else it is a fault. Not yet done: the third trial is to show it, and its
-   run number is to be cited here.
+   be equal within 1e-5 (the lens's limit); else it is a fault. **Shown by run [53340633159](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53340633159):** the same within 1e-5, lift
+   0.335769160965 for 1, 2, 4 and 8 threads and eight ranks on both processors. Multigrid was off, as in the product's
+   SU2 cases; with it the case stalls at residual -4.95 ([proof page](../proof/su2-build-omp/README.md)). The lens has
+   not yet confirmed it.
 2. Before any solve of the product, SU2 itself must print the mesh volume 38.186 (today it is our own sum outside
    SU2), and the `-nan` must be traced there. A row for the M3 code.
 3. Two checks are enough, orthogonality and volume: one process has no copies at rank borders.

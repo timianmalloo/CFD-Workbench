@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T16:00:28Z",
+  "generated": "2027-01-02T18:54:45Z",
   "audit": [
     {
       "actor": null,
@@ -64401,6 +64401,27 @@ window.AUDIT_DATA = {
       "done_when": "tests and check-docs green, committed, trial file fresh",
       "started_at": "2027-01-02T15:55:13Z",
       "duration_seconds": 315.0
+    },
+    {
+      "id": "al-01MBBW25C4M3K1N78W8W3MFE2T",
+      "shortname": "su2-settled-lift",
+      "datetime": "2027-01-02T18:54:45Z",
+      "session": "su2-release3",
+      "prompt": "Coordinator: why does the settled smoke case of our threaded SU2 build not end, and is the settled lift the same within 1e-5 for threads and MPI ranks?",
+      "summary": "Multigrid stalls the case at residual -4.95. Without it the lift is 0.335769160965 for 1, 2, 4, 8 threads and eight ranks on both processors (run 53340633159). Rule committed before the comparison.",
+      "kind": "manual",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Answer condition 1 of the numerics lens on Amendment 3",
+      "done_when": "Same or not within 1e-5 by a rule written first; proof page and amendment say it",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T17:47:01Z",
+      "duration_seconds": 4064.0
     }
   ],
   "changes": [

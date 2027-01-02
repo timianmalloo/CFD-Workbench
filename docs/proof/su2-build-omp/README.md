@@ -43,6 +43,7 @@ ParMETIS may not be passed on ([licence review](../../../tools/su2-release/LICEN
 
 - `build.sh`: the [proven recipe](../su2-build/build.sh) with `-Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Denable-cgns=false`, no Open MPI packages, a verbose log and another archive name. Same SU2 commit, compiler and package pins. Processor levels are those of the proven build, never `native`: `x86-64` (every x64 processor) and `armv8-a`. No product case asks for a Tecplot file: `Su2CaseEmitter.cs:79` asks for `RESTART`, line 74 for CSV tables.
 - `check_absent.py`: `ldd` and the symbol table of all five programs, their link lines, the built libraries, the compiled files and headers.
+- `settled.py`: the settled lift of the same case for threads and MPI ranks; result at the end of this page.
 - `smoke.py`: the same NACA0012 case with 1, 2, 4 and 8 threads (`-t`), each against the proven MPI lift 0.2997009949 within 0.01, with wall and processor seconds, peak memory and peak thread count.
 
 The workflow `.github/workflows/su2-release.yml` is started by hand. It writes and scans the source archive (general patterns only; the private words are scanned on the laptop, on the draft), builds from the SU2 repositories, checks, builds again from the source archive with the network cut, compares the bytes, and writes a draft release once the hashes are pinned ([checks before publishing](before-publishing.md)).
@@ -94,3 +95,28 @@ The question of the numerics lens: is the settled lift of the smoke case the sam
 Freezing the limiter (`LIMITER_ITER`) is not used: the frozen limiter depends on the way there, so two right runs could differ.
 
 A run that does not settle is no evidence, for or against.
+
+## The settled comparison: the result, run [53340633159](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53340633159) (2027-01-02)
+
+**The same within 1e-5.** With 1, 2, 4 and 8 threads and with eight MPI ranks, on both processors, the settled lift is
+0.335769160965: no difference in the 12 decimals printed. The run built the programs again; all four archives equal the pins.
+
+| | Residual after 5000 steps | Lift | Settled |
+|---|---|---|---|
+| As SU2 ships it, 1 thread | -4.95 | 0.3357255 from step 300 to 4000, 0.3358624 at the last step | no |
+| No multigrid, 1, 2, 4, 8 threads, eight ranks | -15.6 to -15.7 | 0.335769160965 in all ten runs | yes, at about step 1000 |
+
+- **Why the third trial did not end:** with multigrid, as SU2 ships the case, the residual stops falling at -4.95
+  after about 200 steps. It cannot reach -10. Without multigrid, with the same equations, mesh, limiter and CFL number, it falls to
+  rounding level. So multigrid stalls the case, not the limiter. Why multigrid does so was not looked into.
+- **Why the lifts at step 20 differ:** they are on the way, not at the end: 0.3065 to 0.3074 there, 0.3358 settled.
+  SU2 splits its LU-SGS and ILU preconditioners by thread (`CSysMatrix.cpp`, `omp_partitions`), and its
+  `config_template.cfg` says that level scheduling "keeps the effectiveness of the preconditioner independent of the number of
+  threads", which the default does not. SU2's own regression list for threads expects 0.306821 at step 20 (`hybrid_regression.py`);
+  ours gives 0.30682 with 2 threads.
+- **Not covered:** several threads with multigrid at the settled state; 3D; a viscous flow; whether 0.33577 is right for
+  the flow (one mesh). The product's SU2 cases have multigrid off (`Su2CaseEmitter.cs:68`), as here.
+- **Open:** with multigrid the lift stood still to 10 decimals from step 300 to step 4000, and was 1.4e-4 higher at the last step.
+  The log does not show at which step it moved. A lift that stands still is not proof that a run has settled; the residual showed it.
+
+To repeat: `python3 settled.py WORKDIR MPI_WORKDIR` after both builds (`settled.py`).
