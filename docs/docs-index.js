@@ -32034,6 +32034,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
+      "id": "proof-w9-m4-cfmesh-protocol",
+      "path": "docs/proof/w9-m4-trial/cfmesh-protocol.md",
+      "title": "M4 trial protocol — cfMesh on a blunt trailing edge (FR-378)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any cfMesh run: the same 0.40 mm blunt piece, the same unchanged gate and judge, the same 20 layers from 5.0 um at 1.18, and two settings rows (C1 baseline, C2 blunt-edge refinement and layer-optimiser tuning) chosen from cfMesh documentation. No mesh has been run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate",
+        "blunt-trailing-edge"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-win-cfmesh-r153",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d7728a96a498872f3206546a682f564d389b0aa6df13dd14ce492e45df22f046"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -39947,5 +40000,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "80f92979acda4fee4d463f925c9cde1dc16ac5fb40b4d5e14cdf3c6afc70fd78"
+  "graphSha256": "f61c7b9deed5fe135d03f59eb01e0ab6ffa840ca359693017e72b03a98c4b769"
 };

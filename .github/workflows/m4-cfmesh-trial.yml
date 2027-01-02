@@ -1,0 +1,164 @@
+name: m4-cfmesh-trial
+on:
+  push:
+    branches:
+      - 'rehearsal/m4-cfmesh*'
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install OpenFOAM ESI v2512 from dl.openfoam.com with verified GPG key
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_FPR="DC93C096174122E256DA24063386DD74948D208F"
+          EXPECTED_SHA256="6d17d37b82fc840b8a5c767545703df7264cfa3e30f9cf74556ebb124bda1a93"
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://dl.openfoam.com/pubkey.gpg -o /tmp/openfoam-pubkey.gpg
+          gpg --batch --yes --dearmor --output /tmp/openfoam-archive-keyring.gpg /tmp/openfoam-pubkey.gpg
+          ACTUAL_SHA256="$(sha256sum /tmp/openfoam-archive-keyring.gpg | awk '{print $1}')"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "OpenFOAM keyring SHA-256 mismatch: got $ACTUAL_SHA256, expected $EXPECTED_SHA256" >&2
+            exit 1
+          fi
+          ACTUAL_FPR="$(gpg --show-keys --with-colons /tmp/openfoam-archive-keyring.gpg | awk -F: '$1 == "fpr" {print $10; exit}')"
+          if [ "$ACTUAL_FPR" != "$EXPECTED_FPR" ]; then
+            echo "OpenFOAM key fingerprint mismatch: got $ACTUAL_FPR, expected $EXPECTED_FPR" >&2
+            exit 1
+          fi
+          sudo install -m 0644 /tmp/openfoam-archive-keyring.gpg /etc/apt/keyrings/openfoam-archive-keyring.gpg
+          printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/openfoam-archive-keyring.gpg] https://dl.openfoam.com/repos/deb noble main\n' | sudo tee /etc/apt/sources.list.d/openfoam.list >/dev/null
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            time openfoam2512=2512.0-2 openfoam2512-common=2512.0-2
+
+      - name: Verify cartesianMesh and surfaceFeatureEdges are present in the installed x64 OpenFOAM v2512 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m4-cfmesh-work"
+          AVAIL_LOG="$RUNNER_TEMP/m4-cfmesh-work/cfmesh-availability.txt"
+          {
+            echo "arch=$(uname -m)"
+            dpkg-query -W -f='${Package} ${Version} ${Status}\n' openfoam2512 openfoam2512-common
+          } | tee "$AVAIL_LOG"
+
+          missing=""
+          for bin in surfaceFeatureEdges cartesianMesh; do
+            resolved="$(/usr/bin/openfoam2512 which "$bin" 2>/dev/null || true)"
+            if [ -z "$resolved" ] || [ ! -x "$resolved" ]; then
+              missing="$missing $bin"
+              echo "MISSING: $bin is not present in openfoam2512=2512.0-2 + openfoam2512-common=2512.0-2 on $(uname -m)." | tee -a "$AVAIL_LOG" >&2
+            else
+              echo "FOUND: $bin -> $resolved" | tee -a "$AVAIL_LOG"
+              sha256sum "$resolved" | tee -a "$AVAIL_LOG"
+              /usr/bin/openfoam2512 "$bin" -help 2>&1 | tail -4 | tee -a "$AVAIL_LOG"
+            fi
+          done
+
+          if [ -n "$missing" ]; then
+            echo "STOP: The x64 Ubuntu 24.04 OpenFOAM v2512 package install (openfoam2512=2512.0-2 + openfoam2512-common=2512.0-2) lacks:$missing. No cfMesh row was prepared or run." | tee -a "$AVAIL_LOG" >&2
+            exit 1
+          fi
+
+      - name: Build prepare/judge tool, run self-test, and prepare cfMesh rows (C1, C2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m4-cfmesh-work"
+          dotnet build docs/proof/w9-m4-trial/prepare -c Release -nologo -v q
+          PREP_BIN="docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          "$PREP_BIN" self-test
+          "$PREP_BIN" prepare --trial cfmesh "$RUNNER_TEMP/m4-cfmesh-work" | tee "$RUNNER_TEMP/m4-cfmesh-work/prepare.log"
+
+      - name: Run serial cfMesh rows (C1, C2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash docs/proof/w9-m4-trial/run-cfmesh.sh "$RUNNER_TEMP/m4-cfmesh-work" | tee "$RUNNER_TEMP/m4-cfmesh-work/run-cfmesh.log"
+
+      - name: Judge cfMesh rows with MeshGateEvaluator v5 and PolyMeshProbe
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREP_BIN="docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          "$PREP_BIN" judge --trial cfmesh "$RUNNER_TEMP/m4-cfmesh-work" | tee "$RUNNER_TEMP/m4-cfmesh-work/judge.log"
+
+      - name: Collect artifact bundle (logs, dictionaries, rows.json, hashes, and compressed meshes under 500 MB)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/m4-cfmesh-work"
+          OUT="$RUNNER_TEMP/m4-cfmesh-artifact"
+          MESH_TMP="$RUNNER_TEMP/m4-cfmesh-meshes-tmp"
+          rm -rf "$OUT" "$MESH_TMP"
+          mkdir -p "$OUT" "$MESH_TMP"
+
+          for f in cfmesh-availability.txt rows.json table.md trial-meta.json prepare.log run-cfmesh.log judge.log; do
+            if [ -f "$WORK/$f" ]; then
+              cp "$WORK/$f" "$OUT/$f"
+            fi
+          done
+
+          for row in C1 C2; do
+            [ -d "$WORK/$row" ] || continue
+            mkdir -p "$OUT/$row"
+            for f in hashes.sha256 cfdw-manifest.json; do
+              [ -f "$WORK/$row/$f" ] && cp "$WORK/$row/$f" "$OUT/$row/$f"
+            done
+            for sub in system meta; do
+              [ -d "$WORK/$row/$sub" ] && cp -r "$WORK/$row/$sub" "$OUT/$row/$sub"
+            done
+            for log in "$WORK/$row"/log.*; do
+              [ -f "$log" ] && cp "$log" "$OUT/$row/"
+            done
+            mkdir -p "$OUT/$row/constant" "$OUT/$row/0"
+            for f in transportProperties turbulenceProperties; do
+              [ -f "$WORK/$row/constant/$f" ] && cp "$WORK/$row/constant/$f" "$OUT/$row/constant/$f"
+            done
+            for f in U p nut nuTilda; do
+              [ -f "$WORK/$row/0/$f" ] && cp "$WORK/$row/0/$f" "$OUT/$row/0/$f"
+            done
+            if [ -f "$WORK/$row/meta/mesh_written.txt" ] && [ "$(cat "$WORK/$row/meta/mesh_written.txt")" = "1" ] && [ -d "$WORK/$row/constant/polyMesh" ]; then
+              tar -C "$WORK/$row/constant" -cJf "$MESH_TMP/${row}-polyMesh.tar.xz" polyMesh
+            fi
+          done
+
+          MESH_BYTES=0
+          for arc in "$MESH_TMP"/*.tar.xz; do
+            [ -f "$arc" ] || continue
+            sz="$(stat -c%s "$arc")"
+            MESH_BYTES=$((MESH_BYTES + sz))
+          done
+
+          mkdir -p "$OUT/meshes"
+          if [ "$MESH_BYTES" -gt 0 ] && [ "$MESH_BYTES" -lt 500000000 ]; then
+            mv "$MESH_TMP"/*.tar.xz "$OUT/meshes/"
+            printf 'included compressed meshes: %s bytes (< 500000000)\n' "$MESH_BYTES" > "$OUT/meshes/summary.txt"
+          else
+            printf 'omitted compressed meshes: %s bytes (limit 500000000)\n' "$MESH_BYTES" > "$OUT/meshes/summary.txt"
+          fi
+
+      - name: Upload M4 cfMesh trial artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m4-cfmesh-trial-${{ github.run_id }}
+          path: ${{ runner.temp }}/m4-cfmesh-artifact
+          overwrite: true
+          retention-days: 14

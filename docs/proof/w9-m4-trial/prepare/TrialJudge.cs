@@ -89,8 +89,13 @@ internal static class TrialJudge
         "unmeshed", "unchecked", "ungated", "crashed", "unreadable", "unmeasured", "failed", "passed"
     };
 
-    private static readonly string[] StepNames = ["blockMesh", "surfaceFeatureExtract", "snappyHexMesh", "checkMesh"];
+    private static readonly string[] SnappyStepNames = ["blockMesh", "surfaceFeatureExtract", "snappyHexMesh", "checkMesh"];
+    private static readonly string[] CfMeshStepNames = ["surfaceFeatureEdges", "cartesianMesh", "checkMesh"];
+    private const string CfMeshTerminated = "Meshing process terminated!";
     private static readonly string[] PolyMeshFiles = ["points", "faces", "owner", "neighbour", "boundary"];
+
+    private static string[] StepNamesForTrial(int trial) =>
+        trial == CasePreparer.CfMeshTrial ? CfMeshStepNames : SnappyStepNames;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -115,7 +120,7 @@ internal static class TrialJudge
         foreach (string id in rowIds)
         {
             string caseDir = Path.Combine(workDir, id);
-            rows.Add(EvaluateRow(id, caseDir, blunt, drawnTree, drawnSamples, baseSamples));
+            rows.Add(EvaluateRow(id, caseDir, resolvedTrial, blunt, drawnTree, drawnSamples, baseSamples));
         }
 
         string trialWord = rows.Any(r => r.Word == "passed")
@@ -128,6 +133,7 @@ internal static class TrialJudge
         {
             schemaVersion = 1,
             trial = resolvedTrial,
+            trialName = resolvedTrial == CasePreparer.CfMeshTrial ? "cfmesh" : resolvedTrial.ToString(CultureInfo.InvariantCulture),
             evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
             trialWord,
             rows
@@ -152,7 +158,10 @@ internal static class TrialJudge
             try
             {
                 using var doc = JsonDocument.Parse(BluntSurface.ReadAllTextShared(metaPath));
-                if (doc.RootElement.TryGetProperty("trial", out var tProp) && tProp.TryGetInt32(out int t) && t is 1 or 2)
+                if (doc.RootElement.TryGetProperty("trialName", out var nameProp) &&
+                    string.Equals(nameProp.GetString(), "cfmesh", StringComparison.OrdinalIgnoreCase))
+                    return CasePreparer.CfMeshTrial;
+                if (doc.RootElement.TryGetProperty("trial", out var tProp) && tProp.TryGetInt32(out int t) && t is 1 or 2 or CasePreparer.CfMeshTrial)
                     return t;
             }
             catch (JsonException)
@@ -160,17 +169,22 @@ internal static class TrialJudge
                 // Fall back to directory presence if trial-meta.json is unreadable.
             }
         }
+        if (Directory.Exists(Path.Combine(workDir, "C1")) && !Directory.Exists(Path.Combine(workDir, "S1")) && !Directory.Exists(Path.Combine(workDir, "T1")))
+            return CasePreparer.CfMeshTrial;
         return Directory.Exists(Path.Combine(workDir, "T1")) && !Directory.Exists(Path.Combine(workDir, "S1")) ? 2 : 1;
     }
 
     private static RowEvaluation EvaluateRow(
         string id,
         string caseDir,
+        int trial,
         BluntSurfaceArtifact blunt,
         TriangleBvh drawnTree,
         Vec3D[] drawnSamples,
         Vec3D[] baseSamples)
     {
+        bool isCfMesh = trial == CasePreparer.CfMeshTrial;
+        string[] stepNames = StepNamesForTrial(trial);
         string metaDir = Path.Combine(caseDir, "meta");
         string? processor = ReadTrimmedOrNull(Path.Combine(metaDir, "processor.txt"));
         string? arch = ReadTrimmedOrNull(Path.Combine(metaDir, "uname-m.txt"));
@@ -184,7 +198,7 @@ internal static class TrialJudge
         bool hasAnyWall = false;
         long? maxRss = null;
 
-        foreach (string step in StepNames)
+        foreach (string step in stepNames)
         {
             exits[step] = ReadIntOrNull(Path.Combine(metaDir, "exit." + step));
             double? w = ReadFiniteDoubleOrNull(Path.Combine(metaDir, "wall_s." + step));
@@ -215,7 +229,9 @@ internal static class TrialJudge
         string? checkLogRel = File.Exists(checkLogPath) ? $"{id}/log.checkMesh" : null;
         string? meshRel = meshPresent ? $"{id}/constant/polyMesh" : null;
 
-        string? capBeforeMesh = caps["blockMesh"] ?? caps["surfaceFeatureExtract"] ?? caps["snappyHexMesh"];
+        string? capBeforeMesh = isCfMesh
+            ? caps["surfaceFeatureEdges"] ?? caps["cartesianMesh"]
+            : caps["blockMesh"] ?? caps["surfaceFeatureExtract"] ?? caps["snappyHexMesh"];
         string? capCheckMesh = caps["checkMesh"];
         string? capBeforeGate = ReadCapReason(Path.Combine(metaDir, "cap.gate"));
         string? capKilled = capBeforeMesh ?? capCheckMesh ?? capBeforeGate;
@@ -258,18 +274,38 @@ internal static class TrialJudge
 
         // 1. Cap killed before a mesh exists.
         if (capBeforeMesh is not null && !meshPresent)
-            return Result("unmeshed", detail: $"Cap ({capBeforeMesh}) ended run before snappyHexMesh produced a mesh.");
+            return Result("unmeshed", detail: $"Cap ({capBeforeMesh}) ended run before {(isCfMesh ? "cartesianMesh" : "snappyHexMesh")} produced a mesh.");
 
-        // 2. Process crash in blockMesh, surfaceFeatureExtract, or snappyHexMesh.
-        if (exits["blockMesh"] is { } bmExit && bmExit != 0)
-            return Result("crashed", detail: $"blockMesh exited {bmExit}.");
-        if (exits["surfaceFeatureExtract"] is { } sfeExit && sfeExit != 0)
-            return Result("crashed", detail: $"surfaceFeatureExtract exited {sfeExit}.");
-        if (exits["snappyHexMesh"] is { } shmExit && shmExit != 0)
-            return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"snappyHexMesh exited {shmExit}.");
-
-        if (!meshPresent)
-            return Result("unmeshed", detail: "No completed snappyHexMesh polyMesh present.");
+        // 2. Process crash in meshing steps.
+        if (isCfMesh)
+        {
+            if (exits["surfaceFeatureEdges"] is { } sfeExit && sfeExit != 0)
+                return Result("crashed", detail: $"surfaceFeatureEdges exited {sfeExit}.");
+            if (exits["cartesianMesh"] is { } cmExit && cmExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"cartesianMesh exited {cmExit}.");
+            if (exits["cartesianMesh"] == 0)
+            {
+                // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (ICfdRunSubstrate.cs:255-258).
+                string? cmLog = ReadTextOrNull(Path.Combine(caseDir, "log.cartesianMesh"));
+                if (string.IsNullOrWhiteSpace(cmLog))
+                    return Result("crashed", detail: "cartesianMesh exited 0 with missing or empty log.cartesianMesh; cannot verify mesh completed.");
+                if (cmLog.Contains(CfMeshTerminated, StringComparison.Ordinal))
+                    return Result("crashed", detail: $"cartesianMesh stopped early (\"{CfMeshTerminated}\") at exit 0 and wrote an intermediate mesh.");
+            }
+            if (!meshPresent)
+                return Result("unmeshed", detail: "No completed cartesianMesh polyMesh present.");
+        }
+        else
+        {
+            if (exits["blockMesh"] is { } bmExit && bmExit != 0)
+                return Result("crashed", detail: $"blockMesh exited {bmExit}.");
+            if (exits["surfaceFeatureExtract"] is { } sfeExit && sfeExit != 0)
+                return Result("crashed", detail: $"surfaceFeatureExtract exited {sfeExit}.");
+            if (exits["snappyHexMesh"] is { } shmExit && shmExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"snappyHexMesh exited {shmExit}.");
+            if (!meshPresent)
+                return Result("unmeshed", detail: "No completed snappyHexMesh polyMesh present.");
+        }
 
         // 3. Cap killed after mesh exists and before checkMesh finishes.
         if (capCheckMesh is not null)
@@ -969,7 +1005,10 @@ internal static class TrialJudge
     private static string BuildMarkdownTable(int trial, string trialWord, IReadOnlyList<RowEvaluation> rows)
     {
         var sb = new StringBuilder();
-        sb.Append($"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n");
+        string heading = trial == CasePreparer.CfMeshTrial
+            ? $"# W9 M4 cfMesh Trial Results — `{trialWord}`\n\n"
+            : $"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n";
+        sb.Append(heading);
         sb.Append("| Row | Word | Cells | MaxNonOrtho | MaxSkew | MinFaceWt | Cov20+ | Cov10+ | ExpP95 | AreaDev% | DistMax(mm) | BaseDist(mm) | Wall(s) | PeakRSS(GB) | CPU / Arch |\n");
         sb.Append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n");
         foreach (var r in rows)
@@ -1180,6 +1219,7 @@ internal static class TrialJudge
             AssertEq("CaseD.trialWord", "incomplete", trialD);
 
             Console.WriteLine("SELF-TEST PASSED: trial 1 (S1/S2/S3) and trial 2 (T1 diff guard + under-20/under-10 region, chord/span histograms & 10 worst places in mm + word rules) verified.");
+            CfMeshSelfTests.Run(repoRoot);
         }
         finally
         {

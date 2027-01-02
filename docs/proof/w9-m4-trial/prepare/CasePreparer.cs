@@ -17,16 +17,29 @@ internal sealed record PreparedRowSummary(
     string MeshHash,
     IReadOnlyDictionary<string, string> Sha256ByRelPath);
 
+internal sealed record TeBoxSpec(
+    string Name,
+    double CellSizeMeters,
+    double CentreX,
+    double CentreY,
+    double CentreZ,
+    double LengthX,
+    double LengthY,
+    double LengthZ);
+
 internal static class CasePreparer
 {
+    public const int CfMeshTrial = 3;
     public static readonly string[] RowIds = ["S1", "S2", "S3"];
     public static readonly string[] Trial2RowIds = ["T1"];
+    public static readonly string[] CfMeshRowIds = ["C1", "C2"];
 
     public static string[] RowIdsForTrial(int trial) => trial switch
     {
         1 => RowIds,
         2 => Trial2RowIds,
-        _ => throw new ArgumentOutOfRangeException(nameof(trial), $"Unsupported trial {trial}; expected 1 or 2.")
+        CfMeshTrial => CfMeshRowIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(trial), $"Unsupported trial {trial}; expected 1, 2, or 3 (cfmesh).")
     };
 
     private const string FeaturesEmptyLine = "    features ();";
@@ -86,12 +99,18 @@ internal static class CasePreparer
                 $"  eta={g.Eta:0.00} (y={g.TargetYMm:0.00} mm): gap={g.GapMm:0.0000} mm (delta={g.GapMm - BluntSurface.TargetGapMm:+0.0000;-0.0000;0.0000} mm, x_te={g.TrailingEdgeXMm:0.000} mm)"));
         }
 
-        // Open an AuthoringSession with family wing 'base' and emit the base snappyHexMesh case via the product's emitter.
+        // Open an AuthoringSession with family wing 'base' and emit the base case via the product's emitter.
         using var session = new AuthoringSession();
         session.Open(blunt.BaseFoilSource, Guid.NewGuid().ToString("D"), true);
 
         var op = OperatingPoints.Custom(7.0, 3.0, hRef: 0.5);
         var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+
+        if (trial == CfMeshTrial)
+        {
+            RunCfMesh(session, op, water, blunt, outDir);
+            return;
+        }
 
         // Reader condition (GPT-6.3 Astra): ValidCaseMesh.Mesher selects Gmsh today; set SnappyHexMesh explicitly.
         var snappyMesh = new MeshSettings(
@@ -282,6 +301,437 @@ internal static class CasePreparer
 
         Console.WriteLine();
         Console.WriteLine($"Prepared {string.Join(", ", activeRowIds)} (trial {trial}) in '{outDir}' with hashes.sha256 and trial-meta.json.");
+    }
+
+    private const double CfMeshTeBoxCellSizeMeters = 0.05 / 256.0; // 0.0001953125 m = 0.1953 mm (2.05 cells across 0.40 mm base)
+    private const double CfMeshC2WingCellSizeMeters = 0.05 / 64.0; // 0.00078125 m = 0.78125 mm
+    private const double CfMeshC2RefinementThicknessMeters = 0.002; // 2.0 mm (> 2.5x 0.733 mm 20-layer stack)
+    private const int CfMeshTeBoxCount = 5;
+
+    private static void RunCfMesh(
+        AuthoringSession session,
+        OperatingPoint op,
+        WaterRecord water,
+        BluntSurfaceArtifact blunt,
+        string outDir)
+    {
+        var cfMesh = new MeshSettings(
+            SurfaceLayers: 20,
+            ExpansionRatio: 1.18,
+            FirstLayerHeightMeters: 2.5e-6,
+            BaseCellSizeMeters: 0.05,
+            RefinementLevel: 5,
+            Mesher: MeshGenerator.CfMesh);
+
+        var model = CfdCaseModels.WingRun(session, op, water, cfMesh);
+        var bluntBounds = new WingBounds(
+            blunt.CheckMm.MinXMm / 1000.0, blunt.CheckMm.MaxXMm / 1000.0,
+            blunt.CheckMm.MinYMm / 1000.0, blunt.CheckMm.MaxYMm / 1000.0,
+            blunt.CheckMm.MinZMm / 1000.0, blunt.CheckMm.MaxZMm / 1000.0);
+
+        // Root-chord override: same 120 mm root chord as Trials 1 & 2 so domain extents pass gate R (10c / 20c).
+        model = model with
+        {
+            Bounds = bluntBounds,
+            Reference = model.Reference with { CRef = blunt.RootChordMeters }
+        };
+
+        if (model.EffectiveMesh.Mesher != MeshGenerator.CfMesh)
+            throw new InvalidOperationException($"Expected CfMesh, got {model.EffectiveMesh.Mesher}.");
+
+        var box = OpenFoamCaseEmitter.DomainBox(model);
+        string domainStlText = CfMeshSurface.Build(blunt.StlMmBytes, box.XMin, box.XMax, box.YMax, box.ZMin, box.ZMax);
+        VerifyCfMeshDomainSurface(domainStlText);
+        byte[] domainStlBytes = Encoding.UTF8.GetBytes(domainStlText);
+
+        var c1Files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (k, v) in OpenFoamCaseEmitter.EmitCaseFiles(model)) c1Files[k] = v;
+        VerifyCfMeshBaseCase(c1Files, model, bluntBounds, blunt.RootChordMeters);
+
+        var teBoxes = BuildTrailingEdgeBoxes(blunt.TrailingEdgeBaseTrianglesMetres);
+        var c2Files = DeriveC2(c1Files, teBoxes);
+
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c1Files);
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c2Files);
+
+        Console.WriteLine();
+        Console.WriteLine("=== Dictionary Differences (C1 vs C2) ===");
+        var diffs = VerifyAndCollectC1C2Diff(c1Files, c2Files);
+        foreach (string line in diffs) Console.WriteLine(line);
+
+        Directory.CreateDirectory(outDir);
+        var rows = new Dictionary<string, (SortedDictionary<string, string> Text, Dictionary<string, byte[]> Bin)>(StringComparer.Ordinal)
+        {
+            ["C1"] = (c1Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                [OpenFoamCaseEmitter.CfMeshSurfacePath] = domainStlBytes,
+                ["constant/triSurface/wing.stl"] = blunt.StlMmBytes
+            }),
+            ["C2"] = (c2Files, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                [OpenFoamCaseEmitter.CfMeshSurfacePath] = domainStlBytes,
+                ["constant/triSurface/wing.stl"] = blunt.StlMmBytes
+            })
+        };
+
+        string caseModelHash = model.ComputeCaseModelHash();
+        string meshHash = model.ComputeMeshHash();
+        var summaries = new List<PreparedRowSummary>(CfMeshRowIds.Length);
+
+        foreach (string id in CfMeshRowIds)
+        {
+            string caseDir = Path.Combine(outDir, id);
+            if (Directory.Exists(caseDir)) Directory.Delete(caseDir, recursive: true);
+            Directory.CreateDirectory(caseDir);
+
+            var (textFiles, binFiles) = rows[id];
+            var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var (rel, content) in textFiles)
+            {
+                string full = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                byte[] bytes = Encoding.UTF8.GetBytes(content);
+                File.WriteAllBytes(full, bytes);
+                hashes[rel] = Sha256Hex(bytes);
+            }
+            foreach (var (rel, bytes) in binFiles)
+            {
+                string full = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllBytes(full, bytes);
+                hashes[rel] = Sha256Hex(bytes);
+            }
+
+            var hashLines = new StringBuilder();
+            foreach (var (rel, sha) in hashes)
+                hashLines.Append(sha).Append("  ").Append(rel).Append('\n');
+            File.WriteAllBytes(Path.Combine(caseDir, "hashes.sha256"), Encoding.UTF8.GetBytes(hashLines.ToString()));
+
+            summaries.Add(new PreparedRowSummary(id, caseDir, caseModelHash, meshHash, hashes));
+        }
+
+        var meta = new
+        {
+            schemaVersion = 1,
+            trial = CfMeshTrial,
+            trialName = "cfmesh",
+            rowIds = CfMeshRowIds,
+            evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
+            rootChordMeters = blunt.RootChordMeters,
+            targetGapMm = BluntSurface.TargetGapMm,
+            gapToleranceMm = BluntSurface.GapToleranceMm,
+            ladder = new { stations = blunt.Stations, chordPoints = blunt.ChordPoints },
+            surfaceCheckMm = new
+            {
+                closed = blunt.CheckMm.Closed,
+                triangles = blunt.CheckMm.Triangles,
+                vertices = blunt.CheckMm.Vertices,
+                euler = blunt.CheckMm.Euler,
+                zeroAreaTriangles = blunt.CheckMm.ZeroAreaTriangles,
+                unpairedEdges = blunt.CheckMm.UnpairedEdges,
+                volumeMm3 = blunt.CheckMm.VolumeMm3,
+                minXMm = blunt.CheckMm.MinXMm,
+                maxXMm = blunt.CheckMm.MaxXMm,
+                minYMm = blunt.CheckMm.MinYMm,
+                maxYMm = blunt.CheckMm.MaxYMm,
+                minZMm = blunt.CheckMm.MinZMm,
+                maxZMm = blunt.CheckMm.MaxZMm
+            },
+            halfWettedAreaSquareMeters = blunt.GeometryMetres.HalfWettedAreaSquareMeters,
+            stationGaps = blunt.StationGaps.Select(g => new
+            {
+                eta = g.Eta,
+                targetYMm = g.TargetYMm,
+                gapMm = g.GapMm,
+                deltaMm = g.GapMm - BluntSurface.TargetGapMm,
+                trailingEdgeXMm = g.TrailingEdgeXMm
+            }).ToArray(),
+            domainBoxMeters = new
+            {
+                xMin = box.XMin,
+                xMax = box.XMax,
+                yMin = 0.0,
+                yMax = box.YMax,
+                zMin = box.ZMin,
+                zMax = box.ZMax
+            },
+            teBoxes = teBoxes.Select(b => new
+            {
+                name = b.Name,
+                cellSizeMeters = b.CellSizeMeters,
+                centre = new[] { b.CentreX, b.CentreY, b.CentreZ },
+                lengthX = b.LengthX,
+                lengthY = b.LengthY,
+                lengthZ = b.LengthZ
+            }).ToArray(),
+            dictionaryDiffs = diffs,
+            rows = summaries.Select(r => new
+            {
+                id = r.Id,
+                caseModelHash = r.CaseModelHash,
+                meshHash = r.MeshHash,
+                fileCount = r.Sha256ByRelPath.Count,
+                meshDictSha256 = r.Sha256ByRelPath[OpenFoamCaseEmitter.CfMeshDictPath],
+                domainStlSha256 = r.Sha256ByRelPath[OpenFoamCaseEmitter.CfMeshSurfacePath],
+                wingStlSha256 = r.Sha256ByRelPath["constant/triSurface/wing.stl"]
+            }).ToArray()
+        };
+
+        string metaJson = JsonSerializer.Serialize(meta, new JsonSerializerOptions { WriteIndented = true });
+        EnsureNoNonFiniteJson(metaJson);
+        File.WriteAllBytes(Path.Combine(outDir, "trial-meta.json"), Encoding.UTF8.GetBytes(metaJson + "\n"));
+
+        Console.WriteLine();
+        Console.WriteLine($"Prepared {string.Join(", ", CfMeshRowIds)} (trial cfmesh) in '{outDir}' with hashes.sha256 and trial-meta.json.");
+    }
+
+    private static void VerifyCfMeshDomainSurface(string domainStlText)
+    {
+        foreach (string patch in new[] { "wing", "symmetry", "farfield" })
+        {
+            if (!domainStlText.Contains($"solid {patch}\n", StringComparison.Ordinal) ||
+                !domainStlText.Contains($"endsolid {patch}\n", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"domain.stl missing named patch solid '{patch}'.");
+            }
+        }
+    }
+
+    private static void VerifyCfMeshBaseCase(
+        SortedDictionary<string, string> files, TypedCaseModel model, WingBounds bounds, double rootChord)
+    {
+        if (!files.ContainsKey(OpenFoamCaseEmitter.CfMeshDictPath))
+            throw new InvalidOperationException("Emitter did not produce system/meshDict (CfMesh not selected).");
+        if (files.ContainsKey("system/snappyHexMeshDict") || files.ContainsKey("system/blockMeshDict") || files.ContainsKey(GmshCase.GeoPath))
+            throw new InvalidOperationException("Unexpected snappy, blockMesh, or Gmsh file emitted in cfMesh case.");
+
+        var box = OpenFoamCaseEmitter.DomainBox(model);
+        double upstreamChords = (bounds.MinX - box.XMin) / rootChord;
+        double downstreamChords = (box.XMax - bounds.MaxX) / rootChord;
+        if (upstreamChords < MeshGateEvaluator.MinUpstreamChordsLimit || downstreamChords < MeshGateEvaluator.MinDownstreamChordsLimit)
+            throw new InvalidOperationException($"Domain box chords ({upstreamChords:0.##}, {downstreamChords:0.##}) below gate floor (10, 20).");
+
+        string meshDict = files[OpenFoamCaseEmitter.CfMeshDictPath];
+        string[] requiredLines =
+        [
+            $"surfaceFile \"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\";",
+            "nLayers 20;",
+            "allowDiscontinuity 0;",
+            "untangleLayers 1;",
+            "optimiseLayer 1;",
+            "nSmoothNormals 5;",
+            "maxNumIterations 10;",
+            "featureSizeFactor 0.3;",
+            "reCalculateNormals 1;",
+            "relThicknessTol 0.1;",
+            "newName wing;",
+            "newName symmetry;",
+            "newName farfield;"
+        ];
+        foreach (string expected in requiredLines)
+        {
+            if (!meshDict.Contains(expected, StringComparison.Ordinal))
+                throw new InvalidOperationException($"C1 system/meshDict missing protocol line '{expected}'.");
+        }
+        VerifyDictDouble(meshDict, "maxCellSize", 0.05, 1e-12, "C1 system/meshDict");
+        VerifyLocalWingCellSize(meshDict, 0.05 / 32.0, "C1 system/meshDict");
+        VerifyDictDouble(meshDict, "thicknessRatio", 1.18, 1e-12, "C1 system/meshDict");
+        VerifyDictDouble(meshDict, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C1 system/meshDict");
+    }
+
+    internal static List<TeBoxSpec> BuildTrailingEdgeBoxes(IReadOnlyList<Tri3D> baseTris)
+    {
+        if (baseTris.Count == 0)
+            throw new InvalidOperationException("No trailing-edge base triangles available to build refinement boxes.");
+
+        double yMinAll = baseTris.Min(t => Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)));
+        double yMaxAll = baseTris.Max(t => Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)));
+        double span = yMaxAll - yMinAll;
+        if (!(span > 0.0) || !double.IsFinite(span))
+            throw new InvalidOperationException($"Invalid trailing-edge span {span}.");
+
+        const double padXZ = 0.0008; // 0.8 mm around base in x and z
+        const double padY = 0.0010;  // 1.0 mm spanwise overlap between adjacent boxes
+
+        var boxes = new List<TeBoxSpec>(CfMeshTeBoxCount);
+        for (int k = 0; k < CfMeshTeBoxCount; k++)
+        {
+            double lo = yMinAll + span * k / CfMeshTeBoxCount;
+            double hi = yMinAll + span * (k + 1) / CfMeshTeBoxCount;
+
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+            double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+            int hits = 0;
+            foreach (var tri in baseTris)
+            {
+                double cy = (tri.A.Y + tri.B.Y + tri.C.Y) / 3.0;
+                bool inSlice = k == CfMeshTeBoxCount - 1 ? (cy >= lo && cy <= hi + 1e-9) : (cy >= lo && cy < hi);
+                if (!inSlice) continue;
+                hits++;
+                foreach (var p in (ReadOnlySpan<Vec3D>)[tri.A, tri.B, tri.C])
+                {
+                    minX = Math.Min(minX, p.X); maxX = Math.Max(maxX, p.X);
+                    minY = Math.Min(minY, p.Y); maxY = Math.Max(maxY, p.Y);
+                    minZ = Math.Min(minZ, p.Z); maxZ = Math.Max(maxZ, p.Z);
+                }
+            }
+            if (hits == 0)
+                throw new InvalidOperationException($"Trailing-edge slice {k} [{lo:G6}, {hi:G6}] matched 0 base triangles.");
+
+            double bx0 = minX - padXZ, bx1 = maxX + padXZ;
+            double by0 = Math.Max(0.0, minY - padY), by1 = maxY + padY;
+            double bz0 = minZ - padXZ, bz1 = maxZ + padXZ;
+            boxes.Add(new TeBoxSpec(
+                Name: $"te_{k}",
+                CellSizeMeters: CfMeshTeBoxCellSizeMeters,
+                CentreX: 0.5 * (bx0 + bx1),
+                CentreY: 0.5 * (by0 + by1),
+                CentreZ: 0.5 * (bz0 + bz1),
+                LengthX: bx1 - bx0,
+                LengthY: by1 - by0,
+                LengthZ: bz1 - bz0));
+        }
+        return boxes;
+    }
+
+    internal static SortedDictionary<string, string> DeriveC2(
+        SortedDictionary<string, string> c1,
+        IReadOnlyList<TeBoxSpec> teBoxes)
+    {
+        var c2 = new SortedDictionary<string, string>(c1, StringComparer.Ordinal);
+        string dict = c2[OpenFoamCaseEmitter.CfMeshDictPath];
+
+        string F(double v) => v.ToString("G17", CultureInfo.InvariantCulture);
+
+        string oldLocalWing = $"    wing\n    {{\n        cellSize {F(0.05 / 32.0)};\n    }}";
+        string newLocalWing =
+            $"    wing\n    {{\n        cellSize {F(CfMeshC2WingCellSizeMeters)};\n" +
+            $"        refinementThickness {F(CfMeshC2RefinementThicknessMeters)};\n    }}";
+        dict = ReplaceExactlyOnce(dict, oldLocalWing, newLocalWing, "C1 localRefinement wing");
+
+        // Append the 5 stepped TE boxes inside objectRefinements right before its closing brace.
+        const string objectRefEndAnchor = "\n}\n\nboundaryLayers\n";
+        var teSb = new StringBuilder();
+        foreach (var b in teBoxes)
+        {
+            teSb.Append("\n    ").Append(b.Name).Append("\n    {\n")
+                .Append("        type box;\n")
+                .Append("        cellSize ").Append(F(b.CellSizeMeters)).Append(";\n")
+                .Append("        centre (").Append(F(b.CentreX)).Append(' ').Append(F(b.CentreY)).Append(' ').Append(F(b.CentreZ)).Append(");\n")
+                .Append("        lengthX ").Append(F(b.LengthX)).Append(";\n")
+                .Append("        lengthY ").Append(F(b.LengthY)).Append(";\n")
+                .Append("        lengthZ ").Append(F(b.LengthZ)).Append(";\n")
+                .Append("    }");
+        }
+        dict = ReplaceExactlyOnce(dict, objectRefEndAnchor, teSb.ToString() + objectRefEndAnchor, "C1 objectRefinements close");
+
+        dict = ReplaceExactlyOnce(dict, "allowDiscontinuity 0;", "allowDiscontinuity 1;", "C1 allowDiscontinuity");
+        dict = ReplaceExactlyOnce(dict, "maxNumIterations 10;", "maxNumIterations 15;", "C1 maxNumIterations");
+        dict = ReplaceExactlyOnce(dict, "featureSizeFactor 0.3;", "featureSizeFactor 0.8;", "C1 featureSizeFactor");
+        dict = ReplaceExactlyOnce(dict, "relThicknessTol 0.1;", "relThicknessTol 0.25;", "C1 relThicknessTol");
+
+        c2[OpenFoamCaseEmitter.CfMeshDictPath] = dict;
+        return c2;
+    }
+
+    internal static List<string> VerifyAndCollectC1C2Diff(
+        SortedDictionary<string, string> c1,
+        SortedDictionary<string, string> c2)
+    {
+        var diff = DiffCase("C1", c1, "C2", c2);
+        if (diff.ChangedFiles.Count != 1 || diff.ChangedFiles[0] != OpenFoamCaseEmitter.CfMeshDictPath)
+            throw new InvalidOperationException(
+                $"Expected only {OpenFoamCaseEmitter.CfMeshDictPath} to differ between C1 and C2, got: {string.Join(", ", diff.ChangedFiles)}.");
+
+        string d1 = c1[OpenFoamCaseEmitter.CfMeshDictPath];
+        string d2 = c2[OpenFoamCaseEmitter.CfMeshDictPath];
+
+        string[] sharedMustStay =
+        [
+            $"surfaceFile \"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\";",
+            "nLayers 20;",
+            "untangleLayers 1;",
+            "optimiseLayer 1;",
+            "nSmoothNormals 5;",
+            "reCalculateNormals 1;",
+            "newName wing;",
+            "newName symmetry;",
+            "newName farfield;"
+        ];
+        foreach (string line in sharedMustStay)
+        {
+            if (!d1.Contains(line, StringComparison.Ordinal))
+                throw new InvalidOperationException($"C1 system/meshDict missing shared line '{line}'.");
+            if (!d2.Contains(line, StringComparison.Ordinal))
+                throw new InvalidOperationException($"C2 system/meshDict unexpectedly altered or dropped '{line}'.");
+        }
+        VerifyDictDouble(d1, "maxCellSize", 0.05, 1e-12, "C1 system/meshDict");
+        VerifyDictDouble(d2, "maxCellSize", 0.05, 1e-12, "C2 system/meshDict");
+        VerifyDictDouble(d1, "thicknessRatio", 1.18, 1e-12, "C1 system/meshDict");
+        VerifyDictDouble(d2, "thicknessRatio", 1.18, 1e-12, "C2 system/meshDict");
+        VerifyDictDouble(d1, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C1 system/meshDict");
+        VerifyDictDouble(d2, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C2 system/meshDict");
+
+        VerifyLocalWingCellSize(d1, 0.05 / 32.0, "C1 system/meshDict");
+        string[] c1MustHave = ["allowDiscontinuity 0;", "maxNumIterations 10;", "featureSizeFactor 0.3;", "relThicknessTol 0.1;"];
+        foreach (string line in c1MustHave)
+        {
+            if (!d1.Contains(line, StringComparison.Ordinal))
+                throw new InvalidOperationException($"C1 system/meshDict missing expected baseline line '{line}'.");
+        }
+
+        VerifyLocalWingCellSize(d2, CfMeshC2WingCellSizeMeters, "C2 system/meshDict");
+        VerifyDictDouble(d2, "refinementThickness", CfMeshC2RefinementThicknessMeters, 1e-12, "C2 system/meshDict");
+        string teCellToken = $"cellSize {CfMeshTeBoxCellSizeMeters.ToString("G17", CultureInfo.InvariantCulture)};";
+        string[] c2MustHave =
+        [
+            "te_0", "te_1", "te_2", "te_3", "te_4",
+            teCellToken,
+            "allowDiscontinuity 1;",
+            "maxNumIterations 15;",
+            "featureSizeFactor 0.8;",
+            "relThicknessTol 0.25;"
+        ];
+        foreach (string line in c2MustHave)
+        {
+            if (!d2.Contains(line, StringComparison.Ordinal))
+                throw new InvalidOperationException($"C2 system/meshDict missing expected setting '{line}'.");
+        }
+
+        if (d1.Contains("te_0", StringComparison.Ordinal) || d1.Contains("allowDiscontinuity 1;", StringComparison.Ordinal))
+            throw new InvalidOperationException("C1 system/meshDict unexpectedly contains C2 settings.");
+
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c1);
+        OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c2);
+        return diff.ReportLines;
+    }
+
+    private static void VerifyLocalWingCellSize(string meshDict, double expected, string label)
+    {
+        var m = Regex.Match(meshDict, @"localRefinement\s*\{\s*wing\s*\{[^}]*\bcellSize\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*;", RegexOptions.CultureInvariant);
+        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double actual) || !double.IsFinite(actual))
+            throw new InvalidOperationException($"{label} missing localRefinement.wing.cellSize.");
+        if (Math.Abs(actual - expected) > 1e-12)
+            throw new InvalidOperationException($"{label} localRefinement.wing.cellSize is {actual:G17}, expected {expected:G17}.");
+    }
+
+    private static string ReplaceExactlyOnce(string text, string from, string to, string label)
+    {
+        int count = CountOccurrences(text, from);
+        if (count != 1)
+            throw new InvalidOperationException($"Expected exactly one '{label}' match, found {count}.");
+        return text.Replace(from, to, StringComparison.Ordinal);
+    }
+
+    private static void VerifyDictDouble(string text, string key, double expected, double tol, string label)
+    {
+        var m = Regex.Match(text, @"\b" + Regex.Escape(key) + @"\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*;", RegexOptions.CultureInvariant);
+        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double actual) || !double.IsFinite(actual))
+            throw new InvalidOperationException($"{label} missing numeric entry '{key}'.");
+        if (Math.Abs(actual - expected) > tol)
+            throw new InvalidOperationException($"{label} '{key}' is {actual:G17}, expected {expected:G17}.");
     }
 
     private static void VerifyProtocolBaseCase(

@@ -37,7 +37,7 @@ internal static class Program
                 return 0;
             }
 
-            // Default shorthand: `prepare [--trial 1|2] <out-dir>`
+            // Default shorthand: `prepare [--trial 1|2|cfmesh] <out-dir>`
             var (shorthandTrial, shorthandDir) = ParseTrialAndDir(args, defaultTrial: 1);
             if (shorthandDir is not null)
             {
@@ -64,14 +64,14 @@ internal static class Program
             string a = rest[i];
             if (a is "--trial" or "-t")
             {
-                if (i + 1 >= rest.Length || !int.TryParse(rest[++i], NumberStyles.None, CultureInfo.InvariantCulture, out int t) || t is not (1 or 2))
-                    throw new ArgumentException("Expected --trial 1 or --trial 2.");
+                if (i + 1 >= rest.Length || !TryParseTrial(rest[++i], out int t))
+                    throw new ArgumentException("Expected --trial 1, --trial 2, or --trial cfmesh.");
                 trial = t;
             }
             else if (a.StartsWith("--trial=", StringComparison.Ordinal))
             {
-                if (!int.TryParse(a["--trial=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int t) || t is not (1 or 2))
-                    throw new ArgumentException($"Invalid option '{a}'; expected --trial=1 or --trial=2.");
+                if (!TryParseTrial(a["--trial=".Length..], out int t))
+                    throw new ArgumentException($"Invalid option '{a}'; expected --trial=1, --trial=2, or --trial=cfmesh.");
                 trial = t;
             }
             else if (a.StartsWith('-'))
@@ -88,6 +88,22 @@ internal static class Program
             }
         }
         return (trial, dir);
+    }
+
+    private static bool TryParseTrial(string token, out int trial)
+    {
+        if (string.Equals(token, "cfmesh", StringComparison.OrdinalIgnoreCase))
+        {
+            trial = CasePreparer.CfMeshTrial;
+            return true;
+        }
+        if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out int t) && t is 1 or 2 or CasePreparer.CfMeshTrial)
+        {
+            trial = t;
+            return true;
+        }
+        trial = 0;
+        return false;
     }
 
     private static string FindRepoRoot()
@@ -108,8 +124,8 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage:");
-        Console.Error.WriteLine("  prepare prepare [--trial 1|2] <out-dir>   Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (trial 1) or T1 (trial 2) + hashes + diffs");
-        Console.Error.WriteLine("  prepare judge [--trial 1|2] <work-dir>    Evaluate trial rows with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + surface distance -> rows.json & table.md");
-        Console.Error.WriteLine("  prepare self-test                         Verify prepare T1 diff guard and judge red words + low-layer localization");
+        Console.Error.WriteLine("  prepare prepare [--trial 1|2|cfmesh] <out-dir>   Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (1), T1 (2), or C1/C2 (cfmesh)");
+        Console.Error.WriteLine("  prepare judge [--trial 1|2|cfmesh] <work-dir>    Evaluate trial rows with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + surface distance -> rows.json & table.md");
+        Console.Error.WriteLine("  prepare self-test                                Verify prepare diff guards (T1, C1/C2) and judge red words + low-layer localization");
     }
 }
