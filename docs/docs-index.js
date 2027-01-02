@@ -32188,6 +32188,47 @@ window.DOCS_INDEX = {
       "sourceSha256": "9239f95eef3d137145353fc21c993b3695fd81a7b59b918fd123c90f03d547e5"
     },
     {
+      "id": "proof-w9-m4-gmsh-result",
+      "path": "docs/proof/w9-m4-trial/gmsh-result.md",
+      "title": "M4 Gmsh trial result — both rows crashed, trial incomplete",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "The Gmsh trial (run 53316092333) is incomplete: G1 crashed (18 s, 0.63 GB) and G2 crashed (60 s, 1.11 GB), both at exit 1 inside Gmsh's HXT core mesher with PLC Error segment-facet intersection (#33 vs #53) and \"No elements in volume 114\". Dry replay passed on both runners, proving the stop is Gmsh's own failure on the 0.733 mm layer stack over the 0.40 mm blunt trailing edge, not our runner.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "hxt",
+        "mesh-gate",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-gmsh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "319c9699218203fb61c9ce76cfbacac3c9c300dc0354fc716cc783e6c83dd97d"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -32217,6 +32258,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "78792e96975a3f372761d8e784137d9c80d5a8768b72054a121d5b290826518d"
+    },
+    {
+      "id": "proof-w9-m4-summary",
+      "path": "docs/proof/w9-m4-trial/summary.md",
+      "title": "W9 M4 summary — three unstructured engines on the 0.40 mm blunt edge",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Side-by-side record of snappyHexMesh, cfMesh, and Gmsh on the 0.40 mm blunt edge (none passed), common geometric cause, and four Owner choices closing M4.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "mesh-gate",
+        "snappyhexmesh",
+        "cfmesh",
+        "gmsh",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-gmsh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "473e58cb6919edcbe8e36666c32222a7e44e904c8d3e15e392baeec52a17afff"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -40101,5 +40184,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "cdaec5b9f1b55f4629ba894029d2b05ffef3ce51a96be2332635ad5d7eefd1f0"
+  "graphSha256": "d26d3a2c30242cf528f714e27a759304f6291f61157e3bf97e055205c2c1ad9b"
 };
