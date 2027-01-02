@@ -223,7 +223,7 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             }
             progress?.Report(new NotebookProgressUpdate(
                 "solver",
-                string.Create(CultureInfo.InvariantCulture, $"Solving {spec.OpId} ({spec.SpeedKn:0.0} kn)..."),
+                string.Create(CultureInfo.InvariantCulture, $"Solving {spec.OpId} ({spec.SpeedKn:0.0} kn{(spec.Assumed ? ", assumed" : "")})..."),
                 0.35 + 0.55 * (idx + 1) / opSpecs.Count));
 
             var opSw = Stopwatch.StartNew();
@@ -243,7 +243,7 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 }
                 var found = OperatingSearch.FindAlpha(alpha => new StripValue(LiftAt(alpha) / qS, null), targetLoadN / qS,
                     StudioSolvePlan.MinHoldAlphaDeg, StudioSolvePlan.MaxHoldAlphaDeg, "deep water, uncorrected", ct);
-                string point = string.Create(CultureInfo.InvariantCulture, $"Not assessed at {spec.SpeedKn:0.0} kn");
+                string point = string.Create(CultureInfo.InvariantCulture, $"Not assessed at {spec.SpeedKn:0.0} kn{(spec.Assumed ? " (assumed)" : "")}");
                 if (found.Value is not { } trimmed)
                 {
                     if (found.TerminationCode != "ANA-FIND-NO-SIGN-CHANGE") throw new ContractError(found.TerminationCode);
@@ -314,7 +314,10 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                     DepthUnset: depthUnset,
                     MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}+PanelMethod200p{CandidateOperatingPointSummary.TrefftzDragMark}",
                     UnavailableReason: null,
-                    SolverWallMs: opSw.Elapsed.TotalMilliseconds));
+                    SolverWallMs: opSw.Elapsed.TotalMilliseconds)
+                {
+                    SpeedAssumed = spec.Assumed
+                });
             }
             catch (ContractError ex) when (ex.Code.StartsWith("ANA-", StringComparison.Ordinal))
             {
@@ -344,7 +347,10 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             DepthUnset: depthUnset,
             MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}",
             UnavailableReason: reason,
-            SolverWallMs: wallMs);
+            SolverWallMs: wallMs)
+        {
+            SpeedAssumed = spec.Assumed
+        };
 
         totalSw.Stop();
         progress?.Report(new NotebookProgressUpdate("done", "Local physics evaluation complete.", 1.0));
@@ -359,19 +365,71 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
     }
 
-    private sealed record OpSpec(string OpId, double SpeedKn, double SpeedMps);
+    private sealed record OpSpec(string OpId, double SpeedKn, double SpeedMps, bool Assumed);
 
     private static List<OpSpec> BuildOperatingPoints(FoilReqDocument req)
     {
-        double toKn = req.FindObjective("takeoff_speed") is { Quantity: { } tq } && tq.TryToKnots(out double tk) && tk > 3.0 ? tk : 10.5;
-        double dropKn = req.FindObjective("drop_speed") is { Quantity: { } dq } && dq.TryToKnots(out double dk) && dk > toKn ? dk : 24.0;
-        double glideKn = req.FindObjective("glide_speed") is { Quantity: { } gq } && gq.TryToKnots(out double gk) && gk > toKn ? gk : Math.Round(0.5 * (toKn + Math.Min(dropKn, 20.0)), 1);
+        var toPick = RequirementScorecard.PickSpeedObjective(req, "takeoff_speed", "low_takeoff_speed");
+        var glidePick = RequirementScorecard.PickSpeedObjective(req, "cruise_speed", "glide_speed");
+        var dropPick = RequirementScorecard.PickSpeedObjective(req, "top_speed", "drop_speed");
+
+        bool toStated = toPick?.Stated == true;
+        bool glideStated = glidePick?.Stated == true;
+        bool dropStated = dropPick?.Stated == true;
+
+        double? minStatedUpper = (glideStated, dropStated) switch
+        {
+            (true, true) => Math.Min(glidePick!.Value.SpeedKn, dropPick!.Value.SpeedKn),
+            (true, false) => glidePick!.Value.SpeedKn,
+            (false, true) => dropPick!.Value.SpeedKn,
+            _ => null
+        };
+
+        double toKn;
+        if (toStated)
+        {
+            toKn = toPick!.Value.SpeedKn;
+        }
+        else
+        {
+            double candidateTo = toPick is { SpeedKn: > 3.0 } tp ? tp.SpeedKn : 10.5;
+            toKn = minStatedUpper is { } upper && candidateTo >= upper
+                ? Math.Round(Math.Max(3.0, upper * 0.75), 1)
+                : candidateTo;
+        }
+
+        double maxLower = glideStated ? Math.Max(toKn, glidePick!.Value.SpeedKn) : toKn;
+        double dropKn;
+        if (dropStated)
+        {
+            dropKn = dropPick!.Value.SpeedKn;
+        }
+        else
+        {
+            double candidateDrop = dropPick is { SpeedKn: var dp } && dp > maxLower ? dp : 24.0;
+            dropKn = candidateDrop > maxLower ? candidateDrop : Math.Round(maxLower + 4.0, 1);
+        }
+
+        double glideKn;
+        if (glideStated)
+        {
+            glideKn = glidePick!.Value.SpeedKn;
+        }
+        else if (glidePick is { SpeedKn: var gp } && gp > toKn)
+        {
+            glideKn = gp;
+        }
+        else
+        {
+            double upper = dropKn > toKn ? Math.Max(toKn, Math.Min(dropKn, 20.0)) : dropKn;
+            glideKn = upper > toKn ? Math.Round(0.5 * (toKn + upper), 1) : Math.Round(0.5 * (toKn + dropKn), 1);
+        }
 
         return
         [
-            new("takeoff", toKn, toKn * DisciplinePresets.KnotsToMps),
-            new("glide", glideKn, glideKn * DisciplinePresets.KnotsToMps),
-            new("steep_drop", dropKn, dropKn * DisciplinePresets.KnotsToMps)
+            new("takeoff", toKn, toKn * DisciplinePresets.KnotsToMps, Assumed: !toStated),
+            new("glide", glideKn, glideKn * DisciplinePresets.KnotsToMps, Assumed: !glideStated),
+            new("steep_drop", dropKn, dropKn * DisciplinePresets.KnotsToMps, Assumed: !dropStated)
         ];
     }
 

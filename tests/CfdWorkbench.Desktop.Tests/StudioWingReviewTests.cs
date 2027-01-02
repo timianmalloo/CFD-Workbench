@@ -371,15 +371,31 @@ public static class StudioWingReviewTests
         f.Report();
         const string command = "/wing goal-seek --budget 2 --seed 42 --unfreeze-thickness --max-deflection-pct 0.001";
         var stop = f.Studio.FindControl<Button>("StudioBusyCancelButton")!;
-        var pending = f.Studio.ExecuteCommandAsync(command);
         var phase = f.Studio.FindControl<TextBlock>("StudioBusyPhaseText")!;
-        Require(Equals(stop.Content, "Stop") && phase.Text!.Contains(local) && phase.Text.Contains("0 / 2"),
-            "Missing local Stop action.");
-        Click(stop);
-        var zero = Wait(pending);
-        f.WaitIdle();
-        Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 2") &&
-            f.Studio.ActiveWingGoalSeek == null, zero.ReceiptLine);
+        using (var holdZero = new ManualResetEventSlim())
+        {
+            f.Studio.OnWingGoalSeekProgress = tick =>
+            {
+                if (tick.Completed == 0) holdZero.Wait(TimeSpan.FromSeconds(10));
+            };
+            try
+            {
+                var pending = f.Studio.ExecuteCommandAsync(command);
+                Require(Equals(stop.Content, "Stop") && phase.Text!.Contains(local) && phase.Text.Contains("0 / 2"),
+                    "Missing local Stop action.");
+                Click(stop);
+                holdZero.Set();
+                var zero = Wait(pending);
+                f.WaitIdle();
+                Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 2") &&
+                    f.Studio.ActiveWingGoalSeek == null, zero.ReceiptLine);
+            }
+            finally
+            {
+                holdZero.Set();
+                f.Studio.OnWingGoalSeekProgress = null;
+            }
+        }
         Require(f.Controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-wing-local-test").Succeeded,
             "Could not configure an in-memory key.");
         var completed = f.Execute(command);
@@ -388,24 +404,42 @@ public static class StudioWingReviewTests
         var clock = new Stopwatch();
         var statuses = new List<string>();
         bool liveProgress = false;
-        f.Studio.OnStatusReported = status =>
+        StudioCommandOutcome partial;
+        using (var holdAfterFirst = new ManualResetEventSlim())
         {
-            statuses.Add(status.Text);
-            if (status.Text.Contains("Tier 2 · 1 / 2"))
+            f.Studio.OnWingGoalSeekProgress = tick =>
             {
-                liveProgress = phase.Text!.Contains(local) && phase.Text.Contains("Tier 2 · 1 / 2") &&
-                    f.Studio.FindControl<TextBlock>("StudioBusyDetailText")!.Text!.Contains("Elapsed") &&
-                    f.Studio.FindControl<ProgressBar>("StudioBusyProgressBar")!.Value == 50;
-                clock.Start();
-                Click(stop);
+                if (tick.Completed == 1 && tick.Evaluation is not null)
+                    holdAfterFirst.Wait(TimeSpan.FromSeconds(10));
+            };
+            try
+            {
+                f.Studio.OnStatusReported = status =>
+                {
+                    statuses.Add(status.Text);
+                    if (status.Text.Contains("Tier 2 · 1 / 2"))
+                    {
+                        liveProgress = phase.Text!.Contains(local) && phase.Text.Contains("Tier 2 · 1 / 2") &&
+                            f.Studio.FindControl<TextBlock>("StudioBusyDetailText")!.Text!.Contains("Elapsed") &&
+                            f.Studio.FindControl<ProgressBar>("StudioBusyProgressBar")!.Value == 50;
+                        clock.Start();
+                        Click(stop);
+                        holdAfterFirst.Set();
+                    }
+                };
+                var stopped = new TaskCompletionSource<StudioCommandOutcome>();
+                f.Studio.OnCommandExecuted = outcome => stopped.TrySetResult(outcome);
+                Click(f.Pane.Rerun);
+                partial = Wait(stopped.Task);
+                clock.Stop();
+                f.WaitIdle();
             }
-        };
-        var stopped = new TaskCompletionSource<StudioCommandOutcome>();
-        f.Studio.OnCommandExecuted = outcome => stopped.TrySetResult(outcome);
-        Click(f.Pane.Rerun);
-        var partial = Wait(stopped.Task);
-        clock.Stop();
-        f.WaitIdle();
+            finally
+            {
+                holdAfterFirst.Set();
+                f.Studio.OnWingGoalSeekProgress = null;
+            }
+        }
         Require(liveProgress && statuses.Any(s => s.Contains("Tier 1 · 0 / 2")) && clock.Elapsed > TimeSpan.Zero &&
             clock.Elapsed < TimeSpan.FromSeconds(2) && partial.RefusalCode == "WING-CANCELLED" &&
             partial.ReceiptLine.Contains("Partial results only") && partial.ReceiptLine.Contains("read-only"),

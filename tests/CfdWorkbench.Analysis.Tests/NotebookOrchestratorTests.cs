@@ -26,6 +26,444 @@ internal static class NotebookOrchestratorTests
         Check("TvR2_NotebookRunner_DragHoldsTheInducedPart", () => RunInducedDragAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_PointsCarryTheLoadOrSayWhyNot", () => RunTrimmedPointsAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
+        Check("Fr363_NotebookSpeeds_StatedCruiseAndTop_OnlyCruise_None_AndListWithOneUnit", () => RunFr363SpeedsAsync().GetAwaiter().GetResult());
+        Check("Fr363_SpeedProvenance_RequiresRoleAndNumber_CrossRoleIsAssumed", () => RunFr363RoleProvenanceAsync().GetAwaiter().GetResult());
+        Check("Fr363_RelabelledRange_PersonsSpeedsStand_PhysicsTensionQuestionNamesSpeed", () => RunFr363RelabelledRangeAsync().GetAwaiter().GetResult());
+        Check("Fr368_NotebookWater_ProjectWaterAndDecomp_Stated_HalfStated_None_AndSaveReopen", () => RunFr368WaterAsync().GetAwaiter().GetResult());
+        Check("Fr368_NotebookWater_UsesSharedReadWingWater_RejectsConflictAndReadsUnitsAndOwners", () => RunFr368SharedWaterReaderAsync().GetAwaiter().GetResult());
+    }
+
+    private static async Task RunFr363RoleProvenanceAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        var runner = new NotebookCandidateRunner();
+        string modelFoilReq = "";
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            string modelJson = JsonSerializer.Serialize(new
+            {
+                kind = "requirement-decomp",
+                foilReq = modelFoilReq,
+                summary = "Parsed brief.",
+                provenance = new[] { new { fieldName = "rider.mass", tag = "Stated", valueDisplay = "85 kg", reason = "Brief" } }
+            });
+            string resp = "{\"id\":\"msg_fr363_role\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr363-role-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, runner);
+
+        // 1. User states only "cruise 14 kn"; model labels top_speed: >= 14 kn and takeoff_speed: <= 14 kn as @stated.
+        const string cruiseOnlyPrompt = "85 kg rider, span under 840 mm, depth 0.45 m, cruise 14 kn";
+        modelFoilReq = "foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { takeoff_speed: <= 14 kn high @stated; cruise_speed: ~ 14 kn high @stated; top_speed: >= 14 kn medium @stated; }\n}\n";
+        var prev = await orchestrator.PrepareDecompPreviewAsync(cruiseOnlyPrompt);
+        using var session = new AuthoringSession();
+        var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, cruiseOnlyPrompt);
+        Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+        Equal("@defaulted", decomp.Document!.FindObjective("takeoff_speed")!.Tag.Kind, "takeoff_speed must not inherit cruise 14 kn");
+        Equal("@stated", decomp.Document.FindObjective("cruise_speed")!.Tag.Kind, "cruise_speed was stated");
+        Equal("@defaulted", decomp.Document.FindObjective("top_speed")!.Tag.Kind, "top_speed must not inherit cruise 14 kn");
+
+        var run = await runner.EvaluateCandidateAsync(decomp.Document, delta);
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:24:True",
+            string.Join('|', run.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        var cand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, run.SurfaceHash, run.GeometryStatus, run.RefusalCode, run.OperatingPoints);
+        var score = RequirementScorecard.Evaluate(decomp.Document, cand.ReqVersionId, cand);
+        Equal(true, score.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay.Contains("the speed", StringComparison.Ordinal));
+        Equal(false, score.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase));
+        Equal(true, score.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("at 24.0 kn (assumed):", StringComparison.Ordinal),
+            score.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+
+        // 2. Model emits RangeEnd @inferred on top_speed when user only said "cruise 14 kn" -> still downgraded to @defaulted.
+        modelFoilReq = "foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { top_speed: >= 14 kn medium @inferred(\"End of the stated range 14 to 22 kn\"); }\n}\n";
+        var prev2 = await orchestrator.PrepareDecompPreviewAsync(cruiseOnlyPrompt);
+        var decomp2 = await orchestrator.ExecuteDecompAsync(prev2.Prepared!, prev2.Prepared!.Payload.PayloadSha256, null, cruiseOnlyPrompt);
+        Equal(true, decomp2.Succeeded, decomp2.ErrorMessage ?? "");
+        Equal("@defaulted", decomp2.Document!.FindObjective("top_speed")!.Tag.Kind, "spurious RangeEnd on top_speed must be downgraded");
+        Equal("@stated", decomp2.Document.FindObjective("cruise_speed")!.Tag.Kind, "cruise_speed projected from user words");
+
+        // 3. Turn 2 refinement without speed words keeps prior stated cruise_speed (14 kn) and rejects fabricated top_speed: 14 kn @stated.
+        modelFoilReq = "foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 800 mm hard @stated; }\n  objectives { cruise_speed: ~ 14 kn high @stated; top_speed: >= 14 kn medium @stated; }\n}\n";
+        const string turn2Prompt = "tighten max span to 800 mm";
+        var prev3 = await orchestrator.PrepareDecompPreviewAsync(turn2Prompt, session.ReadNotebookSession());
+        var decomp3 = await orchestrator.ExecuteDecompAsync(prev3.Prepared!, prev3.Prepared!.Payload.PayloadSha256, session, turn2Prompt);
+        Equal(true, decomp3.Succeeded, decomp3.ErrorMessage ?? "");
+        Equal("@stated", decomp3.Document!.FindObjective("cruise_speed")!.Tag.Kind, "prior stated cruise_speed preserved on refinement");
+        Equal("@defaulted", decomp3.Document.FindObjective("top_speed")!.Tag.Kind, "cross-role top_speed rejected on refinement");
+    }
+
+    private static async Task RunFr363RelabelledRangeAsync()
+    {
+        const string userBrief = """
+            create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+            - 90KG rider, 8kts to 20+ kts, cavitation ~30kts
+            - Limit span to under 950mm, AR > 8, Area 600-800 cm2
+            """;
+        const string relabelledModelJson = """
+            {
+              "kind": "requirement-decomp",
+              "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  objectives {\n    takeoff_speed: <= 10.5 kn high @stated;\n    top_speed: >= 22.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
+              "summary": "90 kg wingfoil freeride and wave brief under 950 mm hard span cap.",
+              "provenance": [
+                { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" }
+              ]
+            }
+            """;
+
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            string resp = "{\"id\":\"msg_fr363_relabel\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(relabelledModelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr363-relabel-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, new NotebookCandidateRunner());
+
+        var prev = await orchestrator.PrepareDecompPreviewAsync(userBrief);
+        Equal(true, prev.Allowed, prev.Message ?? "");
+        var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, null, userBrief);
+        Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+
+        var takeoff = decomp.Document!.FindObjective("takeoff_speed")!;
+        var top = decomp.Document.FindObjective("top_speed")!;
+        Equal((8.0, "@inferred"), (takeoff.Quantity!.Value, takeoff.Tag.Kind), "person's 8 kn takeoff end stands");
+        Equal((20.0, "@inferred"), (top.Quantity!.Value, top.Tag.Kind), "person's 20 kn top end stands");
+        Equal("End of the stated range 8 to 20 kn", takeoff.Tag.Rationale ?? "", "takeoff range rationale");
+        Equal("End of the stated range 8 to 20 kn", top.Tag.Rationale ?? "", "top range rationale");
+
+        Equal(true, decomp.Validation!.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
+            "8 kn on 760 cm2 for 90 kg rider must raise PHYSICS-TENSION");
+        Equal(true, decomp.GrillState is { OpenCount: > 0, ActiveQuestion: { QuestionId: GrillTreeEngine.Q2PhysicsTensionId } },
+            $"expected Q2 physics tension question, got open={decomp.GrillState?.OpenCount}, q={decomp.GrillState?.ActiveQuestion?.QuestionId}");
+        string qPrompt = decomp.GrillState!.ActiveQuestion!.Prompt;
+        Equal(true, qPrompt.Contains("at 8 kn", StringComparison.Ordinal) && !qPrompt.Contains("10.5", StringComparison.Ordinal),
+            $"physics tension prompt must name 8 kn: {qPrompt}");
+
+        var req2 = new CfdWorkbench.Core.Studio.FoilReq2Document(
+            CfdWorkbench.Core.Studio.FoilReq2Document.CurrentVersion,
+            decomp.Document.Brief,
+            decomp.Document.Rider,
+            decomp.Document.Water,
+            decomp.Document.Envelope,
+            Stiffness: null,
+            decomp.Document.References,
+            decomp.Document.Objectives,
+            decomp.Document.Maneuvers,
+            decomp.Document.OpenQuestions);
+        var studioQ = CfdWorkbench.Analysis.Studio.StudioOrchestrator.NextFoilReqQuestion(req2, []);
+        Equal(GrillTreeEngine.Q2PhysicsTensionId, studioQ?.QuestionId ?? "", "Studio Stage 1 question must be Q2 physics tension");
+        Equal(true, (studioQ?.Prompt ?? "").Contains("at 8 kn", StringComparison.Ordinal) && !(studioQ?.Prompt ?? "").Contains("10.5", StringComparison.Ordinal),
+            $"Studio Stage 1 prompt must name 8 kn: {studioQ?.Prompt}");
+    }
+
+    private static async Task RunFr368SharedWaterReaderAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+        int httpCalls = 0;
+
+        using var server = StartLoopback(async ctx =>
+        {
+            Interlocked.Increment(ref httpCalls);
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
+            string resp = "{\"id\":\"msg_fr368_shared\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr368-shared-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, new NotebookCandidateRunner());
+
+        // 1. Conflicting or unsupported water words are refused by shared ReadWingWater with 0 HTTP calls — never stated fresh.
+        foreach (string bad in new[]
+        {
+            "85 kg rider, span under 840 mm, depth 0.45 m, salt water, not fresh water",
+            "85 kg rider, span under 840 mm, depth 0.45 m, brackish water at 18 C",
+            "85 kg rider, span under 840 mm, depth 0.45 m, water at 18 C, water at 22 C"
+        })
+        {
+            var blocked = await orchestrator.PrepareDecompPreviewAsync(bad);
+            Equal(false, blocked.Allowed, "expected refusal for: " + bad);
+            Equal("WING-BRIEF-INVALID", blocked.BlockCode, bad);
+        }
+        Equal(0, Volatile.Read(ref httpCalls), "conflicting water prompts must make 0 HTTP calls");
+
+        // Even if ExecuteDecompAsync is called directly with conflicting water words, it refuses and records no RequirementVersion.
+        var okPrev = await orchestrator.PrepareDecompPreviewAsync("85 kg rider, span under 840 mm, depth 0.45 m");
+        Equal(true, okPrev.Allowed, okPrev.Message ?? "");
+        using (var directSession = new AuthoringSession())
+        {
+            var directOut = await orchestrator.ExecuteDecompAsync(okPrev.Prepared!, okPrev.Prepared!.Payload.PayloadSha256,
+                directSession, "85 kg rider, span under 840 mm, depth 0.45 m, salt water, not fresh water");
+            Equal(false, directOut.Succeeded, "direct ExecuteDecompAsync must refuse conflicting water");
+            Equal("WING-BRIEF-INVALID", directOut.ErrorCode);
+            Equal(true, directSession.ReadNotebookSession() is null, "refused water must not persist a notebook requirement");
+        }
+
+        async Task<(FoilReqWater Water, (double? TempC, double? Salinity) ProjectWater)> RunHandoffAsync(string prompt)
+        {
+            var prev = await orchestrator.PrepareDecompPreviewAsync(prompt);
+            Equal(true, prev.Allowed, $"{prompt}: {prev.BlockCode} {prev.Message}");
+            using var session = new AuthoringSession();
+            var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, prompt);
+            Equal(true, decomp.Succeeded, $"{prompt}: {decomp.ErrorCode} {decomp.ErrorMessage}");
+            var cand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+            var nb = session.ReadNotebookSession()!;
+            session.RecordNotebookSession(NotebookRecords.FinalizeSession(nb with { Candidates = [cand] }));
+            session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+            return (decomp.Document!.Water, CfdWorkbench.Analysis.OperatingPoints.ProjectWater(session));
+        }
+
+        // 2. Fahrenheit conversion, air vs water owner, and unowned air temperature match shared ReadWingWater.
+        var (fahrWater, fahrProj) = await RunHandoffAsync("85 kg rider, span under 840 mm, depth 0.45 m, water at 72 F, salt");
+        Equal(("salt", "@stated", "@stated"), (fahrWater.Kind, fahrWater.KindTag.Kind, fahrWater.TempTag.Kind));
+        Equal(true, Math.Abs(fahrWater.Temp.Value - 200.0 / 9.0) < 1e-4 && fahrProj.Salinity == CfdWorkbench.Analysis.OperatingPoints.SaltSalinityGPerKg
+            && fahrProj.TempC is { } ft && Math.Abs(ft - 200.0 / 9.0) < 1e-4, $"72 F -> {fahrWater.Temp.Value}, proj={fahrProj}");
+
+        var (ownerWater, ownerProj) = await RunHandoffAsync("85 kg rider, span under 840 mm, depth 0.45 m, 20 C air, 16 C water");
+        Equal(("salt", "@defaulted", 16.0, "@stated"), (ownerWater.Kind, ownerWater.KindTag.Kind, ownerWater.Temp.Value, ownerWater.TempTag.Kind));
+        Equal(((double?)16.0, (double?)null), ownerProj);
+
+        var (airWater, airProj) = await RunHandoffAsync("85 kg rider, span under 840 mm, depth 0.45 m, air 25 C");
+        Equal(("salt", "@defaulted", 15.0, "@defaulted"), (airWater.Kind, airWater.KindTag.Kind, airWater.Temp.Value, airWater.TempTag.Kind));
+        Equal(((double?)null, (double?)null), airProj);
+    }
+
+    private static async Task RunFr368WaterAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            // Model falsely marks default salt 15 C as @stated; orchestrator must reconcile against user words.
+            const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
+            string resp = "{\"id\":\"msg_fr368\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr368-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, new NotebookCandidateRunner());
+
+        async Task<(FoilReqWater Water, (double? TempC, double? Salinity) ProjectWater, byte[] Image)> DecompHandoffReopenAsync(string prompt)
+        {
+            var prev = await orchestrator.PrepareDecompPreviewAsync(prompt);
+            using var session = new AuthoringSession();
+            var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, prompt);
+            Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+            var cand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+            var nb = session.ReadNotebookSession()!;
+            session.RecordNotebookSession(NotebookRecords.FinalizeSession(nb with { Candidates = [cand] }));
+            session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+            byte[] saved = session.SaveImage();
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(saved);
+            return (decomp.Document!.Water, CfdWorkbench.Analysis.OperatingPoints.ProjectWater(reopened), saved);
+        }
+
+        // 1. Stated water: fresh water at 22 C.
+        var (statedWater, statedProj, _) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m, fresh water at 22 C");
+        Equal(("fresh", "@stated", 22.0, "@stated"), (statedWater.Kind, statedWater.KindTag.Kind, statedWater.Temp.Value, statedWater.TempTag.Kind));
+        Equal(((double?)22.0, (double?)0.0), statedProj);
+
+        // 2. Half stated: kind without temperature.
+        var (halfWater, halfProj, _) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m, fresh water");
+        Equal(("fresh", "@stated", 15.0, "@defaulted"), (halfWater.Kind, halfWater.KindTag.Kind, halfWater.Temp.Value, halfWater.TempTag.Kind));
+        Equal(((double?)null, (double?)0.0), halfProj);
+
+        // 3. None stated: both kind and temperature stay default.
+        var (noneWater, noneProj, noneImg) = await DecompHandoffReopenAsync("85 kg rider, span under 840 mm, depth 0.45 m");
+        Equal(("salt", "@defaulted", 15.0, "@defaulted"), (noneWater.Kind, noneWater.KindTag.Kind, noneWater.Temp.Value, noneWater.TempTag.Kind));
+        Equal(((double?)null, (double?)null), noneProj);
+
+        // 4. Old stored notebook keeps what its saved GoalState recorded.
+        var env = NativeProject.Read(noneImg);
+        var oldGoalDraft = env.Setup!.GoalStates[^1] with
+        {
+            WaterProvenance = new FieldProvenance("Stated", "Verified", "User selection (Salt · 15 °C)")
+        };
+        var oldGoal = oldGoalDraft with { ContentHash = SetupStore.GoalContentHash(oldGoalDraft) };
+        byte[] oldImg = NativeProject.Encode(env with
+        {
+            Setup = env.Setup with { GoalStates = [.. env.Setup.GoalStates.Take(env.Setup.GoalStates.Count - 1), oldGoal] }
+        });
+        using var reopenedOld = new AuthoringSession();
+        reopenedOld.Reopen(oldImg);
+        Equal(((double?)15.0, (double?)CfdWorkbench.Analysis.OperatingPoints.SaltSalinityGPerKg),
+            CfdWorkbench.Analysis.OperatingPoints.ProjectWater(reopenedOld));
+    }
+
+    private static async Task RunFr363SpeedsAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        var runner = new NotebookCandidateRunner();
+
+        async Task<(FoilReqDocument Doc, CandidateIterationRecord Cand, RequirementScorecardResult Score, string Context)> EvaluateWordsAsync(string words)
+        {
+            var speedlessBaseline = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText("").Document with
+            {
+                Objectives = [new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag("@defaulted"))]
+            };
+            var extracted = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText(words, speedlessBaseline);
+            var doc = extracted.Document.ToFoilReq1Document();
+            var run = await runner.EvaluateCandidateAsync(doc, delta);
+            string reqId = Guid.NewGuid().ToString("D");
+            var cand = NotebookRecords.CreateCandidateRecord(1, reqId, delta, run.SurfaceHash, run.GeometryStatus, run.RefusalCode, run.OperatingPoints);
+            var score = RequirementScorecard.Evaluate(doc, reqId, cand);
+            string ctx = RequirementScorecard.FormatSolverContext(score, cand);
+            return (doc, cand, score, ctx);
+        }
+
+        // 1. Stated cruise and top: measured at 14 and 22 kn (not assumed), takeoff assumed at 10.5 kn.
+        var (_, bothCand, bothScore, bothCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m, cruise 14 kn, top 22 kn");
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', bothCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(true, bothScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay.Contains("the speed", StringComparison.Ordinal),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay);
+        Equal(false, bothScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay);
+        Equal(false, bothScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, bothCtx.Contains("op=takeoff speed=10.5 kn (assumed)", StringComparison.Ordinal)
+            && bothCtx.Contains("op=glide speed=14.0 kn ", StringComparison.Ordinal)
+            && bothCtx.Contains("op=steep_drop speed=22.0 kn ", StringComparison.Ordinal), bothCtx);
+
+        // 2. Only cruise stated: glide measured at 14 kn (not assumed); takeoff and steep_drop assumed.
+        var (_, cruiseOnlyCand, cruiseOnlyScore, cruiseOnlyCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m, cruise 14 kn");
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:24:True",
+            string.Join('|', cruiseOnlyCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(false, cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase));
+        Equal(true, cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("24.0 kn (assumed)", StringComparison.Ordinal),
+            cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, cruiseOnlyCtx.Contains("op=steep_drop speed=24.0 kn (assumed)", StringComparison.Ordinal), cruiseOnlyCtx);
+
+        // 3. None stated: all three speeds assumed and marked in scorecard and solver_context.
+        var (_, noneCand, noneScore, noneCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m");
+        Equal("takeoff:10.5:True|glide:15.2:True|steep_drop:24:True",
+            string.Join('|', noneCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay.Contains("the speed", StringComparison.Ordinal));
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("15.2 kn (assumed)", StringComparison.Ordinal),
+            noneScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay);
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("24.0 kn (assumed)", StringComparison.Ordinal),
+            noneScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, noneCtx.Contains("op=takeoff speed=10.5 kn (assumed)", StringComparison.Ordinal)
+            && noneCtx.Contains("op=glide speed=15.2 kn (assumed)", StringComparison.Ordinal)
+            && noneCtx.Contains("op=steep_drop speed=24.0 kn (assumed)", StringComparison.Ordinal), noneCtx);
+
+        // 4. List with one unit through NotebookOrchestrator decomposition + save and reopen.
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            // Model omitted cruise/top and falsely tagged takeoff @stated; WingRequestReader reconciliation must fix both.
+            const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { takeoff_speed: <= 10.5 kn high @stated; glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
+            string resp = "{\"id\":\"msg_fr363\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr363-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, runner);
+
+        const string listPrompt = "85 kg rider, span under 840 mm, depth 0.45 m, cruise 14, top 22 kn";
+        var prev = await orchestrator.PrepareDecompPreviewAsync(listPrompt);
+        using var session = new AuthoringSession();
+        var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, listPrompt);
+        Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+        var listRun = await runner.EvaluateCandidateAsync(decomp.Document!, delta);
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', listRun.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+
+        var savedCand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, listRun.SurfaceHash, listRun.GeometryStatus, listRun.RefusalCode, listRun.OperatingPoints);
+        var existingNb = session.ReadNotebookSession()!;
+        session.RecordNotebookSession(NotebookRecords.FinalizeSession(existingNb with { Candidates = [savedCand] }));
+        session.HandoffNotebookCandidate(savedCand.CandidateId, Guid.NewGuid().ToString("D"));
+        byte[] savedBytes = session.SaveImage();
+
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(savedBytes);
+        var reopenedCand = reopened.ReadNotebookSession()!.Candidates.Single();
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', reopenedCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
     }
 
     private const string PlainWing = """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""";
@@ -228,7 +666,7 @@ internal static class NotebookOrchestratorTests
         Equal(0, Volatile.Read(ref httpCalls), "Consent mismatch made 0 HTTP calls");
 
         // 4b. Execute consented decomposition over real loopback HttpListener -> verifies wire model = OptionalFastModelId.
-        nextModelText = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, high-camber-low-end]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives { takeoff_speed: <= 10.5 kn high @stated; drop_speed: >= 24.0 kn high @stated; }\n}\n","summary":"Parsed 90 kg advanced wingfoil-surf brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"90 kg","reason":"Brief"}]}""";
+        nextModelText = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @defaulted; }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, high-camber-low-end]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives { takeoff_speed: <= 10.5 kn high @defaulted; drop_speed: >= 24.0 kn high @defaulted; }\n}\n","summary":"Parsed 90 kg advanced wingfoil-surf brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"90 kg","reason":"Brief"}]}""";
 
         var decompOut = await orchestrator.ExecuteDecompAsync(preparedDecomp, preparedDecomp.Payload.PayloadSha256, session, injectionBrief);
         Equal(true, decompOut.Succeeded, $"Decomp failed: {decompOut.ErrorCode} {decompOut.ErrorMessage}");

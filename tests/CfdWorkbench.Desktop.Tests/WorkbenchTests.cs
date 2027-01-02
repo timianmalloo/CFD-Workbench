@@ -367,6 +367,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.Wave10UiTests.Run();
             CfdWorkbench.Desktop.Tests.RunFromProductTests.Run();
             CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.Run();
+            CfdWorkbench.Desktop.Tests.OldRunTipShapeTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

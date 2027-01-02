@@ -1213,12 +1213,16 @@ public sealed class ShellHost : Grid
 
         if (active)
         {
+            ModelView.RunView.StopPendingShapeWork();
+            ModelView.ResultsView.StopPendingShapeWork();
             if (!created)
                 studioView!.SyncFromController();
         }
         else if (changed)
         {
             BindAnalysisPanel();
+            if (Controller.IsRun) ModelView.RunView.RefreshFromController();
+            if (Controller.IsResults) ModelView.ResultsView.RefreshFromController();
         }
 
         SyncStripRevisionAndMode();

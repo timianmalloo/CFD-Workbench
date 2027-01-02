@@ -90,6 +90,88 @@ foilreq "1.0" {
         Check("TipCorner_13_NotebookAreaIsTheRoundedOutlines", T_TC_13_AreaIsRounded);
         Check("TipCorner_Perf_NotebookCandidateBuildMeasured", T_TC_Perf_CandidateBuild);
         Check("TipCorner_Golden_NotebookRebuildBytesUnchanged", T_TC_GoldenRebuildBytes);
+        Check("Fr368_NotebookHandoff_WaterProvenance_Stated_HalfStated_None_OldStored_AndSaveReopen", Fr368_HandoffWaterProvenance);
+    }
+
+    private static void Fr368_HandoffWaterProvenance()
+    {
+        var delta = MakeValidDelta();
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+
+        (byte[] Image, GoalStateVersion ReopenedGoal) HandoffAndReopen(string waterFields)
+        {
+            var reqDoc = FoilReqParser.Parse($$"""
+                foilreq "1.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: 90 kg @stated; }
+                  water { {{waterFields}} depth_ref: 0.45 m @stated; }
+                  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }
+                }
+                """).Document!;
+            var reqVer = NotebookRecords.CreateRequirementVersion(reqDoc, "v1.0");
+            var cand = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+            var nb = NotebookRecords.FinalizeSession(new NotebookSessionRecord(
+                Guid.NewGuid().ToString("D"),
+                "FR-368 water",
+                DateTimeOffset.UtcNow,
+                [reqVer],
+                [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", reqVer.ReqVersionId, null, NotebookRecords.ChunkText("90 kg surf foil"))],
+                [cand],
+                [],
+                ""));
+            byte[] saved;
+            GoalStateVersion liveGoal;
+            using (var session = new AuthoringSession())
+            {
+                session.RecordNotebookSession(nb);
+                session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+                liveGoal = session.ReadSetup()!.GoalStates[^1];
+                saved = session.SaveImage();
+            }
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(saved);
+            var reopenedGoal = reopened.ReadSetup()!.GoalStates[^1];
+            Equal(liveGoal.Water, reopenedGoal.Water);
+            Equal(liveGoal.WaterProvenance, reopenedGoal.WaterProvenance);
+            return (saved, reopenedGoal);
+        }
+
+        // 1. Stated water (kind and temperature).
+        var (_, statedGoal) = HandoffAndReopen("kind: fresh @stated; temp: 22 C @stated;");
+        Equal(IttcWater.At(22.0, 0.0), statedGoal.Water);
+        Equal("Stated", statedGoal.WaterProvenance.Provenance);
+
+        // 2. Half stated: kind without temperature.
+        var (_, kindOnlyGoal) = HandoffAndReopen("kind: fresh @stated; temp: 15 C @defaulted;");
+        Equal(IttcWater.At(15.0, 0.0), kindOnlyGoal.Water);
+        Equal(DisciplinePresets.DefaultWaterTemperature, kindOnlyGoal.WaterProvenance);
+
+        // 2b. Half stated: temperature without kind.
+        var (_, tempOnlyGoal) = HandoffAndReopen("kind: salt @defaulted; temp: 22 C @stated;");
+        Equal(IttcWater.At(22.0, SetupStore.SaltSalinityGPerKg), tempOnlyGoal.Water);
+        Equal(DisciplinePresets.DefaultWaterKind, tempOnlyGoal.WaterProvenance);
+
+        // 3. None stated: default water stored as DefaultWater, not Stated.
+        var (noneBytes, noneGoal) = HandoffAndReopen("kind: salt @defaulted; temp: 15 C @defaulted;");
+        Equal(DisciplinePresets.DefaultSaltWater15C, noneGoal.Water);
+        Equal(DisciplinePresets.DefaultWater, noneGoal.WaterProvenance);
+
+        // 4. Old stored notebooks keep what they say on reopen.
+        var env = NativeProject.Read(noneBytes);
+        var legacyProv = new FieldProvenance("Stated", "Verified", "User selection (Salt · 15 °C)");
+        var legacyGoalDraft = env.Setup!.GoalStates[^1] with { WaterProvenance = legacyProv };
+        var legacyGoal = legacyGoalDraft with { ContentHash = SetupStore.GoalContentHash(legacyGoalDraft) };
+        byte[] legacyBytes = NativeProject.Encode(env with
+        {
+            Setup = env.Setup with { GoalStates = [.. env.Setup.GoalStates.Take(env.Setup.GoalStates.Count - 1), legacyGoal] }
+        });
+        using var reopenedLegacy = new AuthoringSession();
+        reopenedLegacy.Reopen(legacyBytes);
+        Equal(legacyProv, reopenedLegacy.ReadSetup()!.GoalStates[^1].WaterProvenance);
+        var legacyReqDoc = FoilReqParser.Parse(NotebookRecords.JoinChunks(reopenedLegacy.ReadNotebookSession()!.Requirements[^1].DslLines)).Document!;
+        Equal("@defaulted", legacyReqDoc.Water.KindTag.Kind);
+        Equal("@defaulted", legacyReqDoc.Water.TempTag.Kind);
     }
 
     /// <summary>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>First Slice</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from first-slice.md</div><h1>The closing-tip mesher in the product: the first slice</h1>
+<p><strong>Outcome.</strong> The human&#x27;s wing, plain and with its gull, gets a mesh that keeps the drawn tip. Every other wing keeps the present mesher, node for node.</p>
+<p><strong>Nothing is switched on in this slice.</strong> The mesher is reachable by name only (<code>cfd-run --mesher closing-tip</code>), until a first solve has been judged and the Owner has ruled on the rounded edges.</p>
+<h2>Which mesher</h2>
+<ol><li>Ask the present mesher first: its distance from the drawing (<code>WingShapeDeviation.Measure</code>) and, after the mesh, the gate.</li><li>Within 0.3 mm and through the gate: the present mesher, as today.</li><li>Otherwise build the closing-tip mesh. It is used only if it, too, is within 0.3 mm and passes every check of the gate. If not, the present answer stands, with its words.</li></ol>
+<p>The share of the chord at the tip is described and decides nothing. No outline is asked &quot;do you close?&quot;: distance and gate answer that. A cut tip falls out at step 3.</p>
+<h2>What is recorded</h2>
+<p><code>CfdShapeDeviation</code> names the mesher and its revision already: <code>&quot;closing-tip&quot;</code>, 1. New beside it: the edge radius, with the words &quot;edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured&quot;. The mesh hash takes the mesher&#x27;s id, its revision and the radius, so no old hash moves. Runs of two meshers read &quot;Not compared: the two runs were meshed by different meshers.&quot; (COPY-2066, already in MS r3).</p>
+<h2>Classes</h2>
+<table><thead><tr><th>From the spike</th><th>Becomes, in <code>Core/CfdRun</code></th><th>Lines now</th></tr></thead><tbody><tr><td><code>Wing.cs</code></td><td><code>RoundedWing</code>: the drawn wing as a function, with the edge rule</td><td>113</td></tr><tr><td><code>Surface.cs</code></td><td><code>ClosingTipSurface</code>: rim band, core patches, the search for the corners</td><td>454</td></tr><tr><td><code>Layers.cs</code></td><td><code>ClosingTipLayers</code></td><td>103</td></tr><tr><td><code>Volume.cs</code></td><td><code>ClosingTipVolume</code>: the outer blocks and the wake&#x27;s angle</td><td>414</td></tr><tr><td><code>Mesh.cs</code> (faces, order)</td><td><code>ClosingTipMesh.Build</code>, which returns <code>StructuredWingMeshData</code>; the present <code>Write</code> writes it</td><td>about 140 of 339</td></tr><tr><td><code>Mesh.cs</code> (measures), <code>Measure.cs</code>, <code>Nearest.cs</code></td><td>tests only; the gate and <code>WingShapeDeviation</code> measure in the product</td><td>0</td></tr><tr><td><code>Draw.cs</code>, <code>Compare.cs</code>, <code>Program.cs</code></td><td>stay here</td><td>0</td></tr></tbody></table>
+<p>About 1,200 lines of Core, all C# today. <strong>No Python becomes C#:</strong> <code>readers.py</code>, <code>judge.py</code>, <code>count.py</code> and <code>probes.py</code> are proof tools. <code>SU2</code> waits for its own row.</p>
+<p><strong>Changed in place:</strong> one value in <code>MeshGenerator</code>; the mesh step in <code>ICfdRunSubstrate</code>; the emitter&#x27;s choice of the uncapped correction, which asks for <code>Structured</code> by name; <code>TypedCaseModel</code> (revision, hash).</p>
+<p><strong>`WingShapeDeviation.Between` does not take this wall as it is.</strong> It asks for sections at spanwise stations. This wall is three nets of points whose rows run round the rim. Its inner <code>Net</code> could hold them if a point had its own span and chord share, where now a row has one. That is a change in MS r3&#x27;s file, about 20 lines, for its owner.</p>
+<h2>Judge</h2>
+<ul><li>The family of 88 wings (<code>docs/proof/wing-family</code>, branch <code>8w/ms-r5-wing-family</code>): faithful passes rise from <strong>57 to 59</strong> at 1.40 um and from <strong>44 to 46</strong> at 1.15 um: the two <code>closing</code> wings, which pass here.</li></ul>
+<p>No pass is lost, and every hash of the present mesher stays.</p>
+<ul><li>The twelve held-back wings stay closed until the Coordinator opens them.</li><li>Red first: a planted cut tip must fall back to the present mesher, and a run of each must refuse the comparison.</li><li>Before &quot;on by default&quot;: the first solve judged usable, y+ at the named edges looked at, three grids.</li></ul>
+<h2>A flat, cut tip: what it would take (a question to the Owner, not built)</h2>
+<ol><li>The flat face becomes a surface patch of its own: a lens whose edge lines are grid lines from end to end, with the outline&#x27;s two corners as its ends.</li><li>The rim band then ends at the face in place of wrapping it, so the face&#x27;s edge gets corner lines like the trailing edge&#x27;s, and four new corners need their own blocks.</li><li>Layers over two edges of nearly 90 degrees that meet in a point: the hardest place, and nothing in the spike has shown it.</li><li>Size, Inferred: as much again as <code>Surface.cs</code>, and a spike with its own kill rule. It would serve the eight recipe outlines, which both meshers miss today.</li><li>The other way is a design rule: recipe outlines that turn into the tip over 15 mm or more need none of this.</li></ol></main></body></html>

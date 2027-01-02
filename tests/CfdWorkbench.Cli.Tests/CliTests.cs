@@ -16,6 +16,15 @@ internal static class CliHarness
             return await WingCouncilCliTests.RunAsync(only) == 0 ? 0 : 1;
         if (only is { Length: > 0 } && only.All(p => p.StartsWith("ProjectPathCli", StringComparison.Ordinal)))
             return await ProjectPathCliTests.RunAsync(only) == 0 ? 0 : 1;
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("Cli_CfdRun_", StringComparison.Ordinal) || p.StartsWith("StudioCli_", StringComparison.Ordinal)))
+        {
+            int f = 0;
+            string[] cfdOnly = only.Where(p => p.StartsWith("Cli_CfdRun_", StringComparison.Ordinal)).ToArray();
+            string[] stuOnly = only.Where(p => p.StartsWith("StudioCli_", StringComparison.Ordinal)).ToArray();
+            if (cfdOnly.Length > 0) f += await CfdRunCliTests.RunAsync(cfdOnly);
+            if (stuOnly.Length > 0) f += await StudioCliTests.RunAsync(stuOnly);
+            return f == 0 ? 0 : 1;
+        }
 
         var output = new StringWriter();
         int cliFailures = 0;

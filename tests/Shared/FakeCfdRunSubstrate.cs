@@ -31,6 +31,8 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public bool CancelCalled { get; private set; }
     public bool OrphanScanCalled { get; private set; }
     public Action? OnSolveStarted { get; set; }
+    /// <summary>Called with the case folder when a mesh step exits 0: a check writes constant/polyMesh when proving made-mesh behaviour.</summary>
+    public Action<string>? OnMeshOutputs { get; init; }
     /// <summary>Called with the case folder once a solve has written its files: a check adds or replaces some.</summary>
     public Action<string>? OnSolveOutputs { get; init; }
     /// <summary>Set: the solve goes on after its first files until this completes, as a solver that is being watched.</summary>
@@ -95,6 +97,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
         {
             MeshStepExecuted = true;
             MeshRootChordMeters = request.RootChordMeters;
+            if (MeshExitCode == 0) OnMeshOutputs?.Invoke(request.CaseDirectory);
             return Task.FromResult(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
                 false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
                 { CpuSeconds = StepsRecordCpu ? 0.08 : null });

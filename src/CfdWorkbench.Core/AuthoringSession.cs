@@ -4490,7 +4490,17 @@ public sealed class AuthoringSession : IDisposable
 
             double? riderMassKg = reqDoc.Rider.Find("mass") is { } mf && mf.Quantity.TryToKg(out double rkg) ? rkg : null;
             double? hRefM = !reqDoc.Water.IsDepthUnset && reqDoc.Water.DepthRef is { } dq && dq.TryToMeters(out double dm) ? dm : null;
-            WaterRecord waterRec = reqDoc.Water.ToWaterRecord();
+            bool kindStated = reqDoc.Water.KindTag.Kind == "@stated";
+            bool tempStated = reqDoc.Water.TempTag.Kind == "@stated";
+            WaterRecord? waterRec = kindStated || tempStated
+                ? IttcWater.At(
+                    tempStated ? reqDoc.Water.ToWaterRecord().TemperatureC : DisciplinePresets.DefaultSaltWater15C.TemperatureC,
+                    kindStated && !reqDoc.Water.Kind.Equals("salt", StringComparison.OrdinalIgnoreCase) ? 0.0 : SetupStore.SaltSalinityGPerKg)
+                : null;
+            FieldProvenance? waterProv = !kindStated && !tempStated ? null
+                : !kindStated ? DisciplinePresets.DefaultWaterKind
+                : !tempStated ? DisciplinePresets.DefaultWaterTemperature
+                : null;
 
             string? parentGoalId = goalStates.Count > 0 ? goalStates[^1].GoalStateId : null;
             var goalState = DisciplinePresets.BuildGoalState(
@@ -4501,6 +4511,7 @@ public sealed class AuthoringSession : IDisposable
                 softTargets: softTargets,
                 riderMassKg: riderMassKg,
                 water: waterRec,
+                waterProvenance: waterProv,
                 hRefMeters: hRefM);
 
             var recipe = new RecipeRecord(

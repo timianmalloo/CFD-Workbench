@@ -1,0 +1,1150 @@
+c3 = sheared-ellipse-C3, g5 and g3 = the same with crest-5 and crest-3, cut = SweptInflectedSurf-today, p: = probes.py, w: = the family's recipe wings
+
+=== c3 --cell 1.40 --volume
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 254, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 220, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 265, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 283, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.96 at x 94.37 z -32.78, 7.362 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.270 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0375 mm, drawn to mesh 0.0362 mm
+  trailing edge (5 mm)   mesh to drawn 0.0386 mm, drawn to mesh 0.0352 mm
+  leading edge (5 mm)    mesh to drawn 0.0043 mm, drawn to mesh 0.0044 mm
+  rest                   mesh to drawn 0.0033 mm, drawn to mesh 0.0034 mm
+PASS SURFACE-DISTANCE largest distance 0.0386 mm (limit 0.3) at x 115.46 z -9.04, 160.383 mm inboard
+[13 s]
+stl: 1022716 triangles, rung 321 x 801, its own deviation 0.4069 mm (asked 0.02), size 115.526 x 441.700 x 45.778 mm, closed
+  tip (outer 3 mm)       mesh to stl 0.0375 mm, stl to mesh 0.0374 mm
+  trailing edge (5 mm)   mesh to stl 0.0387 mm, stl to mesh 0.0385 mm
+  leading edge (5 mm)    mesh to stl 0.0123 mm, stl to mesh 0.0044 mm
+  rest                   mesh to stl 0.0037 mm, stl to mesh 0.0037 mm
+  largest 0.0387 mm at x 114.59 z -28.17, 32.520 mm inboard
+  the stl against the drawing: 0.0128 mm at x 92.93 z -34.44, 4.870 mm inboard
+PASS STL-AREA mesh 817.443 cm2, stl 817.252 cm2, off by 0.023 % (gate limit 1)
+PASS STL-BOX largest side off by 0.0010 mm (gate limit 0.3)
+layers: 32 levels, 2521984 cells, last cell 0.474 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.713)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.983 (limit 0.8) at x 103.37 z -35.66, 0.012 mm inboard
+PASS LAYER-ANGLE non-orthogonality 43.9 degrees (pass line 65) at x 108.12 z -30.95, 5.451 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.339 (limit 0.05) at x 94.37 z -32.78, 7.362 mm inboard
+PASS LAYER-ASPECT 887 (limit 1000) at x 115.52 z -0.02, 440.677 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 13)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9694 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 10176 faces, least layers 25
+  trailing-edge: 19140 faces, least layers 15
+  tip: 9156 faces, least layers 13
+  root: 1640 faces, least layers 21
+first cell centre against the wall normal: at most 16.9 degrees at x 106.71 z -35.51, 0.017 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 13 layers: 11 faces, x 106.4 to 107.7, y 441.6 to 441.6; 14 layers: 65 faces, x 103.5 to 110.5, y 439.7 to 441.7
+whole line against the wall normal: at most 16.3 degrees at x 102.51 z -35.66, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.066 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.171 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.25, leading edge 1.17
+  front 18 at 0.290 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 20 at 0.411 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 22 at 0.578 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.27, leading edge 1.17
+  front 26 at 1.135 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.19
+  front 30 at 2.215 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.21
+  front 32 at 3.090 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.22
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 0 deg, slab 18 cells [40 s]
+  front's turn at the corner line, upper side: 40 to 55 degrees (root LE 48, tip 41, root TE 52); lower 47 to 75
+  B     353808 cells | angle 47.8 (-1271.7 2015.7 -64.9) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.7) | skew 0.33 (139.9 489.6 -36.5) | inverted 0, corner 0.65 (-1272.9 2078.8 -65.5) | aspect 198 (2667.7 1.1 -1.9)
+  S    2521984 cells | angle 43.9 (108.1 436.2 -30.9) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.8) | skew 0.85 (105.0 435.7 -37.2) | inverted 0, corner 0.71 (108.1 436.4 -31.0) | aspect 887 (115.5 1.0 -0.0)
+  T    2440900 cells | angle 48.5 (-0.3 49.4 340.8) over 65: 0 | size ratio 1.8 (94.0 435.4 -29.6) | skew 0.81 (105.7 435.6 -37.7) | inverted 0, corner 0.66 (-2.4 60.0 373.7) | aspect 104 (64.4 1.1 -1313.7)
+  V    1375920 cells | angle 52.8 (108.6 444.1 -48.4) over 65: 0 | size ratio 1.3 (2224.1 2396.6 -82.9) | skew 0.32 (141.9 486.4 -47.8) | inverted 0, corner 0.58 (108.5 443.8 -48.2) | aspect 148 (2725.8 1.1 1326.5)
+  B-S     9072 faces | angle 21.4 (107.4 442.6 -38.4) over 65: 0 | size ratio 1.2 (107.7 442.6 -38.4) | skew 0.72 (107.3 443.6 -33.0)
+  B-V    39312 faces | angle 27.8 (109.7 445.6 -40.4) over 65: 0 | size ratio 3.0 (94.8 441.6 -32.4) | skew 0.49 (-0.9 1.1 4.8)
+  S-T    69740 faces | angle 17.6 (113.0 438.1 -37.1) over 65: 0 | size ratio 1.1 (115.6 1.0 3.1) | skew 0.67 (95.9 441.9 -32.5)
+  T-V    35280 faces | angle 37.0 (108.2 442.9 -44.3) over 65: 0 | size ratio 5.8 (96.0 708.0 1287.4) | skew 0.47 (-0.7 1.1 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.90 (111.7 441.5 -32.3)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.584)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.0, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 887 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.87 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.95 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.9 at 5 deg off
+  wake 2.8 chords behind: cell height 1.24 mm on the mesh's angle, 1.3 at 1 deg off, 0.8 at 2 deg off, 1.9 at 3 deg off, 3.7 at 5 deg off
+  wake 9.9 chords behind: cell height 2.32 mm on the mesh's angle, 2.3 at 1 deg off, 4.4 at 2 deg off, 6.6 at 3 deg off, 13.2 at 5 deg off
+GREEN [42 s]
+
+=== c3 --cell 1.15 --volume
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 300, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 266, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 311, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 329, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.93 at x 94.38 z -32.79, 7.348 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.271 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0375 mm, drawn to mesh 0.0362 mm
+  trailing edge (5 mm)   mesh to drawn 0.0384 mm, drawn to mesh 0.0352 mm
+  leading edge (5 mm)    mesh to drawn 0.0041 mm, drawn to mesh 0.0042 mm
+  rest                   mesh to drawn 0.0029 mm, drawn to mesh 0.0031 mm
+PASS SURFACE-DISTANCE largest distance 0.0384 mm (limit 0.3) at x 115.48 z -7.03, 182.351 mm inboard
+[14 s]
+stl: 1022716 triangles, rung 321 x 801, its own deviation 0.4069 mm (asked 0.02), size 115.526 x 441.700 x 45.778 mm, closed
+  tip (outer 3 mm)       mesh to stl 0.0375 mm, stl to mesh 0.0374 mm
+  trailing edge (5 mm)   mesh to stl 0.0388 mm, stl to mesh 0.0384 mm
+  leading edge (5 mm)    mesh to stl 0.0124 mm, stl to mesh 0.0043 mm
+  rest                   mesh to stl 0.0033 mm, stl to mesh 0.0034 mm
+  largest 0.0388 mm at x 114.57 z -28.25, 32.121 mm inboard
+  the stl against the drawing: 0.0128 mm at x 92.93 z -34.44, 4.870 mm inboard
+PASS STL-AREA mesh 817.445 cm2, stl 817.252 cm2, off by 0.024 % (gate limit 1)
+PASS STL-BOX largest side off by 0.0010 mm (gate limit 0.3)
+layers: 34 levels, 3192600 cells, last cell 0.542 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.677)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.983 (limit 0.8) at x 107.34 z -35.49, 0.016 mm inboard
+PASS LAYER-ANGLE non-orthogonality 44.1 degrees (pass line 65) at x 108.15 z -30.54, 5.353 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.342 (limit 0.05) at x 94.38 z -32.79, 7.348 mm inboard
+PASS LAYER-ASPECT 844 (limit 1000) at x 115.52 z -0.02, 440.861 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 14)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9872 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 12214 faces, least layers 25
+  trailing-edge: 23189 faces, least layers 16
+  tip: 9173 faces, least layers 14
+  root: 1968 faces, least layers 22
+first cell centre against the wall normal: at most 17.1 degrees at x 106.71 z -35.51, 0.017 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 14 layers: 7 faces, x 107.0 to 107.5, y 441.6 to 441.6
+whole line against the wall normal: at most 16.6 degrees at x 102.51 z -35.66, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.054 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.140 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.24), tip 1.25, leading edge 1.17
+  front 18 at 0.239 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.17
+  front 20 at 0.337 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 22 at 0.475 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 26 at 0.932 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.18
+  front 30 at 1.819 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.21
+  front 34 at 3.539 mm: neighbour ratio across the rim, trailing edge 1.27 (mid span 1.26), tip 1.28, leading edge 1.22
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 0 deg, slab 18 cells [31 s]
+  front's turn at the corner line, upper side: 40 to 54 degrees (root LE 48, tip 40, root TE 52); lower 47 to 75
+  B     407664 cells | angle 48.5 (42.4 438.0 -25.3) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.8) | skew 0.34 (145.3 484.2 -37.9) | inverted 0, corner 0.64 (38.2 437.2 -25.3) | aspect 243 (2666.2 0.9 -1.9)
+  S    3192600 cells | angle 44.1 (108.2 436.3 -30.5) over 65: 0 | size ratio 1.9 (94.4 434.4 -32.8) | skew 0.85 (105.0 435.6 -37.6) | inverted 0, corner 0.68 (108.1 442.6 -32.3) | aspect 844 (115.5 0.8 -0.0)
+  T    2827848 cells | angle 49.1 (-0.3 50.9 336.6) over 65: 0 | size ratio 1.8 (94.0 435.6 -29.2) | skew 0.80 (105.7 435.5 -38.2) | inverted 0, corner 0.63 (204.3 476.4 1288.9) | aspect 129 (63.0 0.9 -1312.8)
+  V    1540064 cells | angle 52.9 (108.6 444.1 -48.0) over 65: 0 | size ratio 1.3 (2211.2 2403.4 -83.6) | skew 0.35 (149.9 479.2 -54.9) | inverted 0, corner 0.58 (109.0 443.9 -47.7) | aspect 184 (2722.3 0.9 1324.3)
+  B-S    10728 faces | angle 21.4 (107.4 442.7 -38.8) over 65: 0 | size ratio 1.2 (107.8 442.7 -38.8) | skew 0.74 (107.4 443.9 -32.7)
+  B-V    45296 faces | angle 28.2 (109.5 445.2 -40.4) over 65: 0 | size ratio 3.1 (95.0 442.1 -32.1) | skew 0.47 (-1.3 2.6 5.2)
+  S-T    83172 faces | angle 17.5 (113.3 438.0 -37.4) over 65: 0 | size ratio 1.1 (115.7 0.8 3.6) | skew 0.68 (94.9 441.6 -32.1)
+  T-V    40528 faces | angle 37.6 (108.7 443.1 -43.9) over 65: 0 | size ratio 5.8 (91.8 708.0 1286.5) | skew 0.45 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.92 (111.9 441.7 -31.9)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.580)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.9 degrees (pass line 65), mean 6.7, over 65: 0
+PASS MESH-WEIGHT 0.148 (limit 0.05)
+PASS MESH-ASPECT 844 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.91 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.99 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.8 at 5 deg off
+  wake 2.8 chords behind: cell height 1.27 mm on the mesh's angle, 1.3 at 1 deg off, 1.2 at 2 deg off, 1.8 at 3 deg off, 3.4 at 5 deg off
+  wake 9.8 chords behind: cell height 2.35 mm on the mesh's angle, 2.3 at 1 deg off, 4.0 at 2 deg off, 7.1 at 3 deg off, 12.6 at 5 deg off
+GREEN [33 s]
+
+=== g5 --cell 1.40 --volume
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -7.0 to 2.3 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.76 at cut 254, x 103.96 z -35.28, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0741 mm at cut 220, x 94.80 z -34.52, 2.950 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0196 mm at cut 265, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0350 mm at cut 283, x 111.04 z -34.39, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1325 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.98 at x 94.37 z -32.28, 7.366 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.6 at x 106.02 z -33.60, 4.291 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0372 mm, drawn to mesh 0.0358 mm
+  trailing edge (5 mm)   mesh to drawn 0.0415 mm, drawn to mesh 0.0348 mm
+  leading edge (5 mm)    mesh to drawn 0.0058 mm, drawn to mesh 0.0060 mm
+  rest                   mesh to drawn 0.0053 mm, drawn to mesh 0.0054 mm
+PASS SURFACE-DISTANCE largest distance 0.0415 mm (limit 0.3) at x 115.49 z 0.05, 440.677 mm inboard
+[14 s]
+stl: 1022716 triangles, rung 321 x 801, its own deviation 0.4114 mm (asked 0.02), size 115.526 x 441.700 x 66.630 mm, closed
+  tip (outer 3 mm)       mesh to stl 0.0372 mm, stl to mesh 0.0371 mm
+  trailing edge (5 mm)   mesh to stl 0.0449 mm, stl to mesh 0.0400 mm
+  leading edge (5 mm)    mesh to stl 0.0125 mm, stl to mesh 0.0059 mm
+  rest                   mesh to stl 0.0087 mm, stl to mesh 0.0050 mm
+  largest 0.0449 mm at x 115.49 z 0.03, 437.608 mm inboard
+  the stl against the drawing: 0.0129 mm at x 92.93 z -34.06, 4.870 mm inboard
+PASS STL-AREA mesh 827.952 cm2, stl 827.761 cm2, off by 0.023 % (gate limit 1)
+PASS STL-BOX largest side off by 0.0011 mm (gate limit 0.3)
+layers: 32 levels, 2521984 cells, last cell 0.474 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.708)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.982 (limit 0.8) at x 107.34 z -35.29, 0.016 mm inboard
+PASS LAYER-ANGLE non-orthogonality 44.2 degrees (pass line 65) at x 108.11 z -30.53, 5.342 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.336 (limit 0.05) at x 94.37 z -32.28, 7.366 mm inboard
+PASS LAYER-ASPECT 695 (limit 1000) at x 83.68 z 21.86, 308.935 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 13)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9704 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 10168 faces, least layers 25
+  trailing-edge: 19140 faces, least layers 15
+  tip: 9156 faces, least layers 13
+  root: 1640 faces, least layers 21
+first cell centre against the wall normal: at most 17.0 degrees at x 106.71 z -35.31, 0.017 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 13 layers: 14 faces, x 104.4 to 107.7, y 441.6 to 441.6; 14 layers: 62 faces, x 103.5 to 108.6, y 441.4 to 441.7
+whole line against the wall normal: at most 16.6 degrees at x 102.51 z -35.46, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.066 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.171 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.25, leading edge 1.17
+  front 18 at 0.290 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 20 at 0.411 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.17
+  front 22 at 0.578 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.27, leading edge 1.18
+  front 26 at 1.135 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.20
+  front 30 at 2.215 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.22
+  front 32 at 3.090 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.23
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 0 deg, slab 18 cells [28 s]
+  front's turn at the corner line, upper side: 41 to 54 degrees (root LE 48, tip 41, root TE 52); lower 47 to 76
+  B     353808 cells | angle 47.8 (-1271.7 2013.5 -64.6) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.5) | skew 0.33 (139.9 489.6 -36.4) | inverted 0, corner 0.65 (-1273.0 2076.6 -65.2) | aspect 200 (2667.7 15.9 3.1)
+  S    2521984 cells | angle 44.2 (108.1 436.4 -30.5) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.3) | skew 0.85 (105.0 435.6 -36.8) | inverted 0, corner 0.71 (108.1 436.5 -30.6) | aspect 695 (83.7 132.8 21.9)
+  T    2440900 cells | angle 61.1 (3.8 135.6 359.6) over 65: 0 | size ratio 1.8 (94.0 435.5 -29.2) | skew 0.80 (105.5 435.5 -37.2) | inverted 0, corner 0.48 (1.7 139.9 392.3) | aspect 104 (64.7 41.1 -1303.7)
+  V    1375920 cells | angle 53.8 (108.6 443.9 -48.2) over 65: 0 | size ratio 1.3 (2225.1 2395.5 -83.0) | skew 0.32 (142.0 486.3 -48.0) | inverted 0, corner 0.57 (108.5 443.7 -48.0) | aspect 148 (2726.2 1.1 1336.4)
+  B-S     9072 faces | angle 21.4 (107.4 442.5 -38.2) over 65: 0 | size ratio 1.2 (107.7 442.5 -38.2) | skew 0.74 (107.3 443.6 -32.8)
+  B-V    39312 faces | angle 28.6 (109.7 445.6 -40.3) over 65: 0 | size ratio 3.1 (94.6 441.4 -32.1) | skew 0.48 (-0.9 1.0 4.8)
+  S-T    69740 faces | angle 18.2 (113.0 438.0 -36.7) over 65: 0 | size ratio 1.1 (93.4 132.4 19.0) | skew 0.66 (96.8 442.3 -32.3)
+  T-V    35280 faces | angle 37.9 (108.2 442.8 -44.1) over 65: 0 | size ratio 5.8 (95.9 709.9 1297.1) | skew 0.46 (-0.7 1.0 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.94 (111.6 441.5 -32.0)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.482)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 61.1 degrees (pass line 65), mean 8.5, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 695 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.88 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.96 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.9 at 5 deg off
+  wake 2.8 chords behind: cell height 1.25 mm on the mesh's angle, 1.3 at 1 deg off, 0.8 at 2 deg off, 1.9 at 3 deg off, 3.7 at 5 deg off
+  wake 9.9 chords behind: cell height 2.33 mm on the mesh's angle, 2.3 at 1 deg off, 4.4 at 2 deg off, 6.6 at 3 deg off, 13.2 at 5 deg off
+GREEN [30 s]
+
+=== g5 --cell 1.15 --volume
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.9 to 2.3 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.76 at cut 300, x 103.96 z -35.28, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0741 mm at cut 266, x 94.80 z -34.52, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0196 mm at cut 311, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0350 mm at cut 329, x 111.04 z -34.39, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1325 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.95 at x 94.38 z -32.29, 7.353 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.6 at x 106.02 z -33.60, 4.292 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0372 mm, drawn to mesh 0.0358 mm
+  trailing edge (5 mm)   mesh to drawn 0.0401 mm, drawn to mesh 0.0348 mm
+  leading edge (5 mm)    mesh to drawn 0.0050 mm, drawn to mesh 0.0052 mm
+  rest                   mesh to drawn 0.0040 mm, drawn to mesh 0.0041 mm
+PASS SURFACE-DISTANCE largest distance 0.0401 mm (limit 0.3) at x 115.49 z 0.05, 440.861 mm inboard
+[13 s]
+layers: 34 levels, 3192600 cells, last cell 0.542 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.682)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.982 (limit 0.8) at x 107.34 z -35.29, 0.016 mm inboard
+PASS LAYER-ANGLE non-orthogonality 44.4 degrees (pass line 65) at x 108.15 z -30.13, 5.227 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.339 (limit 0.05) at x 94.38 z -32.28, 7.352 mm inboard
+PASS LAYER-ASPECT 686 (limit 1000) at x 80.06 z 21.73, 308.957 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 14)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9874 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 12194 faces, least layers 25
+  trailing-edge: 23189 faces, least layers 16
+  tip: 9171 faces, least layers 14
+  root: 1968 faces, least layers 22
+first cell centre against the wall normal: at most 17.2 degrees at x 106.71 z -35.31, 0.022 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 14 layers: 8 faces, x 106.7 to 107.5, y 441.6 to 441.6
+whole line against the wall normal: at most 17.0 degrees at x 102.51 z -35.46, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.054 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.140 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.24), tip 1.25, leading edge 1.17
+  front 18 at 0.239 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.17
+  front 20 at 0.337 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 22 at 0.475 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.17
+  front 26 at 0.932 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.19
+  front 30 at 1.819 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.27, leading edge 1.21
+  front 34 at 3.539 mm: neighbour ratio across the rim, trailing edge 1.27 (mid span 1.26), tip 1.28, leading edge 1.23
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 0 deg, slab 18 cells [21 s]
+  front's turn at the corner line, upper side: 41 to 54 degrees (root LE 48, tip 41, root TE 52); lower 47 to 76
+  B     407664 cells | angle 49.5 (40.2 434.5 -23.6) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.6) | skew 0.34 (24.9 435.5 -24.1) | inverted 0, corner 0.62 (37.2 435.5 -23.9) | aspect 244 (2666.2 0.9 -1.9)
+  S    3192600 cells | angle 44.4 (108.1 436.5 -30.1) over 65: 0 | size ratio 1.9 (94.4 434.3 -32.3) | skew 0.85 (105.0 435.5 -37.2) | inverted 0, corner 0.68 (108.1 442.7 -32.1) | aspect 686 (80.1 132.7 21.7)
+  T    2827848 cells | angle 61.6 (3.7 135.4 355.5) over 65: 0 | size ratio 1.8 (94.0 435.7 -28.7) | skew 0.79 (105.7 435.4 -37.7) | inverted 0, corner 0.47 (1.7 140.6 388.0) | aspect 129 (63.7 64.6 -1302.3)
+  V    1540064 cells | angle 53.9 (108.8 444.4 -50.1) over 65: 0 | size ratio 1.3 (2212.3 2402.2 -83.7) | skew 0.35 (149.9 479.1 -55.0) | inverted 0, corner 0.56 (109.0 443.8 -47.5) | aspect 184 (2722.7 0.9 1334.1)
+  B-S    10728 faces | angle 21.4 (107.4 442.6 -38.7) over 65: 0 | size ratio 1.2 (107.8 442.6 -38.6) | skew 0.74 (107.4 443.9 -32.5)
+  B-V    45296 faces | angle 28.9 (109.5 445.1 -40.3) over 65: 0 | size ratio 3.2 (94.7 441.9 -31.8) | skew 0.47 (-1.3 0.9 5.2)
+  S-T    83172 faces | angle 18.2 (113.3 437.9 -37.1) over 65: 0 | size ratio 1.1 (93.4 132.2 18.6) | skew 0.68 (95.2 441.8 -31.9)
+  T-V    40528 faces | angle 38.5 (108.7 442.9 -43.7) over 65: 0 | size ratio 5.8 (91.7 709.8 1296.1) | skew 0.44 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.94 (112.1 441.4 -31.6)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.473)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 61.6 degrees (pass line 65), mean 8.1, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 686 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.92 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 1.00 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.8 at 5 deg off
+  wake 2.8 chords behind: cell height 1.29 mm on the mesh's angle, 1.3 at 1 deg off, 1.2 at 2 deg off, 1.8 at 3 deg off, 3.4 at 5 deg off
+  wake 9.8 chords behind: cell height 2.36 mm on the mesh's angle, 2.3 at 1 deg off, 4.0 at 2 deg off, 7.1 at 3 deg off, 12.6 at 5 deg off
+GREEN [23 s]
+
+=== g3 --cell 1.40 --volume
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 254, x 103.96 z -35.29, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0751 mm at cut 220, x 94.80 z -34.63, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 265, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 283, x 111.04 z -34.49, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.96 at x 94.37 z -32.55, 7.363 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -33.79, 4.271 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0375 mm, drawn to mesh 0.0361 mm
+  trailing edge (5 mm)   mesh to drawn 0.0400 mm, drawn to mesh 0.0351 mm
+  leading edge (5 mm)    mesh to drawn 0.0049 mm, drawn to mesh 0.0050 mm
+  rest                   mesh to drawn 0.0038 mm, drawn to mesh 0.0039 mm
+PASS SURFACE-DISTANCE largest distance 0.0400 mm (limit 0.3) at x 115.49 z 0.05, 440.677 mm inboard
+[14 s]
+layers: 32 levels, 2521984 cells, last cell 0.474 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.713)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.983 (limit 0.8) at x 103.37 z -35.46, 0.012 mm inboard
+PASS LAYER-ANGLE non-orthogonality 43.8 degrees (pass line 65) at x 108.12 z -30.73, 5.435 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.338 (limit 0.05) at x 94.37 z -32.55, 7.362 mm inboard
+PASS LAYER-ASPECT 706 (limit 1000) at x 0.02 z 0.31, 440.636 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 13)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9695 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 10177 faces, least layers 25
+  trailing-edge: 19140 faces, least layers 15
+  tip: 9156 faces, least layers 13
+  root: 1640 faces, least layers 21
+first cell centre against the wall normal: at most 16.9 degrees at x 106.71 z -35.31, 0.017 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 13 layers: 11 faces, x 106.4 to 107.7, y 441.6 to 441.6; 14 layers: 65 faces, x 103.5 to 110.5, y 439.7 to 441.7
+whole line against the wall normal: at most 16.3 degrees at x 102.51 z -35.46, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.066 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.171 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.25, leading edge 1.17
+  front 18 at 0.290 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 20 at 0.411 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 22 at 0.578 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.27, leading edge 1.17
+  front 26 at 1.135 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.19
+  front 30 at 2.215 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.21
+  front 32 at 3.090 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.22
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 0 deg, slab 18 cells [20 s]
+  front's turn at the corner line, upper side: 40 to 55 degrees (root LE 48, tip 41, root TE 52); lower 47 to 75
+  B     353808 cells | angle 47.8 (-1271.7 2014.4 -64.6) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.5) | skew 0.33 (139.9 489.6 -36.3) | inverted 0, corner 0.65 (-1272.9 2077.5 -65.2) | aspect 199 (2667.7 1.1 -1.9)
+  S    2521984 cells | angle 43.8 (108.1 436.3 -30.7) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.6) | skew 0.85 (105.0 435.7 -37.0) | inverted 0, corner 0.71 (108.1 436.5 -30.8) | aspect 706 (0.0 1.1 0.3)
+  T    2440900 cells | angle 57.2 (3.9 137.8 351.8) over 65: 0 | size ratio 1.8 (94.0 435.4 -29.4) | skew 0.80 (105.7 435.6 -37.5) | inverted 0, corner 0.54 (1.8 142.0 384.6) | aspect 104 (64.4 1.1 -1308.1)
+  V    1375920 cells | angle 52.8 (108.6 444.1 -48.2) over 65: 0 | size ratio 1.3 (2224.7 2395.9 -82.7) | skew 0.32 (142.0 486.4 -47.6) | inverted 0, corner 0.58 (108.5 443.8 -48.0) | aspect 148 (2726.1 1.1 1332.3)
+  B-S     9072 faces | angle 21.4 (107.4 442.6 -38.2) over 65: 0 | size ratio 1.2 (107.7 442.6 -38.2) | skew 0.72 (107.3 443.6 -32.8)
+  B-V    39312 faces | angle 27.7 (109.7 445.6 -40.2) over 65: 0 | size ratio 3.0 (94.8 441.6 -32.2) | skew 0.49 (-0.9 1.1 4.8)
+  S-T    69740 faces | angle 17.6 (113.0 438.1 -36.8) over 65: 0 | size ratio 1.1 (115.6 1.0 3.1) | skew 0.67 (95.9 441.9 -32.3)
+  T-V    35280 faces | angle 37.0 (108.2 442.9 -44.1) over 65: 0 | size ratio 5.8 (96.0 709.1 1293.1) | skew 0.47 (-0.7 1.1 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.91 (111.7 441.5 -32.1)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.541)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 57.2 degrees (pass line 65), mean 7.8, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 706 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.88 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.96 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.9 at 5 deg off
+  wake 2.8 chords behind: cell height 1.24 mm on the mesh's angle, 1.3 at 1 deg off, 0.8 at 2 deg off, 1.9 at 3 deg off, 3.7 at 5 deg off
+  wake 9.9 chords behind: cell height 2.33 mm on the mesh's angle, 2.3 at 1 deg off, 4.4 at 2 deg off, 6.6 at 3 deg off, 13.2 at 5 deg off
+GREEN [22 s]
+
+=== g3 --cell 1.15 --volume
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 300, x 103.96 z -35.29, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0751 mm at cut 266, x 94.80 z -34.63, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 311, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 329, x 111.04 z -34.49, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.93 at x 94.38 z -32.56, 7.349 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -33.79, 4.272 mm inboard
+  tip (outer 3 mm)       mesh to drawn 0.0375 mm, drawn to mesh 0.0361 mm
+  trailing edge (5 mm)   mesh to drawn 0.0392 mm, drawn to mesh 0.0351 mm
+  leading edge (5 mm)    mesh to drawn 0.0044 mm, drawn to mesh 0.0045 mm
+  rest                   mesh to drawn 0.0031 mm, drawn to mesh 0.0032 mm
+PASS SURFACE-DISTANCE largest distance 0.0392 mm (limit 0.3) at x 115.49 z 12.43, 333.428 mm inboard
+[14 s]
+layers: 34 levels, 3192600 cells, last cell 0.542 mm
+PASS LAYER-INVERTED cells with a corner or a volume not positive: 0 (least corner 0.677)
+PASS LAYER-CROSSING least distance of the last front to the wall, over the stack: 0.983 (limit 0.8) at x 107.34 z -35.29, 0.016 mm inboard
+PASS LAYER-ANGLE non-orthogonality 44.0 degrees (pass line 65) at x 108.15 z -30.33, 5.334 mm inboard
+  faces over 65 degrees: none
+PASS LAYER-WEIGHT least face weight 0.342 (limit 0.05) at x 94.38 z -32.56, 7.349 mm inboard
+PASS LAYER-ASPECT 720 (limit 1000) at x 0.02 z 0.30, 440.827 mm inboard
+PASS LAYER-SKEWNESS 0.85 (limit 4)
+PASS LAYER-COUNT-10 faces with 10 layers 1.00000 (limit 1, least 14)
+PASS LAYER-COUNT-20 faces with 20 layers 0.9872 (limit 0.95)
+PASS LAYER-GROWTH p95 1.181 (limit 1.2), largest 1.18
+  leading-edge: 12200 faces, least layers 25
+  trailing-edge: 23189 faces, least layers 16
+  tip: 9173 faces, least layers 14
+  root: 1968 faces, least layers 22
+first cell centre against the wall normal: at most 17.1 degrees at x 106.71 z -35.31, 0.017 mm inboard
+first cells leaning over 20 degrees: 0.00 % of the wall faces, over 30: 0.00 %; over 20: none; over 30: none
+fewest layers: 14 layers: 7 faces, x 107.0 to 107.5, y 441.6 to 441.6
+whole line against the wall normal: at most 16.6 degrees at x 102.51 z -35.46, 0.000 mm inboard
+  front  0 at 0.000 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.27, leading edge 1.19
+  front 10 at 0.054 mm: neighbour ratio across the rim, trailing edge 1.19 (mid span 1.18), tip 1.25, leading edge 1.17
+  front 15 at 0.140 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.24), tip 1.25, leading edge 1.17
+  front 18 at 0.239 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.17
+  front 20 at 0.337 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 22 at 0.475 mm: neighbour ratio across the rim, trailing edge 1.25 (mid span 1.25), tip 1.26, leading edge 1.16
+  front 26 at 0.932 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.25), tip 1.27, leading edge 1.18
+  front 30 at 1.819 mm: neighbour ratio across the rim, trailing edge 1.26 (mid span 1.26), tip 1.28, leading edge 1.21
+  front 34 at 3.539 mm: neighbour ratio across the rim, trailing edge 1.27 (mid span 1.26), tip 1.28, leading edge 1.22
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 0 deg, slab 18 cells [22 s]
+  front's turn at the corner line, upper side: 40 to 54 degrees (root LE 48, tip 40, root TE 52); lower 47 to 75
+  B     407664 cells | angle 48.8 (41.2 436.2 -24.7) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.6) | skew 0.34 (24.9 435.5 -24.7) | inverted 0, corner 0.63 (37.1 435.4 -24.6) | aspect 244 (2666.2 0.9 -1.9)
+  S    3192600 cells | angle 44.0 (108.2 436.4 -30.3) over 65: 0 | size ratio 1.9 (94.4 434.4 -32.6) | skew 0.85 (105.0 435.6 -37.4) | inverted 0, corner 0.68 (108.1 442.6 -32.1) | aspect 720 (0.0 0.9 0.3)
+  T    2827848 cells | angle 57.7 (3.8 137.1 347.7) over 65: 0 | size ratio 1.8 (94.0 435.6 -29.0) | skew 0.80 (105.7 435.5 -37.9) | inverted 0, corner 0.53 (1.7 142.3 380.3) | aspect 128 (63.1 23.3 -1307.1)
+  V    1540064 cells | angle 52.9 (108.6 444.1 -47.8) over 65: 0 | size ratio 1.3 (2211.9 2402.7 -83.4) | skew 0.35 (149.9 479.2 -54.7) | inverted 0, corner 0.58 (109.0 443.9 -47.5) | aspect 184 (2722.5 0.9 1330.0)
+  B-S    10728 faces | angle 21.4 (107.4 442.7 -38.6) over 65: 0 | size ratio 1.2 (107.8 442.7 -38.6) | skew 0.74 (107.4 443.9 -32.5)
+  B-V    45296 faces | angle 28.2 (109.5 445.2 -40.2) over 65: 0 | size ratio 3.1 (95.0 442.1 -31.9) | skew 0.47 (-1.3 0.9 5.2)
+  S-T    83172 faces | angle 17.6 (113.3 438.0 -37.2) over 65: 0 | size ratio 1.1 (115.6 131.8 16.9) | skew 0.68 (94.9 441.6 -31.9)
+  T-V    40528 faces | angle 37.6 (108.7 443.1 -43.7) over 65: 0 | size ratio 5.8 (91.7 709.1 1292.1) | skew 0.45 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.92 (111.9 441.7 -31.7)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.532)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 57.7 degrees (pass line 65), mean 7.5, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 720 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.92 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 1.00 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.8 at 5 deg off
+  wake 2.8 chords behind: cell height 1.28 mm on the mesh's angle, 1.3 at 1 deg off, 1.2 at 2 deg off, 1.8 at 3 deg off, 3.4 at 5 deg off
+  wake 9.8 chords behind: cell height 2.36 mm on the mesh's angle, 2.3 at 1 deg off, 4.0 at 2 deg off, 7.1 at 3 deg off, 12.6 at 5 deg off
+GREEN [24 s]
+
+=== c3 --cell 1.40 --volume --volume-only --angle -2
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 254, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 220, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 265, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 283, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.96 at x 94.37 z -32.78, 7.362 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.270 mm inboard
+[9 s]
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle -2 deg, slab 18 cells [12 s]
+  front's turn at the corner line, upper side: 40 to 55 degrees (root LE 48, tip 41, root TE 52); lower 47 to 75
+  B     353808 cells | angle 47.8 (-1271.7 2015.7 -64.9) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.7) | skew 0.33 (139.9 489.6 -36.9) | inverted 0, corner 0.65 (-1272.9 2078.8 -65.5) | aspect 101 (167.7 2889.3 -35.6)
+  S    2521984 cells | angle 43.9 (108.1 436.2 -30.9) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.8) | skew 0.85 (105.0 435.7 -37.2) | inverted 0, corner 0.71 (108.1 436.4 -31.0) | aspect 887 (115.5 1.0 -0.0)
+  T    2440900 cells | angle 48.5 (-0.3 49.4 340.8) over 65: 0 | size ratio 1.8 (94.0 435.4 -29.6) | skew 0.81 (105.7 435.6 -37.7) | inverted 0, corner 0.66 (-2.4 60.0 373.7) | aspect 104 (64.4 1.1 -1313.7)
+  V    1375920 cells | angle 52.8 (108.6 444.1 -48.4) over 65: 0 | size ratio 1.3 (2224.1 2396.8 -65.2) | skew 0.32 (141.9 486.4 -48.2) | inverted 0, corner 0.58 (108.5 443.8 -48.2) | aspect 202 (2667.7 1.1 45.7)
+  B-S     9072 faces | angle 21.4 (107.4 442.6 -38.4) over 65: 0 | size ratio 1.2 (107.7 442.6 -38.4) | skew 0.72 (107.3 443.6 -33.0)
+  B-V    39312 faces | angle 27.8 (109.7 445.6 -40.4) over 65: 0 | size ratio 3.0 (94.8 441.6 -32.4) | skew 0.49 (-0.9 1.1 4.8)
+  S-T    69740 faces | angle 17.6 (113.0 438.1 -37.1) over 65: 0 | size ratio 1.1 (115.6 1.0 3.1) | skew 0.67 (95.9 441.9 -32.5)
+  T-V    35280 faces | angle 37.0 (108.2 442.9 -44.3) over 65: 0 | size ratio 5.8 (96.0 708.0 1287.4) | skew 0.47 (-0.7 1.1 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.90 (111.7 441.5 -32.3)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.584)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.0, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 887 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.87 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.95 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.9 at 5 deg off
+  wake 2.8 chords behind: cell height 1.24 mm on the mesh's angle, 1.3 at 1 deg off, 1.2 at 2 deg off, 1.9 at 3 deg off, 3.7 at 5 deg off
+  wake 9.9 chords behind: cell height 2.32 mm on the mesh's angle, 2.3 at 1 deg off, 4.4 at 2 deg off, 6.6 at 3 deg off, 13.2 at 5 deg off
+GREEN [14 s]
+
+=== c3 --cell 1.40 --volume --volume-only --angle 10
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 254, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 220, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 265, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 283, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.96 at x 94.37 z -32.78, 7.362 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.270 mm inboard
+[10 s]
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 10 deg, slab 18 cells [12 s]
+  front's turn at the corner line, upper side: 40 to 55 degrees (root LE 48, tip 41, root TE 52); lower 47 to 75
+  B     353808 cells | angle 47.8 (-1271.7 2015.7 -64.9) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.7) | skew 0.33 (140.0 488.8 -27.8) | inverted 0, corner 0.65 (-1272.9 2078.8 -65.5) | aspect 100 (49.0 2889.2 -33.9)
+  S    2521984 cells | angle 43.9 (108.1 436.2 -30.9) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.8) | skew 0.85 (105.0 435.7 -37.2) | inverted 0, corner 0.71 (108.1 436.4 -31.0) | aspect 887 (115.5 1.0 -0.0)
+  T    2440900 cells | angle 49.5 (131.3 130.9 400.6) over 65: 0 | size ratio 1.8 (94.0 435.4 -29.6) | skew 0.81 (105.7 435.6 -37.7) | inverted 0, corner 0.65 (128.9 132.9 368.1) | aspect 104 (64.4 1.1 -1313.7)
+  V    1375920 cells | angle 52.8 (108.6 444.1 -48.4) over 65: 0 | size ratio 1.4 (2289.8 2313.0 294.9) | skew 0.32 (141.9 486.4 -45.6) | inverted 0, corner 0.58 (108.5 443.8 -48.2) | aspect 175 (2697.1 1.1 -523.6)
+  B-S     9072 faces | angle 21.4 (107.4 442.6 -38.4) over 65: 0 | size ratio 1.2 (107.7 442.6 -38.4) | skew 0.72 (107.3 443.6 -33.0)
+  B-V    39312 faces | angle 27.8 (109.7 445.6 -40.4) over 65: 0 | size ratio 3.0 (94.8 441.6 -32.4) | skew 0.49 (-0.9 1.1 4.8)
+  S-T    69740 faces | angle 17.6 (113.0 438.1 -37.1) over 65: 0 | size ratio 1.1 (115.6 1.0 3.1) | skew 0.67 (95.9 441.9 -32.5)
+  T-V    35280 faces | angle 37.0 (108.2 442.9 -44.3) over 65: 0 | size ratio 5.8 (96.0 708.0 1287.4) | skew 0.47 (-0.7 1.1 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.90 (111.7 441.5 -32.3)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.584)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.8 degrees (pass line 65), mean 7.1, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 887 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.82 mm on the mesh's angle, 0.8 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.92 mm on the mesh's angle, 0.9 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 1.6 at 5 deg off
+  wake 2.8 chords behind: cell height 1.20 mm on the mesh's angle, 1.3 at 1 deg off, 1.4 at 2 deg off, 2.3 at 3 deg off, 4.5 at 5 deg off
+  wake 9.9 chords behind: cell height 2.28 mm on the mesh's angle, 2.4 at 1 deg off, 5.0 at 2 deg off, 7.4 at 3 deg off, 12.7 at 5 deg off
+GREEN [14 s]
+
+=== c3 --cell 1.15 --volume --volume-only --angle -2
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 300, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 266, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 311, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 329, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.93 at x 94.38 z -32.79, 7.348 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.271 mm inboard
+[13 s]
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle -2 deg, slab 18 cells [16 s]
+  front's turn at the corner line, upper side: 40 to 54 degrees (root LE 48, tip 40, root TE 52); lower 47 to 75
+  B     407664 cells | angle 48.5 (42.4 438.0 -25.3) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.8) | skew 0.34 (145.3 484.2 -38.4) | inverted 0, corner 0.64 (38.2 437.2 -25.3) | aspect 111 (-1286.6 142.6 0.9)
+  S    3192600 cells | angle 44.1 (108.2 436.3 -30.5) over 65: 0 | size ratio 1.9 (94.4 434.4 -32.8) | skew 0.85 (105.0 435.6 -37.6) | inverted 0, corner 0.68 (108.1 442.6 -32.3) | aspect 844 (115.5 0.8 -0.0)
+  T    2827848 cells | angle 49.1 (-0.3 50.9 336.6) over 65: 0 | size ratio 1.8 (94.0 435.6 -29.2) | skew 0.80 (105.7 435.5 -38.2) | inverted 0, corner 0.63 (204.3 476.4 1288.7) | aspect 129 (63.0 0.9 -1312.8)
+  V    1540064 cells | angle 52.9 (108.6 444.1 -48.0) over 65: 0 | size ratio 1.4 (2211.3 2403.7 -64.7) | skew 0.34 (149.9 479.2 -55.6) | inverted 0, corner 0.58 (109.0 443.9 -47.7) | aspect 247 (2665.9 0.9 37.0)
+  B-S    10728 faces | angle 21.4 (107.4 442.7 -38.8) over 65: 0 | size ratio 1.2 (107.8 442.7 -38.8) | skew 0.74 (107.4 443.9 -32.7)
+  B-V    45296 faces | angle 28.2 (109.5 445.2 -40.4) over 65: 0 | size ratio 3.1 (95.0 442.1 -32.1) | skew 0.47 (-1.3 2.6 5.2)
+  S-T    83172 faces | angle 17.5 (113.3 438.0 -37.4) over 65: 0 | size ratio 1.1 (115.7 0.8 3.6) | skew 0.68 (94.9 441.6 -32.1)
+  T-V    40528 faces | angle 37.6 (108.7 443.1 -43.9) over 65: 0 | size ratio 5.8 (91.8 708.0 1286.5) | skew 0.45 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.92 (111.9 441.7 -31.9)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.580)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.9 degrees (pass line 65), mean 6.7, over 65: 0
+PASS MESH-WEIGHT 0.148 (limit 0.05)
+PASS MESH-ASPECT 844 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.91 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.99 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 0.8 at 5 deg off
+  wake 2.8 chords behind: cell height 1.27 mm on the mesh's angle, 1.3 at 1 deg off, 1.2 at 2 deg off, 1.8 at 3 deg off, 4.1 at 5 deg off
+  wake 9.8 chords behind: cell height 2.35 mm on the mesh's angle, 2.3 at 1 deg off, 4.0 at 2 deg off, 7.1 at 3 deg off, 12.6 at 5 deg off
+GREEN [18 s]
+
+=== c3 --cell 1.15 --volume --volume-only --angle 10
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.7 to 2.4 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.75 at cut 300, x 103.96 z -35.49, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0752 mm at cut 266, x 94.80 z -34.84, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0206 mm at cut 311, x 107.09 z -35.47, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0356 mm at cut 329, x 111.04 z -34.70, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1324 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.93 at x 94.38 z -32.79, 7.348 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.7 at x 106.21 z -34.00, 4.271 mm inboard
+[10 s]
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 10 deg, slab 18 cells [13 s]
+  front's turn at the corner line, upper side: 40 to 54 degrees (root LE 48, tip 40, root TE 52); lower 47 to 75
+  B     407664 cells | angle 48.5 (42.4 438.0 -25.3) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.8) | skew 0.34 (24.9 435.5 -25.1) | inverted 0, corner 0.64 (38.2 437.2 -25.3) | aspect 111 (-1286.6 142.6 0.9)
+  S    3192600 cells | angle 44.1 (108.2 436.3 -30.5) over 65: 0 | size ratio 1.9 (94.4 434.4 -32.8) | skew 0.85 (105.0 435.6 -37.6) | inverted 0, corner 0.68 (108.1 442.6 -32.3) | aspect 844 (115.5 0.8 -0.0)
+  T    2827848 cells | angle 49.9 (130.7 130.9 396.1) over 65: 0 | size ratio 1.8 (94.0 435.6 -29.2) | skew 0.80 (105.7 435.5 -38.2) | inverted 0, corner 0.63 (204.3 476.4 1290.0) | aspect 129 (63.0 0.9 -1312.8)
+  V    1540064 cells | angle 52.9 (108.6 444.1 -48.0) over 65: 0 | size ratio 1.4 (2281.9 2315.9 292.5) | skew 0.34 (149.9 479.2 -51.5) | inverted 0, corner 0.58 (109.0 443.9 -47.7) | aspect 215 (2698.5 0.9 -630.0)
+  B-S    10728 faces | angle 21.4 (107.4 442.7 -38.8) over 65: 0 | size ratio 1.2 (107.8 442.7 -38.8) | skew 0.74 (107.4 443.9 -32.7)
+  B-V    45296 faces | angle 28.2 (109.5 445.2 -40.4) over 65: 0 | size ratio 3.1 (95.0 442.1 -32.1) | skew 0.47 (-1.3 2.6 5.2)
+  S-T    83172 faces | angle 17.5 (113.3 438.0 -37.4) over 65: 0 | size ratio 1.1 (115.7 0.8 3.6) | skew 0.68 (94.9 441.6 -32.1)
+  T-V    40528 faces | angle 37.6 (108.7 443.1 -43.9) over 65: 0 | size ratio 5.8 (91.8 708.0 1286.5) | skew 0.45 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.92 (111.9 441.7 -31.9)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.580)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 52.9 degrees (pass line 65), mean 6.8, over 65: 0
+PASS MESH-WEIGHT 0.148 (limit 0.05)
+PASS MESH-ASPECT 844 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.87 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.95 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 1.5 at 5 deg off
+  wake 2.8 chords behind: cell height 1.23 mm on the mesh's angle, 1.3 at 1 deg off, 1.6 at 2 deg off, 2.6 at 3 deg off, 4.2 at 5 deg off
+  wake 9.8 chords behind: cell height 2.31 mm on the mesh's angle, 2.4 at 1 deg off, 4.6 at 2 deg off, 8.1 at 3 deg off, 13.9 at 5 deg off
+GREEN [16 s]
+
+=== g5 --cell 1.15 --volume --volume-only --angle 10
+cell centre 1.15 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 93900 quads, 94065 nodes, rim 596 (s 267, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -6.9 to 2.3 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.76 at cut 300, x 103.96 z -35.28, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0741 mm at cut 266, x 94.80 z -34.52, 2.949 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0196 mm at cut 311, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0350 mm at cut 329, x 111.04 z -34.39, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1325 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.95 at x 94.38 z -32.29, 7.353 mm inboard, band cut 259 line 101 / core upper a 0 b 259
+largest corner angle off 90 degrees: 43.6 at x 106.02 z -33.60, 4.292 mm inboard
+[11 s]
+volume: 7968176 cells, 8119101 nodes, J 34, K 38, wake angle 10 deg, slab 18 cells [14 s]
+  front's turn at the corner line, upper side: 41 to 54 degrees (root LE 48, tip 41, root TE 52); lower 47 to 76
+  B     407664 cells | angle 49.5 (40.2 434.5 -23.6) over 65: 0 | size ratio 1.8 (110.4 476.2 -35.6) | skew 0.34 (24.9 435.5 -24.1) | inverted 0, corner 0.62 (37.2 435.5 -23.9) | aspect 129 (-1286.9 63.7 13.1)
+  S    3192600 cells | angle 44.4 (108.1 436.5 -30.1) over 65: 0 | size ratio 1.9 (94.4 434.3 -32.3) | skew 0.85 (105.0 435.5 -37.2) | inverted 0, corner 0.68 (108.1 442.7 -32.1) | aspect 686 (80.1 132.7 21.7)
+  T    2827848 cells | angle 62.5 (126.0 146.0 350.5) over 65: 0 | size ratio 1.8 (94.0 435.7 -28.7) | skew 0.79 (105.7 435.4 -37.7) | inverted 0, corner 0.46 (124.1 149.4 323.5) | aspect 129 (63.7 64.6 -1302.3)
+  V    1540064 cells | angle 53.9 (108.8 444.4 -50.1) over 65: 0 | size ratio 1.4 (2282.9 2314.5 291.4) | skew 0.35 (149.9 479.1 -51.6) | inverted 0, corner 0.56 (109.0 443.8 -47.5) | aspect 215 (2698.2 0.9 -626.8)
+  B-S    10728 faces | angle 21.4 (107.4 442.6 -38.7) over 65: 0 | size ratio 1.2 (107.8 442.6 -38.6) | skew 0.74 (107.4 443.9 -32.5)
+  B-V    45296 faces | angle 28.9 (109.5 445.1 -40.3) over 65: 0 | size ratio 3.2 (94.7 441.9 -31.8) | skew 0.47 (-1.3 0.9 5.2)
+  S-T    83172 faces | angle 18.2 (113.3 437.9 -37.1) over 65: 0 | size ratio 1.1 (93.4 132.2 18.6) | skew 0.68 (95.2 441.8 -31.9)
+  T-V    40528 faces | angle 38.5 (108.7 442.9 -43.7) over 65: 0 | size ratio 5.8 (91.7 709.8 1296.1) | skew 0.44 (-1.0 0.9 5.4)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.94 (112.1 441.4 -31.6)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.461)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 62.5 degrees (pass line 65), mean 8.3, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 686 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.88 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.96 mm on the mesh's angle, 1.0 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 1.5 at 5 deg off
+  wake 2.8 chords behind: cell height 1.24 mm on the mesh's angle, 1.3 at 1 deg off, 1.6 at 2 deg off, 2.6 at 3 deg off, 4.2 at 5 deg off
+  wake 9.8 chords behind: cell height 2.30 mm on the mesh's angle, 2.4 at 1 deg off, 4.6 at 2 deg off, 8.0 at 3 deg off, 13.8 at 5 deg off
+GREEN [16 s]
+
+=== g5 --cell 1.40 --volume --volume-only --angle 10
+cell centre 1.4 um, edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured; layers 3 mm, lean 0.5, plant none
+surface: 78812 quads, 78977 nodes, rim 504 (s 221, c 62), across the rim 102
+line held on the lower edge of the tip face: moved by -7.0 to 2.3 cells
+core corners: rim (95.1, 2.7 inboard) core (96.5, 4.8); rim (111.0, 2.9) core (107.6, 5.5); widest angle there 133 degrees; c 62
+cells asked over given across the rim: worst 1.76 at cut 254, x 103.96 z -35.28, 0.000 mm inboard
+  least radius over a turn of 7.5 degrees, leading edge: 0.0741 mm at cut 220, x 94.80 z -34.52, 2.950 mm inboard
+  least radius over a turn of 7.5 degrees, round the tip: 0.0196 mm at cut 265, x 107.09 z -35.27, 0.001 mm inboard
+  least radius over a turn of 7.5 degrees, trailing edge: 0.0350 mm at cut 283, x 111.04 z -34.39, 2.941 mm inboard
+  drawn tip face, upper edge: least radius 0.1325 mm at x 106.91 (face x 101.90 to 106.96)
+  drawn tip face, lower edge: least radius 0.0079 mm at x 106.91 (face x 101.90 to 106.96)
+PASS SURFACE-EDGES each edge shared once each way: 0 faults
+PASS SURFACE-FOLDED folded quads: 0
+PASS SURFACE-INWARD quads that face into the wing: 0
+largest size step on the wall: 1.98 at x 94.37 z -32.28, 7.366 mm inboard, band cut 213 line 101 / core upper a 0 b 213
+largest corner angle off 90 degrees: 43.6 at x 106.02 z -33.60, 4.291 mm inboard
+[11 s]
+volume: 6692612 cells, 6822816 nodes, J 35, K 39, wake angle 10 deg, slab 18 cells [14 s]
+  front's turn at the corner line, upper side: 41 to 54 degrees (root LE 48, tip 41, root TE 52); lower 47 to 76
+  B     353808 cells | angle 47.8 (-1271.7 2013.5 -64.6) over 65: 0 | size ratio 1.8 (108.4 471.7 -35.5) | skew 0.33 (140.0 488.8 -27.6) | inverted 0, corner 0.65 (-1273.0 2076.6 -65.2) | aspect 110 (-1287.4 64.9 13.4)
+  S    2521984 cells | angle 44.2 (108.1 436.4 -30.5) over 65: 0 | size ratio 2.0 (94.4 434.3 -32.3) | skew 0.85 (105.0 435.6 -36.8) | inverted 0, corner 0.71 (108.1 436.5 -30.6) | aspect 695 (83.7 132.8 21.9)
+  T    2440900 cells | angle 62.1 (126.6 147.2 354.7) over 65: 0 | size ratio 1.8 (94.0 435.5 -29.2) | skew 0.80 (105.5 435.5 -37.2) | inverted 0, corner 0.47 (124.6 149.3 327.6) | aspect 104 (64.7 41.1 -1303.7)
+  V    1375920 cells | angle 53.8 (108.6 443.9 -48.2) over 65: 0 | size ratio 1.4 (2290.7 2311.7 293.8) | skew 0.32 (142.0 486.3 -46.4) | inverted 0, corner 0.57 (108.5 443.7 -48.0) | aspect 175 (2696.9 1.1 -521.3)
+  B-S     9072 faces | angle 21.4 (107.4 442.5 -38.2) over 65: 0 | size ratio 1.2 (107.7 442.5 -38.2) | skew 0.74 (107.3 443.6 -32.8)
+  B-V    39312 faces | angle 28.6 (109.7 445.6 -40.3) over 65: 0 | size ratio 3.1 (94.6 441.4 -32.1) | skew 0.48 (-0.9 1.0 4.8)
+  S-T    69740 faces | angle 18.2 (113.0 438.0 -36.7) over 65: 0 | size ratio 1.1 (93.4 132.4 19.0) | skew 0.66 (96.8 442.3 -32.3)
+  T-V    35280 faces | angle 37.9 (108.2 442.8 -44.1) over 65: 0 | size ratio 5.8 (95.9 709.9 1297.1) | skew 0.46 (-0.7 1.0 5.0)
+  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): 1.94 (111.6 441.5 -32.0)
+PASS MESH-FACES inner faces without exactly one partner: 0
+PASS MESH-INVERTED 0 (least corner 0.466)
+PASS MESH-TETS faces with a bad tetrahedral split: 0
+PASS MESH-ANGLE 62.1 degrees (pass line 65), mean 8.6, over 65: 0
+PASS MESH-WEIGHT 0.147 (limit 0.05)
+PASS MESH-ASPECT 695 (limit 1000)
+PASS MESH-SKEWNESS 0.85 (limit 4)
+  wake 0.5 chords behind: cell height 0.84 mm on the mesh's angle, 0.9 at 1 deg off, 0.9 at 2 deg off, 0.9 at 3 deg off, 0.9 at 5 deg off
+  wake 1.0 chords behind: cell height 0.93 mm on the mesh's angle, 0.9 at 1 deg off, 1.0 at 2 deg off, 1.0 at 3 deg off, 1.6 at 5 deg off
+  wake 2.8 chords behind: cell height 1.21 mm on the mesh's angle, 1.3 at 1 deg off, 1.4 at 2 deg off, 2.3 at 3 deg off, 4.4 at 5 deg off
+  wake 9.9 chords behind: cell height 2.27 mm on the mesh's angle, 2.4 at 1 deg off, 4.9 at 2 deg off, 7.4 at 3 deg off, 12.6 at 5 deg off
+GREEN [16 s]
+
+=== checkMesh -allGeometry -allTopology (OpenFOAM v2512), the present mesher on the example wing, 1.40 um
+Mesh stats 
+    points:           4921918
+    faces:            14575000
+    internal faces:   14405248
+    cells:            4826688
+    faces per cell:   6.00417
+    boundary patches: 3
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     4806160
+    prisms:        1674
+    wedges:        0
+    pyramids:      0
+    tet wedges:    0
+    tetrahedra:    0
+    polyhedra:     18854
+    Breakdown of polyhedra by number of faces:
+        faces   number of cells
+            6   229
+            7   18067
+            8   458
+            9   7
+           36   93
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Topological cell zip-up check OK.
+    Face-face connectivity OK.
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+                   Patch    Faces   Points  Surface topology  Bounding box
+                    wing    38899    38991  ok (non-closed singly connected) (0 0 -0.00719846) (0.12 0.45 0.00873525)
+                symmetry    15776    16055  ok (non-closed singly connected) (-1.44 0 -1.46923) (3 0 1.47077)
+                farfield   115077   115278  ok (non-closed singly connected) (-1.44 0 -1.46923) (3 3.15 1.47077)
+                    ".*"   169752   169766      ok (closed singly connected) (-1.44 0 -1.46923) (3 3.15 1.47077)
+
+
+Checking faceZone topology for multiply connected surfaces...
+    No faceZones found.
+
+Checking basic cellZone addressing...
+    No cellZones found.
+
+Checking basic pointZone addressing...
+    No pointZones found.
+
+Checking geometry...
+    Overall domain bounding box (-1.44 0 -1.46923) (3 3.15 1.47077)
+    Mesh has 3 geometric (non-empty/wedge) directions (1 1 1)
+    Mesh has 3 solution (non-empty) directions (1 1 1)
+    Boundary openness (-2.17908e-18 -7.54008e-16 -1.11029e-17) OK.
+    Max cell openness = 1.50985e-14 OK.
+    Max aspect ratio = 908.851 OK.
+    Minimum face area = 8.77735e-13. Maximum face area = 0.109682.  Face area magnitudes OK.
+    Min volume = 5.04636e-16. Max volume = 0.0163925.  Total volume = 38.186.  Cell volumes OK.
+    Mesh non-orthogonality Max: 64.9391 average: 7.87205
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 3.4427 OK.
+    Coupled point location match (average 0) OK.
+    Face tets OK.
+   *Edges too small, min/max edge length = 3.09833e-07 0.414932, number too small: 449083
+  <<Writing 449083 points on short edges to set shortEdges
+   *There are 19 faces with concave angles between consecutive edges. Max concave angle = 11.8686 degrees.
+  <<Writing 19 faces with concave angles to set concaveFaces
+    Face flatness (1 = flat, 0 = butterfly) : min = 0.998105  average = 0.999999
+    All face flatness OK.
+    Cell determinant (wellposedness) : minimum: 4.02771e-10 average: 0.133994
+ ***Cells with small determinant (< 0.001) found, number of cells: 2259114
+  <<Writing 2259114 under-determined cells to set underdeterminedCells
+ ***Concave cells (using face planes) found, number of cells: 8371
+  <<Writing 8371 concave cells to set concaveCells
+    Face interpolation weight : minimum: 0.0644918 average: 0.471938
+    Face interpolation weight check OK.
+    Face volume ratio : minimum: 0.0286647 average: 0.890115
+    Face volume ratio check OK.
+
+Failed 2 mesh checks.
+
+End
+
+=== checkMesh -allGeometry -allTopology (OpenFOAM v2512), gull 5, --cell 1.15 --angle 6
+Mesh stats 
+    points:           8119101
+    faces:            24055148
+    internal faces:   23753908
+    cells:            7968176
+    faces per cell:   6
+    boundary patches: 3
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     7968176
+    prisms:        0
+    wedges:        0
+    pyramids:      0
+    tet wedges:    0
+    tetrahedra:    0
+    polyhedra:     0
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Topological cell zip-up check OK.
+    Face-face connectivity OK.
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+    Patch               Faces    Points     Surface topology  Bounding box
+    wing                93900    94065    ok (non-closed singly connected)   (1.02544e-06 0 -0.035503) (0.115526 0.4417 0.0311266)
+    symmetry            27616    28088    ok (non-closed singly connected)   (-1.38631 0 -1.41738) (2.88815 0 1.41301)
+    farfield            179724   180033   ok (non-closed singly connected)   (-1.38631 0 -1.41738) (2.88815 3.0919 1.41301)
+    ".*"                301240   301242   ok (closed singly connected)       (-1.38631 0 -1.41738) (2.88815 3.0919 1.41301)
+
+
+Checking faceZone topology for multiply connected surfaces...
+    No faceZones found.
+
+Checking basic cellZone addressing...
+    No cellZones found.
+
+Checking basic pointZone addressing...
+    No pointZones found.
+
+Checking geometry...
+    Overall domain bounding box (-1.38631 0 -1.41738) (2.88815 3.0919 1.41301)
+    Mesh has 3 geometric (non-empty/wedge) directions (1 1 1)
+    Mesh has 3 solution (non-empty) directions (1 1 1)
+    Boundary openness (-4.47562e-16 -5.2653e-16 6.98852e-19) OK.
+    Max cell openness = 1.01887e-14 OK.
+    Max aspect ratio = 686.422 OK.
+    Minimum face area = 8.39426e-12. Maximum face area = 0.0760356.  Face area magnitudes OK.
+    Min volume = 2.50238e-15. Max volume = 0.00963886.  Total volume = 36.4089.  Cell volumes OK.
+    Mesh non-orthogonality Max: 62.0935 average: 11.5015
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 1.90927 OK.
+    Coupled point location match (average 0) OK.
+    Face tets OK.
+   *Edges too small, min/max edge length = 2.3e-06 0.592467, number too small: 658509
+  <<Writing 658509 points on short edges to set shortEdges
+    All angles in faces OK.
+    Face flatness (1 = flat, 0 = butterfly) : min = 0.992935  average = 0.999997
+    All face flatness OK.
+    Cell determinant (wellposedness) : minimum: 1.34888e-09 average: 0.108512
+ ***Cells with small determinant (< 0.001) found, number of cells: 1999871
+  <<Writing 1999871 under-determined cells to set underdeterminedCells
+    Concave cell check OK.
+    Face interpolation weight : minimum: 0.147407 average: 0.478428
+    Face interpolation weight check OK.
+    Face volume ratio : minimum: 0.17667 average: 0.911278
+    Face volume ratio check OK.
+
+Failed 1 mesh checks.
+
+End
+
+=== checkMesh -allGeometry -allTopology (OpenFOAM v2512), drawn wing, --cell 1.40 --angle 3 (the first solve's mesh)
+Mesh stats 
+    points:           6822816
+    faces:            20207734
+    internal faces:   19947938
+    cells:            6692612
+    faces per cell:   6
+    boundary patches: 3
+    point zones:      0
+    face zones:       0
+    cell zones:       0
+
+Overall number of cells of each type:
+    hexahedra:     6692612
+    prisms:        0
+    wedges:        0
+    pyramids:      0
+    tet wedges:    0
+    tetrahedra:    0
+    polyhedra:     0
+
+Checking topology...
+    Boundary definition OK.
+    Cell to face addressing OK.
+    Point usage OK.
+    Upper triangular ordering OK.
+    Face vertices OK.
+    Topological cell zip-up check OK.
+    Face-face connectivity OK.
+    Number of regions: 1 (OK).
+
+Checking patch topology for multiply connected surfaces...
+    Patch               Faces    Points     Surface topology  Bounding box
+    wing                78812    78977    ok (non-closed singly connected)   (1.02544e-06 0 -0.0357105) (0.115526 0.4417 0.0100678)
+    symmetry            27580    28056    ok (non-closed singly connected)   (-1.38631 0 -1.42802) (2.88815 0 1.40237)
+    farfield            153404   153717   ok (non-closed singly connected)   (-1.38631 0 -1.42802) (2.88815 3.0919 1.40237)
+    ".*"                259796   259798   ok (closed singly connected)       (-1.38631 0 -1.42802) (2.88815 3.0919 1.40237)
+
+
+Checking faceZone topology for multiply connected surfaces...
+    No faceZones found.
+
+Checking basic cellZone addressing...
+    No cellZones found.
+
+Checking basic pointZone addressing...
+    No pointZones found.
+
+Checking geometry...
+    Overall domain bounding box (-1.38631 0 -1.42802) (2.88815 3.0919 1.40237)
+    Mesh has 3 geometric (non-empty/wedge) directions (1 1 1)
+    Mesh has 3 solution (non-empty) directions (1 1 1)
+    Boundary openness (-4.22089e-16 2.19683e-16 -5.52765e-19) OK.
+    Max cell openness = 1.10101e-14 OK.
+    Max aspect ratio = 887.35 OK.
+    Minimum face area = 1.03869e-11. Maximum face area = 0.0688777.  Face area magnitudes OK.
+    Min volume = 3.09286e-15. Max volume = 0.00798952.  Total volume = 36.4104.  Cell volumes OK.
+    Mesh non-orthogonality Max: 52.8237 average: 10.6006
+    Non-orthogonality check OK.
+    Face pyramids OK.
+    Max skewness = 2.01916 OK.
+    Coupled point location match (average 0) OK.
+    Face tets OK.
+   *Edges too small, min/max edge length = 2.8e-06 0.586355, number too small: 473870
+  <<Writing 473870 points on short edges to set shortEdges
+    All angles in faces OK.
+    Face flatness (1 = flat, 0 = butterfly) : min = 0.9936  average = 0.999997
+    All face flatness OK.
+    Cell determinant (wellposedness) : minimum: 1.99121e-09 average: 0.102626
+ ***Cells with small determinant (< 0.001) found, number of cells: 1584084
+  <<Writing 1584084 under-determined cells to set underdeterminedCells
+    Concave cell check OK.
+    Face interpolation weight : minimum: 0.147165 average: 0.478152
+    Face interpolation weight check OK.
+    Face volume ratio : minimum: 0.176147 average: 0.90959
+    Face volume ratio check OK.
+
+Failed 1 mesh checks.
+
+End
+
+=== p:both-tip12 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 17
+FAIL SURFACE-INWARD quads that face into the wing: 99
+FAIL MESH-INVERTED 21225 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 65677, within (-61.4 425.5 -1115.9) to (150.8 497.4 1116.2), inboard -47.386 to 24.498
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 7.1, over 65: 90039
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 209731319920 (limit 1000)
+FAIL MESH-SKEWNESS 6814.56 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [6 s]
+=== p:both-tip20 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 22
+FAIL SURFACE-INWARD quads that face into the wing: 115
+FAIL MESH-INVERTED 17810 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 56355, within (-872.1 433.1 -1250.5) to (188.2 869.8 1250.9), inboard -419.849 to 16.896
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.7, over 65: 72288
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 121750372078 (limit 1000)
+FAIL MESH-SKEWNESS 35713.91 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [6 s]
+=== p:both-tip20-r03 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 10
+FAIL SURFACE-INWARD quads that face into the wing: 95
+FAIL MESH-INVERTED 15675 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 48118, within (-43.0 436.2 -1116.0) to (174.3 501.7 1116.4), inboard -51.692 to 13.796
+FAIL MESH-ANGLE 180.0 degrees (pass line 65), mean 6.6, over 65: 62565
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 197842179117 (limit 1000)
+FAIL MESH-SKEWNESS 2382.69 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [7 s]
+=== p:both-tip30 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 22
+FAIL SURFACE-INWARD quads that face into the wing: 123
+FAIL MESH-INVERTED 16732 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 53712, within (-1560.0 435.7 -1251.5) to (237.8 1263.7 1251.4), inboard -813.707 to 14.336
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.4, over 65: 67918
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 698438101940 (limit 1000)
+FAIL MESH-SKEWNESS 2280.52 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [7 s]
+=== p:both-tip30-r05 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 25
+FAIL SURFACE-INWARD quads that face into the wing: 188
+FAIL MESH-INVERTED 13418 (least corner -0.999)
+FAIL MESH-TETS faces with a bad tetrahedral split: 40610, within (-42.8 444.5 -933.7) to (187.0 491.4 934.5), inboard -41.365 to 5.535
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.2, over 65: 48829
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 126353926452 (limit 1000)
+FAIL MESH-SKEWNESS 3307.65 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [7 s]
+=== p:both-tip46 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 18
+FAIL SURFACE-INWARD quads that face into the wing: 138
+FAIL MESH-INVERTED 13827 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 47565, within (-671.0 440.1 -1432.2) to (307.0 744.9 1432.8), inboard -294.876 to 9.882
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.4, over 65: 62003
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 558502304747 (limit 1000)
+FAIL MESH-SKEWNESS 17282.81 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [9 s]
+=== p:both-tip50 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 19
+FAIL SURFACE-INWARD quads that face into the wing: 140
+FAIL MESH-INVERTED 13150 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 46359, within (-1013.4 440.2 -1530.9) to (337.8 785.5 1531.5), inboard -335.473 to 9.771
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.7, over 65: 61154
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 422678677142 (limit 1000)
+FAIL MESH-SKEWNESS 2929.61 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [10 s]
+=== p:both-tip50-r03 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 27
+FAIL SURFACE-INWARD quads that face into the wing: 210
+FAIL MESH-INVERTED 16342 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 53554, within (-1800.0 441.8 -1423.1) to (319.5 1221.4 1422.8), inboard -771.430 to 8.189
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 6.4, over 65: 64683
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 594120160830 (limit 1000)
+FAIL MESH-SKEWNESS 12780.65 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [9 s]
+=== p:both-tip50-r05 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 25
+FAIL SURFACE-INWARD quads that face into the wing: 239
+FAIL MESH-INVERTED 14217 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 47191, within (-1800.0 441.6 -1434.8) to (310.7 1082.3 1432.0), inboard -632.272 to 8.386
+FAIL MESH-ANGLE 179.8 degrees (pass line 65), mean 6.6, over 65: 64365
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 828757861489 (limit 1000)
+FAIL MESH-SKEWNESS 1241.98 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [9 s]
+=== p:lead-tip50 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 28
+FAIL SURFACE-INWARD quads that face into the wing: 140
+FAIL MESH-INVERTED 12638 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 44473, within (-1560.0 439.9 -1333.2) to (310.8 1279.2 1333.7), inboard -829.210 to 10.104
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 7.0, over 65: 61911
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 690629830629 (limit 1000)
+FAIL MESH-SKEWNESS 27383.52 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [9 s]
+=== p:long-tip50-r05 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 25
+FAIL SURFACE-INWARD quads that face into the wing: 239
+FAIL MESH-INVERTED 14110 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 46124, within (-1800.0 691.6 -1429.5) to (309.8 1339.7 1434.7), inboard -639.654 to 8.384
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 5.5, over 65: 63624
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 865017922702 (limit 1000)
+FAIL MESH-SKEWNESS 7745.12 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [12 s]
+=== p:long-tip50-r08 --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 39
+FAIL SURFACE-INWARD quads that face into the wing: 369
+FAIL MESH-INVERTED 17368 (least corner -0.989)
+FAIL MESH-TETS faces with a bad tetrahedral split: 55552, within (-84.0 690.1 -1275.3) to (277.5 748.6 1276.4), inboard -48.551 to 9.859
+FAIL MESH-ANGLE 179.9 degrees (pass line 65), mean 5.8, over 65: 77652
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 161259575648 (limit 1000)
+FAIL MESH-SKEWNESS 9451.66 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [12 s]
+
+=== p:both-tip12 --cell 1.40 --today
+today's mesher, revision 5: 7687405 cells, 0.025 mm from the drawing at x 13.06 z -0.37, 66.485 mm inboard
+=== p:both-tip20 --cell 1.40 --today
+today's mesher, revision 5: 6424896 cells, 0.026 mm from the drawing at x 11.08 z -0.41, 66.485 mm inboard
+=== p:both-tip20-r03 --cell 1.40 --today
+today's mesher, revision 5: 5780869 cells, 4.500 mm from the drawing at x 39.34 z 0.00, 0.000 mm inboard
+=== p:both-tip30 --cell 1.40 --today
+today's mesher, revision 5: 5829566 cells, 0.025 mm from the drawing at x 7.93 z -0.41, 68.884 mm inboard
+=== p:both-tip30-r05 --cell 1.40 --today
+today's mesher, revision 5: 5590749 cells, 3.800 mm from the drawing at x 36.02 z 0.00, 0.000 mm inboard
+=== p:both-tip46 --cell 1.40 --today
+today's mesher, revision 5: 5449228 cells, 0.025 mm from the drawing at x 7.12 z 0.35, 66.269 mm inboard
+=== p:both-tip50 --cell 1.40 --today
+today's mesher, revision 5: 5031657 cells, 0.025 mm from the drawing at x 8.38 z -0.12, 66.918 mm inboard
+=== p:both-tip50-r03 --cell 1.40 --today
+today's mesher, revision 5: 5211602 cells, 4.500 mm from the drawing at x 36.84 z 0.00, 0.000 mm inboard
+=== p:both-tip50-r05 --cell 1.40 --today
+today's mesher, revision 5: 5247690 cells, 3.108 mm from the drawing at x 91.82 z 1.86, 0.000 mm inboard
+=== p:lead-tip50 --cell 1.40 --today
+today's mesher, revision 5: 5005062 cells, 0.023 mm from the drawing at x 10.79 z -0.09, 66.918 mm inboard
+=== p:long-tip50-r05 --cell 1.40 --today
+today's mesher, revision 5: 7260057 cells, 3.108 mm from the drawing at x 42.65 z 0.00, 0.000 mm inboard
+=== p:long-tip50-r08 --cell 1.40 --today
+today's mesher, revision 5: 7314316 cells, 1.781 mm from the drawing at x 92.58 z 1.84, 0.000 mm inboard
+
+=== cut --cell 1.40 --volume --volume-only
+FAIL MESH-TETS faces with a bad tetrahedral split: 60, within (59.9 441.6 -36.0) to (62.1 441.7 -34.8), inboard -0.017 to 0.081
+PASS MESH-ANGLE 57.9 degrees (pass line 65), mean 7.1, over 65: 0
+PASS MESH-ASPECT 748 (limit 1000)
+RED MESH-TETS [14 s]
+=== w:Bell --cell 1.40 --volume --volume-only
+FAIL MESH-INVERTED 2786 (least corner -0.996)
+FAIL MESH-TETS faces with a bad tetrahedral split: 8368, within (12.8 438.8 -321.8) to (64.0 469.6 537.9), inboard -25.369 to 5.414
+FAIL MESH-ANGLE 179.4 degrees (pass line 65), mean 6.7, over 65: 13106
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 596558616337 (limit 1000)
+FAIL MESH-SKEWNESS 542.15 (limit 4)
+RED MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [16 s]
+=== w:Tapered --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 10
+FAIL SURFACE-INWARD quads that face into the wing: 10
+FAIL MESH-INVERTED 4679 (least corner -0.998)
+FAIL MESH-TETS faces with a bad tetrahedral split: 14153, within (-13.4 435.4 -624.4) to (49.7 472.7 628.2), inboard -31.100 to 6.208
+FAIL MESH-ANGLE 179.2 degrees (pass line 65), mean 6.3, over 65: 18519
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 811944929819 (limit 1000)
+FAIL MESH-SKEWNESS 2477.07 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [18 s]
+=== w:Elliptical --cell 1.40 --volume --volume-only
+FAIL SURFACE-FOLDED folded quads: 8
+FAIL SURFACE-INWARD quads that face into the wing: 116
+FAIL MESH-INVERTED 8353 (least corner -1.000)
+FAIL MESH-TETS faces with a bad tetrahedral split: 29800, within (-73.3 422.1 -984.4) to (158.7 558.6 949.9), inboard -124.994 to 11.439
+FAIL MESH-ANGLE 179.8 degrees (pass line 65), mean 6.8, over 65: 45693
+FAIL MESH-WEIGHT 0.000 (limit 0.05)
+FAIL MESH-ASPECT 235121407919 (limit 1000)
+FAIL MESH-SKEWNESS 6292.10 (limit 4)
+RED SURFACE-FOLDED; SURFACE-INWARD; MESH-INVERTED; MESH-TETS; MESH-ANGLE; MESH-WEIGHT; MESH-ASPECT; MESH-SKEWNESS [16 s]

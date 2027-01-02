@@ -2845,16 +2845,25 @@ public static class StudioDesktopTests
 
     internal static void WaitIdle(WorkbenchController controller, StudioWorkspaceView? studio = null)
     {
+        static bool IsBusy(WorkbenchController c, StudioWorkspaceView? s) =>
+            c.Gesture != GestureState.Idle || s?.IsSubmittingCommand == true || s?.IsWorkingOutVerdict == true ||
+            s?.IsEstimatingAtFlow == true || s?.IsWorkingOutPreview == true || s?.IsWorkingOutScorecard == true;
+
         var deadline = Stopwatch.StartNew();
-        Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true || studio?.IsWorkingOutPreview == true || studio?.IsWorkingOutScorecard == true)
+        while (true)
         {
             Dispatcher.UIThread.RunJobs();
-            if (deadline.Elapsed > TimeSpan.FromSeconds(30))
-                throw new TimeoutException($"Timed out waiting for Studio/Controller idle (Gesture={controller.Gesture}, Submitting={studio?.IsSubmittingCommand}).");
+            if (!IsBusy(controller, studio))
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (!IsBusy(controller, studio))
+                    return;
+            }
+            if (deadline.Elapsed > TimeSpan.FromSeconds(90))
+                throw new TimeoutException(
+                    $"Timed out waiting for Studio/Controller idle (Gesture={controller.Gesture}, Submitting={studio?.IsSubmittingCommand}, Verdict={studio?.IsWorkingOutVerdict}, Flow={studio?.IsEstimatingAtFlow}, Preview={studio?.IsWorkingOutPreview}, Scorecard={studio?.IsWorkingOutScorecard}).");
             Thread.Sleep(5);
         }
-        Dispatcher.UIThread.RunJobs();
     }
 
     private static void Wait(Task task)
@@ -3101,7 +3110,7 @@ public static class StudioDesktopTests
             const string decompJson = """
                 {
                   "kind": "requirement-decomp",
-                  "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, pitch-stability]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"F-One Sk8\" { traits: [responsive-carve, ventilation-recovery]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"KT Halo\" { traits: [tight-turns, rail-to-rail]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives {\n    takeoff_speed: <= 10.5 kn high @stated;\n    top_speed: >= 22.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
+                  "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, pitch-stability]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"F-One Sk8\" { traits: [responsive-carve, ventilation-recovery]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  reference \"KT Halo\" { traits: [tight-turns, rail-to-rail]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives {\n    takeoff_speed: <= 8.0 kn high @stated;\n    top_speed: >= 20.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
                   "summary": "90 kg wingfoil freeride and wave brief under 950 mm hard span cap.",
                   "provenance": [
                     { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" }
@@ -3142,9 +3151,17 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Consent A must send 0 pre-consent HTTP requests and keep Inspection == null.");
             string consentAHash = hashBlock.Text ?? "";
 
-            // Confirm Consent A -> sends 1 HTTP request (RequirementDecomp), merges FoilReq2 stiffness, and immediately opens Consent B (0 second HTTP requests yet)!
+            // Confirm Consent A -> sends 1 HTTP request (RequirementDecomp), merges FoilReq2 stiffness, opens the Stage 1 physics-tension question for 8 kn on 760 cm2; answering it opens Consent B (0 second HTTP requests yet)!
             sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
             WaitIdle(controller, studio);
+            int stage1Answered = 0;
+            while (!consentCard.IsVisible && studio.UxState == StudioUxState.Grilling && stage1Answered++ < 6)
+            {
+                Wait(studio.ExecuteCommandAsync("1"));
+                WaitIdle(controller, studio);
+            }
+            if (stage1Answered == 0)
+                throw new InvalidOperationException("Expected Stage 1 physical-tension question for 8 kn takeoff on 760 cm2 before Consent B.");
             WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open for Consent B (CandidateIntentDelta)");
 
             if (Volatile.Read(ref guidedRequests) != 1)

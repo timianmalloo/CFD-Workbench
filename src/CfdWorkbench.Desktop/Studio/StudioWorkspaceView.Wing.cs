@@ -156,6 +156,9 @@ public partial class StudioWorkspaceView
     /// <summary>Active council execution task if one was started from Approve.</summary>
     internal Task<StudioCommandOutcome>? ActiveCouncilRunTask => activeCouncilRunTask;
 
+    /// <summary>Synchronous test seam called on the screening progress boundary after posting the UI update.</summary>
+    internal Action<WingGoalSeekProgress>? OnWingGoalSeekProgress { get; set; }
+
     /// <summary>Internal seam for deterministic tamper-refusal tests.</summary>
     internal void ReplaceWingGoalSeekForTesting(WingGoalSeekReport? report)
     {
@@ -804,6 +807,7 @@ public partial class StudioWorkspaceView
                 StudioBusyProgressBar.Value = 100.0 * tick.Completed / tick.Budget;
                 OnStatusReported?.Invoke(new StatusReport(phase));
             });
+            OnWingGoalSeekProgress?.Invoke(tick);
         }
 
         WingStrategyReport effectiveStrategy = strategy;

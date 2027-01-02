@@ -90,6 +90,8 @@ public sealed class ResultsFieldCanvas : Control
     /// <summary>Why the last surface field was drawn without its colours, or not at all; null when nothing was missing.</summary>
     internal string? LastFieldNote { get; private set; }
 
+    internal bool HasDifferenceOverlay => differenceOverlay is not null;
+
     public string ActiveVariable =>
         ActivePreset switch
         {

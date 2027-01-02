@@ -141,6 +141,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private readonly string runsRoot;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TypedCaseModel> stagedModels = new(StringComparer.OrdinalIgnoreCase);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
@@ -177,6 +178,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), Encoding.UTF8.GetBytes(content));
         foreach (var (relPath, bytes) in binaryFiles)
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), bytes);
+        stagedModels[Path.GetFullPath(prepared.RunDirectory)] = model;
 
         string manifestPath = Path.Combine(prepared.RunDirectory, "cfdw-manifest.json");
         string manifestHash = CfdOutputHarvester.ComputeFileBlake3(manifestPath);
@@ -255,6 +257,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
                 return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
         }
+        WriteMadeRoute(request.CaseDirectory, request.Backend,
+            cfMesh ? "cfmesh" : File.Exists(Path.Combine(request.CaseDirectory, "system", "snappyHexMeshDict")) ? "snappy" : "section-cgrid");
         var check = await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
         return check;
     }
@@ -288,6 +292,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         {
             return Combine(done, convert) with { FailureReason = e.Message };
         }
+        WriteMadeRoute(dir, request.Backend, "gmsh");
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
     }
 
@@ -326,6 +331,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
         }
         watch.Stop();
+        WriteMadeRoute(dir, request.Backend, "structured");
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
         return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
@@ -669,11 +675,44 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return copy.ToArray();
     }
 
+    private static readonly string[] PolyMeshFiles = ["points", "faces", "owner", "neighbour", "boundary"];
+
+    /// <summary>True when <c>constant/polyMesh</c> holds <c>points</c>, <c>faces</c>, <c>owner</c>, <c>neighbour</c>, and <c>boundary</c>, and none is empty.</summary>
+    internal static bool HasMadePolyMesh(string caseDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(caseDirectory)) return false;
+        string polyMeshDirectory = Path.Combine(caseDirectory, "constant", "polyMesh");
+        if (!Directory.Exists(polyMeshDirectory)) return false;
+        Span<byte> buffer = stackalloc byte[256];
+        try
+        {
+            foreach (string name in PolyMeshFiles)
+            {
+                string path = Path.Combine(polyMeshDirectory, name);
+                if (!File.Exists(path)) return false;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (stream.Length <= 0) return false;
+                bool hasContent = false;
+                int read;
+                while (!hasContent && (read = stream.Read(buffer)) > 0)
+                {
+                    for (int i = 0; i < read; i++)
+                    {
+                        if (buffer[i] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')) { hasContent = true; break; }
+                    }
+                }
+                if (!hasContent) return false;
+            }
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>A case's constant/polyMesh, each file streamed through the probe's parser; null when one is absent or unreadable.</summary>
     private static PolyMeshData? ReadPolyMesh(string polyMeshDirectory)
     {
-        string[] names = ["points", "faces", "owner", "neighbour", "boundary"];
-        if (names.Any(n => !File.Exists(Path.Combine(polyMeshDirectory, n)))) return null;
+        if (PolyMeshFiles.Any(n => !File.Exists(Path.Combine(polyMeshDirectory, n)))) return null;
         StreamReader Open(string name) => new(new FileStream(Path.Combine(polyMeshDirectory, name), FileMode.Open, FileAccess.Read,
             FileShare.Read | FileShare.Delete, 1 << 16), Encoding.UTF8);
         using var points = Open("points");
@@ -692,6 +731,21 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    private void WriteMadeRoute(string caseDirectory, CfdBackendKind backend, string routeMade)
+    {
+        if (!HasMadePolyMesh(caseDirectory)) return;
+        string recordPath = Path.Combine(caseDirectory, CfdCaseIdentity.FileName);
+        CfdCaseIdentity? identity = stagedModels.TryGetValue(Path.GetFullPath(caseDirectory), out var model)
+            ? CfdCaseIdentity.Of(backend, model, routeMade)
+            : CfdCaseIdentity.Parse(ReadIfExists(caseDirectory, CfdCaseIdentity.FileName) ?? "") is { } prior
+                ? prior with { Route = routeMade }
+                : null;
+        if (identity is null) return;
+        try { File.WriteAllText(recordPath, identity.Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void TryWriteLog(string caseDirectory, string name, string text, bool append = false)

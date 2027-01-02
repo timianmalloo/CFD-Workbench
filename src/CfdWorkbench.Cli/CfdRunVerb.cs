@@ -63,6 +63,7 @@ internal static class CfdRunVerb
         string? runsRoot = null;
         string? distro = null;
         string? mesherName = null;
+        string? rawMesherName = null;
         string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
@@ -108,7 +109,7 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
-                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
+                case "--mesher": rawMesherName = args[++i]; mesherName = rawMesherName.ToLowerInvariant(); break;
                 case "--section": sectionName = args[++i]; break;
                 case WingShapeRule.AcceptedFlag when sub == "run" && Positive(args[i + 1]) is { } mm: squaredTip = mm; i++; break;
                 case "--wall-treatment": wallTreatmentName = args[++i].ToLowerInvariant(); break;
@@ -137,8 +138,8 @@ internal static class CfdRunVerb
                     return 2;
             }
         }
-        // FR-231: the mesh route the product uses. SU2 does not run on it, so a grid study there stays refused.
-        mesherName ??= backendName == "su2" ? "gmsh" : "structured";
+        // M3 (FR-377): both solvers default to the product's structured wing mesh; SU2 does not start yet, so a grid study there stays refused.
+        mesherName ??= "structured";
         if (firstCellMeters is not null && !experiment && !beyondLimit)
         {
             await Cli.WriteAsync(output, new { code = "CFD-FIRST-CELL-OVERRIDE", reason = "Use --experiment or --beyond-checked-limit with --first-cell." });
@@ -169,18 +170,13 @@ internal static class CfdRunVerb
                 return 2;
             }
         }
-        if ((verticalChords is not null || study is not null) && (sub != "run" || mesherName != "structured" || sectionName is not null))
+        if ((verticalChords is not null || study is not null) && (sub != "run" || backendName != "openfoam" || mesherName != "structured" || sectionName is not null))
         {
             await output.WriteLineAsync("{\"code\":\"CFD-CASE-STUDY\"}");
             return 2;
         }
 
         MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
-        if (mesher is null)
-        {
-            await output.WriteLineAsync("{\"code\":\"CFD-MESHER-UNKNOWN\"}");
-            return 2;
-        }
 
         if (backendName is not ("openfoam" or "su2"))
         {
@@ -191,6 +187,8 @@ internal static class CfdRunVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
+            if (mesher is null)
+                throw new ContractError("CFD-MESHER-UNKNOWN", string.Format(CultureInfo.InvariantCulture, UnknownMesherRefused, rawMesherName ?? mesherName));
             if (sub == "status")
                 return await StatusAsync(input, output, cancellation);
 
@@ -203,6 +201,13 @@ internal static class CfdRunVerb
                 await output.WriteLineAsync(Usage);
                 return 2;
             }
+            if (backend == CfdBackendKind.Su2 && sectionName is not null)
+                throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
+            if (sub is ("emit" or "run") && backend == CfdBackendKind.Su2 && mesher.Value != MeshGenerator.Structured)
+                throw new ContractError("CFD-MESHER-UNSUPPORTED", string.Format(CultureInfo.InvariantCulture, Su2MesherRefused, mesherName));
+            if (sub is ("emit" or "run") && backend == CfdBackendKind.OpenFoamEsi && sectionName is null && mesher.Value != MeshGenerator.Structured && !experiment)
+                throw new ContractError("CFD-MESHER-EXPERIMENT",
+                    string.Format(CultureInfo.InvariantCulture, WingMesherRequiresExperiment, CfdCaseModels.WingMesherDisplayName(mesher.Value)));
             if (sub == "run" && RunSetupRefusals.CheckRunsFolder(runsRoot!, RunsFolderChoice.CfdRunCommand) is { } badFolder)
                 throw new ContractError(badFolder.Code, badFolder.Message);
             using var session = await Cli.OpenAsync(input, cancellation);
@@ -265,6 +270,18 @@ internal static class CfdRunVerb
     /// <summary>S-03a (Ruling 400): the SU2 emitter writes a wing case only.</summary>
     private const string Su2SectionRefused = "SU2 has no 2D section case here. Emit the section with --backend openfoam, or the wing with --backend su2."; // COPY-2009
 
+    /// <summary>FR-246 (W9 M3 slice 1): an unstructured mesher on a 3D wing requires explicit --experiment.</summary>
+    private const string WingMesherRequiresExperiment =
+        "{0} is not the mesh route for a 3D wing; the wing uses the structured mesh. Nothing was written. Remove --mesher to use the structured mesh, or add --experiment to try {0} as an experiment."; // COPY-2077
+
+    /// <summary>FR-290 (W9 M3 slice 1): SU2 emit and run accept only the structured wing mesh route.</summary>
+    private const string Su2MesherRefused =
+        "SU2 does not support --mesher {0}; an SU2 wing uses the structured mesh only. Nothing was written. Omit --mesher or use --mesher structured."; // COPY-2091
+
+    /// <summary>W9 M3 slice 1: an unknown --mesher name gets a sentence and the list of valid names.</summary>
+    private const string UnknownMesherRefused =
+        "--mesher {0} is not a known mesher; the meshers are structured, gmsh, cfmesh, snappy."; // COPY-2092
+
     /// <summary>The folder, then what a step wrote in it.</summary>
     private const string EmitOverResults =
         "The folder {0} holds the results of a run ({1}), and a new case beside them would take them for its own. Nothing was written. Name a new folder with --out."; // COPY-2041
@@ -299,6 +316,8 @@ internal static class CfdRunVerb
             : Su2CaseEmitter.EmitConfigFiles(model);
 
         if (ResultIn(outDir) is { } result) throw new ContractError("CFD-EMIT-RESULTS", string.Format(CultureInfo.InvariantCulture, EmitOverResults, Path.GetFullPath(outDir), result));
+        string? warning = sectionName is null ? CfdCaseModels.WingMesherExperimentWarning(mesher) : null;
+        if (warning is not null) await Console.Error.WriteLineAsync(warning);
         Directory.CreateDirectory(outDir);
         foreach (var (rel, content) in files)
         {
@@ -307,7 +326,7 @@ internal static class CfdRunVerb
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
             await File.WriteAllTextAsync(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
         }
-        await File.WriteAllTextAsync(Path.Combine(outDir, CaseRecordFile), CaseIdentity.Of(backend, model).Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
+        await File.WriteAllTextAsync(Path.Combine(outDir, CaseRecordFile), CfdCaseIdentity.Of(backend, model, routeMade: null).Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
 
         await Cli.WriteAsync(output, new
         {
@@ -320,6 +339,7 @@ internal static class CfdRunVerb
             meshHash = model.ComputeMeshHash(),
             model.EffectiveMesh.FirstLayerHeightMeters,
             overrides.ExperimentLabel,
+            warning,
             filesEmitted = files.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()
         });
         return 0;
@@ -429,7 +449,7 @@ internal static class CfdRunVerb
         CancellationToken cancellation)
     {
         var model = BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
-        (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
+        (model, var identity) = await FolderCaseAsync(session, backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
 
         // The product solves a case with a decomposeParDict under mpirun, and a log has the name of its program. One solved by hand can have the other.
@@ -472,67 +492,27 @@ internal static class CfdRunVerb
         return 0;
     }
 
-    /// <summary>The identity record emit leaves in a case folder; not a case file, so not in <c>cfdw-manifest.json</c>.</summary>
-    internal const string CaseRecordFile = "cfdw-case.json";
-
-    /// <summary>What an emitted folder holds: its hashes, and the settings that name a difference between two cases (FR-231).</summary>
-    private sealed record CaseIdentity(
-        string Backend, string Mesher, int MesherRevision, string SurfaceHash, double AlphaDeg, double SpeedMetersPerSecond, double TemperatureC,
-        double SalinityGPerKg, WallTreatmentKind WallTreatment, double FirstLayerHeightMeters, string CaseModelHash, string MeshHash, string RunKey)
-    {
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() } };
-
-        public static CaseIdentity Of(CfdBackendKind backend, TypedCaseModel model) => new(
-            backend.ToString(), backend == CfdBackendKind.Su2 ? "none" : model.EffectiveMesh.Mesher.ToString(), TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
-            model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
-            model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey());
-
-        public string Text() => JsonSerializer.Serialize(this, Json);
-
-        /// <summary>Null when the text is not a whole record.</summary>
-        public static CaseIdentity? Parse(string text)
-        {
-            try { return JsonSerializer.Deserialize<CaseIdentity>(text, Json) is { RunKey: not null, MeshHash: not null, CaseModelHash: not null } read ? read : null; }
-            catch (JsonException) { return null; }
-        }
-
-        /// <summary>What differs between this folder's case and the one the options describe, in words; empty when they are one case.</summary>
-        public IReadOnlyList<string> DifferencesFrom(CaseIdentity options)
-        {
-            var differences = new List<string>();
-            void Differs<T>(string what, T folder, T now)
-            {
-                if (!EqualityComparer<T>.Default.Equals(folder, now)) differences.Add(string.Create(CultureInfo.InvariantCulture, $"{what} ({folder} in the folder, {now} here)"));
-            }
-            if (SurfaceHash != options.SurfaceHash) differences.Add("the design");
-            Differs("the backend", Backend, options.Backend);
-            Differs("the mesher", Mesher, options.Mesher);
-            if (Mesher == options.Mesher) Differs("the mesher's revision", MesherRevision, options.MesherRevision);
-            Differs("the angle in degrees", AlphaDeg, options.AlphaDeg);
-            Differs("the speed in m/s", SpeedMetersPerSecond, options.SpeedMetersPerSecond);
-            Differs("the water temperature in C", TemperatureC, options.TemperatureC);
-            Differs("the water salinity in g/kg", SalinityGPerKg, options.SalinityGPerKg);
-            if (differences.Count == 0 && (CaseModelHash, MeshHash, RunKey) != (options.CaseModelHash, options.MeshHash, options.RunKey))
-                differences.Add("a setting that this program version writes differently");
-            return differences;
-        }
-    }
+    /// <summary>The identity record in a case folder; not a case file, so not in <c>cfdw-manifest.json</c>.</summary>
+    internal const string CaseRecordFile = CfdCaseIdentity.FileName;
 
     /// <summary>
     /// The folder's own identity, and the model it describes (FR-231). With a record: what harvest has no option for (first cell, wall
-    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that a run wrote, the
-    /// identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
+    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that emit/run did not write,
+    /// the identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
     /// </summary>
-    private static async Task<(TypedCaseModel Model, CaseIdentity? Identity)> FolderCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
+    private static async Task<(TypedCaseModel Model, CfdCaseIdentity? Identity)> FolderCaseAsync(AuthoringSession session, CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
     {
         if (!Directory.Exists(caseDir)) throw new ContractError("CFD-HARVEST-CASE", HarvestCaseFolderMissing);
-        CaseIdentity? identity = null;
+        CfdCaseIdentity? identity = null;
         string record = Path.Combine(caseDir, CaseRecordFile);
         if (File.Exists(record))
         {
-            identity = CaseIdentity.Parse(await ReadTextAsync(record, cancellation)) ?? throw Mismatch(CaseRecordFile);
-            model = model with { WallTreatment = identity.WallTreatment, Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = identity.FirstLayerHeightMeters } };
-            var differences = identity.DifferencesFrom(CaseIdentity.Of(backend, model));
+            identity = CfdCaseIdentity.Parse(await ReadTextAsync(record, cancellation)) ?? throw Mismatch(CaseRecordFile);
+            bool legacySu2 = backend == CfdBackendKind.Su2 && identity is { Route: null, Mesher: "none" };
+            var basis = legacySu2 ? CfdCaseModels.Wing(session, backend, model.Op, model.Water) : model;
+            model = basis with { WallTreatment = identity.WallTreatment, Mesh = basis.EffectiveMesh with { FirstLayerHeightMeters = identity.FirstLayerHeightMeters } };
+            string? expectedRoute = identity.Route is null ? null : CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher);
+            var differences = identity.DifferencesFrom(legacySu2 ? CfdCaseIdentity.LegacySu2Of(model) : CfdCaseIdentity.Of(backend, model, expectedRoute));
             if (differences.Count > 0)
                 throw Differs(string.Join(", ", differences));
         }
@@ -551,6 +531,9 @@ internal static class CfdRunVerb
         {
             if (rel is not ("cfdw-manifest.json" or GmshCase.GeoPath) && !rel.EndsWith("MeshDict", StringComparison.OrdinalIgnoreCase)) continue;
             string path = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (backend == CfdBackendKind.Su2 && identity is null && rel == "cfdw-manifest.json" && !File.Exists(path)
+                && !Directory.Exists(Path.Combine(caseDir, "system")) && !Directory.Exists(Path.Combine(caseDir, "0")))
+                continue;
             if (!File.Exists(path) || await ReadTextAsync(path, cancellation) != content) throw Mismatch(rel);
         }
         return (model, identity);
@@ -608,27 +591,17 @@ internal static class CfdRunVerb
     private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs, WaterChoice water) =>
         (OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5), WaterTable.At(water.TemperatureC, water.SalinityGPerKg));
 
-    /// <summary>The 3D wing case emit writes and harvest reads back: the run's own on OpenFOAM, and the plain wing model on SU2, whose mesh is not ours.</summary>
+    /// <summary>The 3D wing case emit writes and harvest reads back: the structured wing run on both OpenFOAM and SU2, or an explicit OpenFOAM experiment mesh.</summary>
     private static TypedCaseModel BuildModelFromSession(
         AuthoringSession session,
         CfdBackendKind backend,
         MeshGenerator mesher,
         double alphaDeg,
         double speedMs,
-        WaterChoice choice)
-    {
-        if (backend == CfdBackendKind.OpenFoamEsi) return BuildRunModel(session, alphaDeg, speedMs, mesher, choice).Model;
-        var (op, water) = Conditions(alphaDeg, speedMs, choice);
-        return CfdCaseModels.Wing(session, backend, op, water);
-    }
+        WaterChoice choice) =>
+        BuildRunModel(session, backend, alphaDeg, speedMs, mesher, choice).Model;
 
-    /// <summary>
-    /// The valid-case mesh (Ruling 315 route e): cfMesh cartesianMesh, far-field cells 0.05 m halved 5 times on the wing
-    /// (1.56 mm, about 77 cells per chord at c = 0.12 m), 20 boundary layers at 1.18 with a first-cell centre of 2.5 um
-    /// (the first layer is capped at twice that) for wall-resolved y+ below 1.
-    /// </summary>
-    internal static readonly MeshSettings ValidCaseMesh = new(SurfaceLayers: 20, ExpansionRatio: 1.18,
-        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: MeshGenerator.Gmsh);
+    internal static readonly MeshSettings ValidCaseMesh = CfdCaseModels.UnstructuredWingMesh(MeshGenerator.Gmsh);
 
     private static double? Positive(string text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) && v > 0 ? v : null;
@@ -639,11 +612,19 @@ internal static class CfdRunVerb
     /// <summary>The run's case (<see cref="CfdCaseModels.WingRun"/>) on the named mesher's mesh, and the STL it stages.</summary>
     internal static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
     {
-        var stl = mesher == MeshGenerator.Structured
-            ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
-            : CfdCasePipelineService.BuildWingStl(session);
+        var (model, stl) = BuildRunModel(session, CfdBackendKind.OpenFoamEsi, alphaDeg, speedMs, mesher, choice);
+        return (model, stl!);
+    }
+
+    internal static (TypedCaseModel Model, StlExportResult? Stl) BuildRunModel(AuthoringSession session, CfdBackendKind backend, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
+    {
+        var stl = backend == CfdBackendKind.OpenFoamEsi
+            ? (mesher == MeshGenerator.Structured
+                ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
+                : CfdCasePipelineService.BuildWingStl(session))
+            : null;
         var (op, water) = Conditions(alphaDeg, speedMs, choice);
-        return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : ValidCaseMesh with { Mesher = mesher }), stl);
+        return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : CfdCaseModels.UnstructuredWingMesh(mesher), backend), stl);
     }
 
     /// <summary>The 2D-section case (Ruling 317) of the named station, built by <see cref="CfdCaseModels.Section"/>.</summary>
@@ -678,7 +659,9 @@ internal static class CfdRunVerb
         CaseOverrides overrides,
         double? squaredTip)
     {
-        var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
+        string? warning = sectionName is null && backend == CfdBackendKind.OpenFoamEsi ? CfdCaseModels.WingMesherExperimentWarning(mesher) : null;
+        if (warning is not null) await Console.Error.WriteLineAsync(warning);
+        var (model, stl) = sectionName is null ? BuildRunModel(session, backend, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
         model = overrides.Apply(model);
         if (study is not null) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
         if (verticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
@@ -717,6 +700,7 @@ internal static class CfdRunVerb
             run.MeshHash,
             model.EffectiveMesh.FirstLayerHeightMeters,
             overrides.ExperimentLabel,
+            warning,
             distro = runDistro,
             state = run.CurrentState.ToString(),
             lastEvent = new { state = last.State.ToString(), code = last.Code, reason = last.Reason },

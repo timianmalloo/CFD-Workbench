@@ -11,6 +11,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
@@ -40,6 +41,7 @@ public partial class RunWorkspaceView : UserControl
     private bool solverReady;
     private string? activeLogExcerpt;
     private CancellationTokenSource? activeRunCts;
+    private readonly CfdRunShapeWork shapeWork = new();
     private bool syncingSelection;
     /// <summary>The runs-folder refusal the banner shows, if that is what it shows: a new folder answers it.</summary>
     private string? folderRefused;
@@ -66,6 +68,10 @@ public partial class RunWorkspaceView : UserControl
 
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
+
+    internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
+    internal TipShapeWorkHandle TipShapeWork => shapeWork.WorkTask;
+    internal void StopPendingShapeWork() => shapeWork.Forget();
 
     /// <summary>The case Run starts; a Retry keeps the selected run's own.</summary>
     private CfdCaseKind SelectedCaseKind => CaseKindBox.SelectedIndex == 1 ? CfdCaseKind.Wing : CfdCaseKind.Section;
@@ -328,6 +334,14 @@ public partial class RunWorkspaceView : UserControl
     {
         if (controller is not null)
             controller.UnitsChanged -= OnControllerUnitsChanged;
+        shapeWork.Forget();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible)
+            shapeWork.Forget();
     }
 
     private void OnControllerUnitsChanged()
@@ -385,7 +399,9 @@ public partial class RunWorkspaceView : UserControl
 
         CfdLedger ledger = hasFoil ? controller.ReadCfdLedger() : new CfdLedger([], [], []);
         storedRuns = ledger.Runs;
-        summaries = CfdRunProjection.ProjectLedger(ledger, hasFoil ? controller.ActiveSession : null);
+        var session = hasFoil ? controller.ActiveSession : null;
+        var question = shapeWork.Prepare(session, storedRuns);
+        summaries = CfdRunProjection.ProjectLedger(ledger, session, r => shapeWork.Lookup(r, session));
         NameRunButton();
 
         QueueSummaryText.Text = string.Create(CultureInfo.InvariantCulture,
@@ -395,12 +411,7 @@ public partial class RunWorkspaceView : UserControl
         syncingSelection = true;
         try
         {
-            string speedUnit = CfdWorkbench.Analysis.Labels.SpeedUnit(prefs);
-            var items = summaries
-                .Select((s, i) => string.Create(CultureInfo.InvariantCulture,
-                    $"{s.RunKey12} · {(storedRuns[i].Run.Section is null ? "3D wing" : "2D section")} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, prefs):0.##} {speedUnit} · {s.StateDisplay}"))
-                .ToArray();
-            RunQueueList.ItemsSource = items;
+            RunQueueList.ItemsSource = BuildQueueRows(prefs, session);
 
             if (summaries.Count == 0)
             {
@@ -423,6 +434,46 @@ public partial class RunWorkspaceView : UserControl
         }
 
         RenderSelectedRun();
+        shapeWork.StartFor(this, controller, "run", question, storedRuns, selectedRunId, OnShapeItemReady);
+    }
+
+    private string[] BuildQueueRows(UnitPreferences prefs, AuthoringSession? session) =>
+        summaries.Select((s, i) => CfdRunShape.WithShapeStatus(
+            string.Create(CultureInfo.InvariantCulture,
+                $"{s.RunKey12} · {(storedRuns[i].Run.Section is null ? "3D wing" : "2D section")} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, prefs):0.##} {CfdWorkbench.Analysis.Labels.SpeedUnit(prefs)} · {s.StateDisplay}"),
+            storedRuns[i].Run,
+            shapeWork.Lookup(storedRuns[i].Run, session))).ToArray();
+
+    private void OnShapeItemReady(CfdRunShapeKey key)
+    {
+        if (controller?.Inspection is null) return;
+        var session = controller.ActiveSession;
+        var updated = summaries.ToArray();
+        int selectedIdx = -1;
+        bool anyChanged = false;
+        for (int i = 0; i < storedRuns.Count && i < updated.Length; i++)
+        {
+            var run = storedRuns[i].Run;
+            if (CfdRunShape.KeyOf(run) != key) continue;
+            var lookup = shapeWork.Lookup(run, session);
+            updated[i] = updated[i] with
+            {
+                ConvergedLabel = CfdRunProjection.ConvergedLabel(run, storedRuns[i].Integrity == CfdRecordIntegrity.Intact, lookup.Shape),
+                ShapeLine = CfdRunShape.ShapeLabel(run, lookup)
+            };
+            anyChanged = true;
+            if (string.Equals(run.RunId, selectedRunId, StringComparison.Ordinal)) selectedIdx = i;
+        }
+        if (!anyChanged) return;
+        summaries = updated;
+        syncingSelection = true;
+        try { int idx = RunQueueList.SelectedIndex; RunQueueList.ItemsSource = BuildQueueRows(controller.UnitPreferences, session); RunQueueList.SelectedIndex = idx; }
+        finally { syncingSelection = false; }
+        if (selectedIdx < 0) return;
+        ConvergedBanner.IsVisible = !string.IsNullOrWhiteSpace(summaries[selectedIdx].ConvergedLabel);
+        ConvergedLabelText.Text = summaries[selectedIdx].ConvergedLabel ?? "";
+        ShapeLineText.IsVisible = summaries[selectedIdx].ShapeLine is not null;
+        ShapeLineText.Text = summaries[selectedIdx].ShapeLine ?? "";
     }
 
     public void SelectRun(string runId)
