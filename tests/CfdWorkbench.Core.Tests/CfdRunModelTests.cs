@@ -271,7 +271,7 @@ internal static class CfdRunModelTests
         var model = sample with { Water = sample.Water with { Nu = 1.1892e-6 }, MaxIterations = 4000 };
         var cfg = Su2Settings(model);
         string path = Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "su2-wing-run", "wing.cfg.in");
-        var expected = File.ReadLines(path).Select(line => line.Split('%')[0].Trim()).Where(line => line.Length > 0)
+        var expected = File.ReadAllText(path).Split('\n').Select(line => line.Split('%')[0].Trim()).Where(line => line.Length > 0)
             .Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
             .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
         // The proof leaves the checkpoint name implicit. The product must name it for its readers.
