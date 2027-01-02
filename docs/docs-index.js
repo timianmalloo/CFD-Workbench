@@ -31677,6 +31677,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
+      "id": "proof-w9-m4-result",
+      "path": "docs/proof/w9-m4-trial/result.md",
+      "title": "M4 trial result — three failed rows, and the dictionary a smooth face needs",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-trial",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "The three M4 rows are failed. The layer check removed the 5 µm stack. On a smooth face the dictionary needs minDeterminant 0 and a 1.5625 mm surface cell; that mesh is about 3.4 GB.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "snappyhexmesh",
+        "mesh-gate"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f3a01bd1b18b9ed3f86a74e95385d792ab7ef82521fe835b00951460b9bc18cb"
+    },
+    {
       "id": "proof-w9-m4-trial",
       "path": "docs/proof/w9-m4-trial/protocol.md",
       "title": "M4 trial protocol — snappyHexMesh on a blunt trailing edge (FR-378)",
@@ -39479,5 +39510,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "961b6bb7773a515a1a4e7ad4e3d142e4c51ef94a4962df9178d10aaf5931cc5a"
+  "graphSha256": "196a2f5a2b297c37d1ec28184a2cb7a1a08bcc3c2ba49e71089d2e0ef5dddead"
 };
