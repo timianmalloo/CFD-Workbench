@@ -25,5 +25,12 @@
   "gates": [
     ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py", "--skip", "verify-application-core.py", "verify-application-adapters.py"]
   ],
+  "load_bearing": [
+    "src/**",
+    "docs/specs/**",
+    "docs/adr/**",
+    "docs/architecture/**",
+    "tools/**"
+  ],
   "readiness": []
 }
