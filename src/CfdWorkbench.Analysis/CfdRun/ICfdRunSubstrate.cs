@@ -53,7 +53,11 @@ public sealed record SubstrateProcessResult(
     CheckMeshSummary? CheckMesh = null,
     WallLayerReport? WingLayers = null,
     double? WingPatchAreaSquareMeters = null,
-    string? FailureReason = null);
+    string? FailureReason = null,
+    // The code of the refusal that FailureReason words; the lean and the worst places of a mesh that was still in memory (FR-374).
+    string? FailureCode = null,
+    CfdCellLean? CellLean = null,
+    IReadOnlyList<MeshMeasurePlace>? MeshPlaces = null);
 
 /// <summary>Processes still alive for a run key. <paramref name="ScanFailed"/>: the scan could not look, so it is never Clean.</summary>
 public sealed record OrphanScanResult(string RunKey, IReadOnlyList<int> SurvivingPids, bool ScanFailed = false)
@@ -290,7 +294,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
         catch (ContractError e)
         {
-            return Combine(done, convert) with { FailureReason = e.Message };
+            return Combine(done, convert) with { FailureReason = e.Message, FailureCode = e.Code };
         }
         WriteMadeRoute(dir, request.Backend, "gmsh");
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
@@ -305,6 +309,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string dir = request.CaseDirectory;
         var watch = Stopwatch.StartNew();
         string summary;
+        MeshReading read;
         try
         {
             var (firstLayer, domain, options) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
@@ -318,23 +323,45 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 source = buffer.ToArray();
             }
             var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, options, ct), ct).ConfigureAwait(false);
+            read = await Task.Run(() => WingShapeDeviation.InTurn(() => ReadQuality(() => StructuredMeshQuality.Measure(mesh, ct), source), ct), ct).ConfigureAwait(false);
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
                 new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }, ct), ct).ConfigureAwait(false);
             summary = string.Create(CultureInfo.InvariantCulture,
-                $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n");
+                $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n{read.Log}");
         }
         catch (ContractError e)
         {
             watch.Stop();
-            return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
+            return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message, FailureCode: e.Code);
         }
         watch.Stop();
         WriteMadeRoute(dir, request.Backend, "structured");
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
-        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
+        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false) with { CellLean = read.Lean, MeshPlaces = read.Places };
+    }
+
+    internal readonly record struct MeshReading(CfdCellLean? Lean, IReadOnlyList<MeshMeasurePlace>? Places, string Log);
+
+    /// <summary>
+    /// What the mesh in memory says of its own cells. It only adds to the record, so its failure, a lack of memory too, ends no run: the lean is then
+    /// "not measured", which stops a winglet and lets another wing go on with that line. A cancel is passed on.
+    /// </summary>
+    internal static MeshReading ReadQuality(Func<StructuredMeshQuality> measure, byte[] source)
+    {
+        CfdCellLean? lean = null;
+        try
+        {
+            var quality = measure();
+            lean = quality.Lean;
+            return new MeshReading(lean, quality.Places(source), "");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new MeshReading(lean, null, $"{(lean is null ? "the lean of the cells was" : "the places of the worst cells were")} not measured: {e.GetType().Name}\n");
+        }
     }
 
     /// <summary>

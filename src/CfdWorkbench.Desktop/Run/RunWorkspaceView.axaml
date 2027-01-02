@@ -48,6 +48,8 @@
                    Foreground="{DynamicResource InkBrush}" />
         <TextBlock x:Name="CaseKindNoteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock x:Name="SetupClassText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource InkBrush}" />
         <TextBlock x:Name="RunWaterText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="SolverTimeAdviceText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
@@ -123,6 +125,15 @@
               </Border>
               <TextBlock x:Name="ShapeLineText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="FoilClassText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock x:Name="ClassNotesText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource InkBrush}" />
+              <Border x:Name="MeshCardPanel" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
+                      BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
+                      Padding="{StaticResource Space1}">
+                <StackPanel x:Name="MeshCardParts" Spacing="{StaticResource StackGap1}" />
+              </Border>
             </StackPanel>
           </Border>
 

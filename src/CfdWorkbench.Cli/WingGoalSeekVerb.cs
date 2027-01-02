@@ -5,9 +5,11 @@ using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Persistence;
@@ -107,6 +109,7 @@ internal static class WingGoalSeekVerb
             "  goal-seek  (--strategy <strategy.json> | --brief <brief.json> | <brief flags>) [--candidates 2..4] [--max-evals <n>]",
             "             [--wall-budget-s <sec>] [--seed <k>] [--unfreeze-thickness --max-deflection-pct <p> [--laminate <id>]]",
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
+            "             With --prompt, the rider, speeds and sizes in your words count unless a flag gives them, and a wing that misses one is still offered.",
             "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--prompt <text>] [--seats <kinds>] [--coordinator <kind>]",
             "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
             "             [--stop-at-dollars <n>] (never more than this for one council) [--stop-at-total-dollars <n>] (for all runs together)",
@@ -176,6 +179,63 @@ internal static class WingGoalSeekVerb
             }
         }
 
+        /// <summary>
+        /// The rider, the speeds, the sizes and the corners that the words state, by the one reader of the Studio. A flag replaces the value that it names.
+        /// </summary>
+        public void ReadWords()
+        {
+            if (string.IsNullOrWhiteSpace(RawUserPrompt)) return;
+            var read = StudioBriefExtractor.ExtractFromPlainText(RawUserPrompt);
+            if (read.Unreadable is { } line) throw new ContractError("WING-BRIEF-INVALID", line);
+            var document = read.Document;
+            static bool Strict(FoilReqConstraint limit) => limit.Tag.Rationale == StudioBriefExtractor.StrictLimit;
+            limits = read.Request?.Limits.Where(l => !(MaxSpanM is not null && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
+                !(AreaCm2 is not null && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(Taper is not null && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray() ?? [];
+            rounding = read.Request?.Rounding;
+            if (LoadN is null && MassKg is null && document.Rider.Find("mass") is { Tag.Kind: "@stated" } rider && rider.Quantity.TryToKg(out double kg)) MassKg = kg;
+            // A strict limit leaves its own value out, so the plan stays inside it.
+            if (MaxSpanM is null && document.FindConstraint("max_span") is { Tag.Kind: "@stated", Quantity: { } span } spanLimit && span.TryToMeters(out double metres))
+                MaxSpanM = metres - (Strict(spanLimit) ? 0.001 : 0);
+            if (AreaCm2 is null && document.FindConstraint("target_area") is { Tag.Kind: "@stated" or "@inferred", Quantity: { Unit: "cm2" } area } areaLimit)
+                AreaCm2 = area.Value + (Strict(areaLimit) ? areaLimit.Comparator == "<=" ? -1 : 1 : 0);
+            if (Taper is null && document.FindConstraint("taper") is { Quantity: { } taper } taperLimit) Taper = taper.Value - (Strict(taperLimit) ? 0.001 : 0);
+            if (SpeedsRaw is null)
+            {
+                speeds = [.. WingRequestSpeeds.Of(read.Request)];
+                SpeedsRaw = string.Join(',', speeds.Select(s => s.SpeedKn.ToString("R", CultureInfo.InvariantCulture)));
+                range = read.Request?.SpeedRange;
+            }
+        }
+        private IReadOnlyList<WingLimit>? limits;
+        private WingRoundingRequest? rounding;
+        private IReadOnlyList<WingRequestSpeed>? speeds;
+        private WingSpeedRange? range;
+
+        /// <summary>
+        /// A stored brief with what its words state beside the stored sizes and speeds: the limits, the corners, and whose the speeds are. A brief does not
+        /// write them, and without them its wings had other sizes than those of the same words. Where a stored value is not the one of the words, a flag
+        /// had replaced it, and the words say nothing about it.
+        /// </summary>
+        public static WingDesignBrief WithItsWords(WingDesignBrief stored)
+        {
+            var words = new BriefFlagAccumulator { RawUserPrompt = stored.RawUserPrompt };
+            // The words were read when the brief was made. Where this build cannot read them, the stored sizes stand alone.
+            try { words.ReadWords(); }
+            catch (ContractError) { return stored with { StatedLimits = [] }; }
+            bool Replaced(double? said, double value) => said is { } own && Math.Abs(own / value - 1) > 1e-9;
+            bool span = Replaced(words.MaxSpanM, stored.MaxSpanM), area = Replaced(words.AreaCm2 / 1e4, stored.TargetAreaM2), taper = Replaced(words.Taper, stored.EstimatedTaper);
+            var speeds = words.speeds is { } read && read.Select(s => s.SpeedKn).Order().SequenceEqual(stored.OperatingTargets.Select(t => t.SpeedKn).Order()) ? read : null;
+            return stored with
+            {
+                StatedLimits = (words.limits ?? []).Where(l => !(span && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
+                    !(area && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(taper && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray(),
+                StatedRounding = words.rounding,
+                StatedSpeedRangeKn = speeds is null ? null : words.range,
+                StatedSpeedsKn = speeds?.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray(),
+                RequiredSpeedsKn = speeds?.Where(s => s.Required).Select(s => s.SpeedKn).ToArray()
+            };
+        }
+
         public void ReadWater(string? prompt, WingDesignBrief? saved = null)
         {
             if (saved != null)
@@ -223,7 +283,7 @@ internal static class WingGoalSeekVerb
             if (string.IsNullOrWhiteSpace(SpeedsRaw))
                 throw new ContractError("WING-BRIEF-INVALID", "Option --speeds-kn <v1,v2[,v3]> is required.");
 
-            var speeds = ParseSpeedList(SpeedsRaw);
+            var targets = ParseSpeedList(SpeedsRaw);
             double? targetAreaM2 = AreaCm2.HasValue ? AreaCm2.Value / 10_000.0 : null;
 
             return WingBriefCompiler.Compile(new WingBriefRequest(
@@ -231,7 +291,7 @@ internal static class WingGoalSeekVerb
                 LoadN: LoadN,
                 MassKg: MassKg,
                 KitKg: KitKg,
-                SpeedsKn: speeds,
+                SpeedsKn: targets,
                 DepthM: DepthM,
                 MaxSpanM: MaxSpanM,
                 TargetAreaM2: targetAreaM2,
@@ -242,7 +302,9 @@ internal static class WingGoalSeekVerb
                 Taper: Taper,
                 RawUserPrompt: RawUserPrompt,
                 Water: WaterTable.At(TemperatureC ?? OperatingPoints.DefaultTemperatureC,
-                    WaterKind == "fresh" ? 0 : OperatingPoints.SaltSalinityGPerKg))) with
+                    WaterKind == "fresh" ? 0 : OperatingPoints.SaltSalinityGPerKg))
+                { StatedLimits = limits ?? [], StatedRounding = rounding, StatedSpeedRangeKn = range,
+                    StatedSpeedsKn = speeds?.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray(), RequiredSpeedsKn = speeds?.Where(s => s.Required).Select(s => s.SpeedKn).ToArray() }) with
             {
                 WaterKindDefaulted = WaterKind is null,
                 WaterTemperatureDefaulted = TemperatureC is null,
@@ -266,6 +328,7 @@ internal static class WingGoalSeekVerb
             throw new ContractError("WING-BRIEF-INVALID", $"Unknown option '{flag}'.");
         }
 
+        flags.ReadWords();
         flags.ReadWater(flags.RawUserPrompt);
         var brief = flags.CompileBrief();
         await flags.WriteTemperatureNoticeAsync(output, asJson);
@@ -453,6 +516,7 @@ internal static class WingGoalSeekVerb
         }
         else
         {
+            if (string.IsNullOrWhiteSpace(briefPath)) briefFlags.ReadWords();
             var brief = await ResolveBriefAsync(briefPath, briefFlags, cancellation);
             var strategist = new OfflineWingStrategist(new CatalogEnvelopeEvaluator());
             strategy = strategist.Strategize(brief, candidates, stations, seed, cancellation);
@@ -469,7 +533,11 @@ internal static class WingGoalSeekVerb
             Seed: seed,
             UnfreezeThickness: unfreezeThickness,
             MaxDeflectionPercentSpan: maxDeflectionPct,
-            LaminateId: laminateId);
+            LaminateId: laminateId)
+        {
+            // A person who gives words gets the wing of the words as in the Studio, with what it cannot do named. Flags alone are screened as before.
+            OfferWithUnmetSpeed = !string.IsNullOrWhiteSpace(strategy.Brief.RawUserPrompt)
+        };
 
         var report = await Task.Run(() => seeker.Run(req, cancellation), cancellation);
         string serialized = JsonSerializer.Serialize(report, PrettyJson);
@@ -537,6 +605,7 @@ internal static class WingGoalSeekVerb
                     break;
             }
         }
+        bool speedsOfPreset = preset != null && flags.SpeedsRaw is null;
         if (preset != null)
         {
             if (briefPath != null || flags.Discipline != null)
@@ -546,6 +615,8 @@ internal static class WingGoalSeekVerb
             flags.SpeedsRaw ??= FormattableString.Invariant($"{defaults.CruiseMinKnots},{defaults.CruiseMaxKnots}");
         }
         var brief = await ResolveBriefAsync(briefPath, flags, ct);
+        // The speeds of a preset are nobody's words, so nothing says "you state" of them.
+        if (speedsOfPreset) brief = brief with { StatedSpeedsKn = [] };
         await flags.WriteTemperatureNoticeAsync(output, json);
         var store = new AssistantSettingsStore(CouncilPath(storeDir ?? AssistantVerb.DefaultStoreDirectory()));
         if (HasReparsePointInPath(store.AssistantDirectory))
@@ -724,7 +795,9 @@ internal static class WingGoalSeekVerb
         string? typed = brief.RawUserPrompt;
         string? words = CouncilDesignReview.OutgoingWords(consent);
         bool edited = words != null && words != typed;
-        var disclosures = CouncilDesignReview.Disclosures(consent);
+        IReadOnlyList<string> disclosures = CouncilDesignReview.ShapeNotHeld(brief, consent.Mode) is { } shape
+            ? [CouncilDesignReview.ShapeNotHeldLine(shape) + " wing strategize and then wing goal-seek give you your shape, without a model.", .. CouncilDesignReview.Disclosures(consent)]
+            : CouncilDesignReview.Disclosures(consent);
         int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var costs = CouncilModelTable.Estimate(consent, packetUtf8Bytes);
         var costLines = CouncilDesignReview.CostLines(consent);
@@ -873,8 +946,8 @@ internal static class WingGoalSeekVerb
         using var doc = await ReadBoundedJsonAsync(path, cancellation);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out int version) ||
-            version != WingReportModels.CurrentSchemaVersion && !(version == WingReportModels.UnmetSpeedSchemaVersion && root.TryGetProperty("artifactKind", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == WingReportModels.GoalSeekArtifactKind))
-            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1, or 2 for a goal-seek report with an unmet speed or a missing drag.");
+            version != WingReportModels.CurrentSchemaVersion && !(version is WingReportModels.UnmetSpeedSchemaVersion or WingReportModels.TipStripsSchemaVersion && root.TryGetProperty("artifactKind", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == WingReportModels.GoalSeekArtifactKind))
+            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1, 2 for a goal-seek report with an unmet speed or a missing drag, or 3 for one with tip strips that are not judged.");
         if (!root.TryGetProperty("artifactKind", out var kindEl) || kindEl.ValueKind != JsonValueKind.String)
             throw new ContractError("WING-ARTIFACT-INVALID", "Artifact must declare artifactKind.");
 
@@ -975,6 +1048,7 @@ internal static class WingGoalSeekVerb
                     proxies = c.Proxies,
                     guardVerdict = c.GuardVerdict,
                     speedNotes = c.SpeedNotes?.Select(n => UnmetLine(n, c.DragSpeedsKn)),
+                    tipStrips = c.TipStrips is { } tips ? TipLine(tips) : null,
                     c.SourceBlake3,
                     c.SurfaceHash,
                     principles = c.RuleCitations.Select(r => new { r.RuleId, r.Title, confidence = r.Confidence.ToString(), r.Rationale })
@@ -1015,9 +1089,9 @@ internal static class WingGoalSeekVerb
             }
             var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
             briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt, loadedBrief);
-            return !string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
+            return BriefFlagAccumulator.WithItsWords(!string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
                 ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt }
-                : loadedBrief;
+                : loadedBrief);
         }
 
         briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt);
@@ -1156,7 +1230,7 @@ internal static class WingGoalSeekVerb
         foreach (var c in report.Candidates)
         {
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
-            await output.WriteLineAsync($"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline} / {c.ArchFamily} ({c.ArchAngleDeg:0.#} deg) | {stations}");
+            await output.WriteLineAsync($"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline} / {WingReportModels.ArchName(c.ArchFamily)} ({c.ArchAngleDeg:0.#} deg) | {stations}");
             await output.WriteLineAsync($"    Summary: {c.DesignSummary}");
         }
     }
@@ -1178,6 +1252,11 @@ internal static class WingGoalSeekVerb
             string gdStr = c.Feasible && c.GuardVerdict.Passed ? "OK" : "FAIL";
             await output.WriteLineAsync($"{rankStr,4} | {c.ArchetypeTitle,-20} | {secStr,-30} | {dragStr,-16} | {vcStr,6} | {gdStr}");
         }
+        foreach (var c in report.Candidates)
+        {
+            await output.WriteLineAsync($"{c.ArchetypeTitle} ({c.CandidateSlug}){(c is { Feasible: true, TakesPartInTheOrder: false } ? ", not ranked" : "")}");
+            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits);
+        }
         await output.WriteLineAsync("Each wing is a recipe for your brief, measured. Workbench did not search for a better one.");
         await output.WriteLineAsync("Note: Low-order Tier-2 screening output (Tier2UnverifiedFor3dRans) — 3D RANS verification required.");
     }
@@ -1190,7 +1269,8 @@ internal static class WingGoalSeekVerb
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug})");
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"  Geometry: {c.PlanformOutline}, {c.ArchFamily} {c.ArchAngleDeg:0.#} deg, sweep {c.SweepQuarterChordDeg:0.#} deg, washout {c.WashoutDeg:0.#} deg, TE {c.TeThicknessMm:0.00} mm ({c.ManufacturingProvenance})"));
+                $"  Geometry: {c.PlanformOutline}, {WingReportModels.ArchName(c.ArchFamily)} {c.ArchAngleDeg:0.#} deg, sweep {c.SweepQuarterChordDeg:0.#} deg, washout {c.WashoutDeg:0.#} deg ({c.ManufacturingProvenance})"));
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Trailing edge: drawn sharp; {c.TeThicknessMm:0.00} mm is declared, not modelled."));
             await output.WriteLineAsync($"  Rationale: {c.DesignSummary}");
             foreach (var r in c.RuleCitations)
                 await output.WriteLineAsync($"  Principle: {r.Title} [{r.Confidence}] — {r.Rationale}");
@@ -1204,18 +1284,55 @@ internal static class WingGoalSeekVerb
         WingSpeedState.NotMet => string.Create(CultureInfo.InvariantCulture, $"The stated {note.SpeedKn:0.##} kn is not met: it needs a lift coefficient of {note.NeededCl:0.00}, and this wing gives {note.GivenCl:0.00} at 10 degrees."),
         WingSpeedState.LowestSteady => string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {note.SpeedKn:0.##} kn, at 10 degrees. Stall is not modelled; the real lowest speed may be higher.") + (note.BeyondMethod ? " The pressure screen is not passed there. The wing is beyond the lift method, so it is a screen, not a prediction." : ""),
         WingSpeedState.Added => string.Create(CultureInfo.InvariantCulture, $"{note.SpeedKn:0.##} kn is added by Workbench."),
+        WingSpeedState.NoDragBelowData => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the outer {100 * note.SlowTip!.SpanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins.") + (note.SlowTip.LiftStands ? string.Create(CultureInfo.InvariantCulture, $" At {note.SpeedKn:0.##} kn the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early.") : $" The lowest speed is not assessed: {note.SlowTip.WhyNotAssessed}."),
         WingSpeedState.NoDragBeyondMethod => string.Create(CultureInfo.InvariantCulture, $"Drag at {note.SpeedKn:0.##} kn is not assessed: part of the wing is beyond the lift method at this speed."),
         _ => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the wing passes Reynolds 1,000,000 there, where the checked section data ends. The mean drag is over {string.Join(" and ", (dragSpeeds ?? []).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)))} kn.")
     };
+
+    /// <summary>What the Studio says of the same strips (COPY-2470).</summary>
+    private static string TipLine(WingTipStrips tips) => string.Create(CultureInfo.InvariantCulture, $"Drag computed, tip strips not judged: {tips.Count} strips, {100 * tips.SpanShare:0.0} % of the span and {100 * tips.AreaShare:0.0} % of the area, are swept past 30 degrees. They hold up to {100 * tips.ProfileDragShare:0.0} % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing.");
+
+    /// <summary>What a wing is and what it cannot do: its built size, each stated size that it misses, its gull, its speeds and its tip.</summary>
+    private static async Task WriteWingLinesAsync(TextWriter output, WingGoalSeekCandidateResult c, IReadOnlyList<WingLimit>? limits)
+    {
+        foreach (string line in ShapeLines(c)) await output.WriteLineAsync("  " + line);
+        foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
+        if (c.NoDragAtLowestStatedKn is { } lowest) await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Not ranked: no drag at {lowest:0.##} kn, the lowest speed you state."));
+        if (c.LowestSpeed is { } own && c.SpeedNotes?.Any(n => n.SlowTip is { LiftStands: false }) != true)
+        {
+            await output.WriteLineAsync("  " + StudioVerdictWords.LowestSpeed(own.SpeedKn, new(own.LoadN, false)));
+            if (c.SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady) is { } added && WingLowestSpeed.BetweenWords(added.SpeedKn, own) is { } between) await output.WriteLineAsync("  " + between);
+            if (WingLowestSpeed.TightWords(own, limits) is { } tight) await output.WriteLineAsync("  " + tight);
+        }
+        if (c.TipStrips is { } tips) await output.WriteLineAsync("  " + TipLine(tips));
+    }
+
+    private static IEnumerable<string> ShapeLines(WingGoalSeekCandidateResult c)
+    {
+        if (c.PlanformOutline == PlanformOutline.ShearedEllipse || c.ArchFamily == ArchFamily.CrestedGull) yield return "Your words chose this shape." + (c.TipStrips is null ? "" : " Not ranked: the drag of its very tip cannot be judged.");
+        byte[] source = Convert.FromBase64String(string.Concat(c.FoilDslBase64Chunks));
+        var size = WingEstimates.From(source, "recipe", 0);
+        yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm2, span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)");
+        if (WingArch.Of(source).Words(500 * size.SpanMeters) is { } height) yield return height;
+        if (TipCornerState.Of(source) is { } corners && (corners.LeadingRadiusMeters > 0 || corners.TrailingRadiusMeters > 0))
+            yield return string.Create(CultureInfo.InvariantCulture, $"Tip corners rounded by {1000 * (corners.LeadingRadiusMeters ?? 0):0.0} mm at the leading edge and {1000 * (corners.TrailingRadiusMeters ?? 0):0.0} mm at the trailing edge.");
+        foreach (var way in c.GaveWay ?? [])
+        {
+            string relation = way.Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => "about " };
+            var (name, unit) = way.Kind switch { WingLimitKind.Span => ("span", " mm"), WingLimitKind.Area => ("area", " cm2"), WingLimitKind.RootChord => ("root chord", " mm"), WingLimitKind.TipChord => ("tip chord", " mm"),
+                WingLimitKind.TipChordRatio => ("tip chord over root chord", " %"), _ => ("aspect ratio", "") };
+            yield return string.Create(CultureInfo.InvariantCulture, $"{(way.Relation == WingLimitRelation.About || way.Wish ? "Gave way" : "Outside your constraints")}: {name} {way.Actual:0.##}{unit}, you asked for {relation}{way.Stated:0.##}{unit}.");
+        }
+    }
 
     private static async Task WriteHumanExplainGoalSeekAsync(TextWriter output, WingGoalSeekReport report, IReadOnlyList<WingGoalSeekCandidateResult> candidates)
     {
         await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
         foreach (var c in candidates)
         {
-            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
+            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c is { Feasible: true, TakesPartInTheOrder: false } ? "Not ranked" : c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
-            foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
+            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits);
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)
             {

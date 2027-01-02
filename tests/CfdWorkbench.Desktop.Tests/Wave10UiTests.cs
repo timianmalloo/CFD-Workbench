@@ -563,6 +563,29 @@ public static class Wave10UiTests
             Require(Need<ItemsControl>(runView, "MeshGateFailuresList").ItemCount >= 1,
                 "Failed MeshGate must display failing checks");
 
+            // FR-375: the card of a refused mesh, text for text what Core built and the command line prints; a run without a card shows none.
+            var held = CfdRunRecords.Seal(failedMeshRun with
+            {
+                RunId = Guid.NewGuid().ToString("D"), FoilClass = FoilClassRule.Of(controller.ActiveSession.Snapshot().Source),
+                MeshChoice = new CfdMeshChoice(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByPerson, false, 1.4e-6),
+                MeshGate = failedMeshRun.MeshGate! with { MaxInternalSkewness = null, Failures = [.. failedMeshRun.MeshGate!.Failures, new MeshGateFailure("MaxInternalSkewness", -1, 4, "It was not measured.", MeshFailureState.Missing)] }
+            });
+            controller.RecordCfdRun(held);
+            runView.RefreshFromController();
+            runView.SelectRun(held.RunId);
+            Settle(window);
+            var parts = MeshCards.Of(held, held.FoilClass, null)!.Parts;
+            string[] drawn = [.. Need<StackPanel>(runView, "MeshCardParts").Children.OfType<TextBlock>().Select(t => t.Text ?? "")];
+            Require(Need<Border>(runView, "MeshCardPanel").IsVisible && drawn.SequenceEqual(parts.SelectMany(p => new[] { p.Title, p.Text })), "the card in the window: " + string.Join(" | ", drawn));
+            Require(NeedText(runView, "ClassNotesText").Contains(MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "the line beside the run: " + NeedText(runView, "ClassNotesText"));
+            string listed = string.Join(" | ", Need<ItemsControl>(runView, "MeshGateFailuresList").ItemsSource!.Cast<string>()) + " | " + NeedText(runView, "MeshGateInternalSkewText");
+            Require(listed.Contains("MaxInternalSkewness: not measured", StringComparison.Ordinal) && listed.Contains("Internal skewness: Not recorded", StringComparison.Ordinal) && !listed.Contains("-1", StringComparison.Ordinal), "a value that was not measured: " + listed);
+            runView.SelectRun(convergedRun.RunId);
+            Settle(window);
+            Require(!Need<Border>(runView, "MeshCardPanel").IsVisible, "a run whose mesh passed shows no card");
+            runView.SelectRun(failedMeshRun.RunId);
+            Settle(window);
+
             // Offline AI-01 Explain this failure (zero network calls, cites log line numbers).
             runView.SetLogExcerptForInspection("line 1 info\nline 2 FATAL: non-orthogonality exceeded\nline 3 done");
             Click(Need<Button>(runView, "ExplainFailureButton"));   // settle-only: a rail, run, results or assist control, outside the direct-command surfaces (entrypoints.py)

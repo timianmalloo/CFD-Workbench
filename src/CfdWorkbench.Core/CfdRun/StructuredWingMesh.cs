@@ -1906,7 +1906,7 @@ public static class StructuredWingMesh
     /// Samples the outer 10 % of the half-span on a 2-point chord grid to detect CAD-sculpted tip corners whose leading or trailing
     /// planform rail exceeds <see cref="Options.SteepTipSlopeThreshold"/> (|dX/dY| &gt; 0.55). Linear-taper wings have |dX/dY| &lt; 0.37.
     /// </summary>
-    private static double MaxOuterPlanformSlope(byte[] source, double halfSpan, CancellationToken cancellation)
+    internal static double MaxOuterPlanformSlope(byte[] source, double halfSpan, CancellationToken cancellation)
     {
         if (!(halfSpan > 0)) return 0;
         double[] etas = [0.90, 0.93, 0.955, 0.975, 0.985, 0.992, 0.996, 0.9985, 1.0];

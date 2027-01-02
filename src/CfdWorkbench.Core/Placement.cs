@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 
 namespace CfdWorkbench.Core;
@@ -296,6 +297,7 @@ public static class Placement
     internal static int ChannelEvaluations;
     internal static int ProfileEvaluations;
     internal static Action? AfterStation;
+    internal static Action? AfterProfile;
 
     internal static void ResetEvaluatorCounts()
     {
@@ -360,7 +362,7 @@ public static class Placement
             Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
         var sections = new PlacedSection[etas.Count];
@@ -370,6 +372,97 @@ public static class Placement
             sections[index] = PlaceStation(definition, prepared, stationEtas, stationProfiles, etas[index], abscissa);
         }
         return sections;
+    }
+
+    /// <summary>
+    /// <see cref="PlacedSections"/> of one foil for a caller that asks many times: the source is parsed once, and what belongs to a profile alone
+    /// (its thickest place, and the grid that a blend reads) or to one η or chord fraction is solved once. Each answer has the same bits as a call of its own, also when several threads ask.
+    /// </summary>
+    internal sealed class SectionPlacer
+    {
+        private readonly Definition definition;
+        private readonly double[] stationEtas;
+        private readonly int[] stationProfiles;
+        private readonly PreparedProfile[] profiles;
+        private readonly ConcurrentDictionary<long, StationGeometry> stations = new();
+        private readonly ConcurrentDictionary<long, (double Upper, double Lower)>[] samples;
+
+        internal SectionPlacer(byte[] source, CancellationToken cancellation = default)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var (parsed, authored) = RequireFoil(source);
+            definition = PrepareCompatible(authored, parsed.SurfaceHash);
+            stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
+            stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
+            profiles = new PreparedProfile[definition.Profiles.Length];
+            samples = new ConcurrentDictionary<long, (double Upper, double Lower)>[profiles.Length];
+            for (int profile = 0; profile < profiles.Length; profile++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                profiles[profile] = Prepare(definition.Profiles[profile], [], cancellation: cancellation);
+                samples[profile] = new();
+                AfterProfile?.Invoke();
+            }
+        }
+
+        internal int StationCacheEntries => stations.Count;
+        internal int SampleCacheEntries => samples.Sum(sample => sample.Count);
+        internal int CacheEntries => StationCacheEntries + SampleCacheEntries;
+
+        internal IReadOnlyList<PlacedSection> PlacedSections(IReadOnlyList<double> etas, IReadOnlyList<double> xs, CancellationToken cancellation)
+        {
+            Guard.Require(etas.Count > 0 && xs.Count >= 2, "DSL-RANGE");
+            var abscissa = new double[xs.Count];
+            for (int index = 0; index < xs.Count; index++)
+            {
+                Guard.Require(double.IsFinite(xs[index]) && xs[index] >= 0 && xs[index] <= 1, "DSL-RANGE");
+                abscissa[index] = xs[index];
+            }
+            foreach (double eta in etas)
+                Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
+            var resolved = new StationGeometry[etas.Count];
+            var used = new bool[profiles.Length];
+            for (int index = 0; index < etas.Count; index++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                double eta = etas[index];
+                var station = stations.GetOrAdd(BitConverter.DoubleToInt64Bits(eta),
+                    _ => ReadStation(definition, profiles, stationEtas, stationProfiles, eta));
+                resolved[index] = station;
+                used[station.Left] = true;
+                if (station.Right >= 0) used[station.Right] = true;
+            }
+            var prepared = new PreparedProfile[profiles.Length];
+            for (int profile = 0; profile < prepared.Length; profile++)
+            {
+                if (!used[profile]) { prepared[profile] = profiles[profile]; continue; }
+                var upper = new double[abscissa.Length];
+                var lower = new double[abscissa.Length];
+                var def = definition.Profiles[profile];
+                bool shared = profiles[profile].Shared;
+                var cache = samples[profile];
+                for (int index = 0; index < abscissa.Length; index++)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    double x = abscissa[index];
+                    var (u, l) = cache.GetOrAdd(BitConverter.DoubleToInt64Bits(x), _ => SampleOrdinates(def, shared, x));
+                    upper[index] = u;
+                    lower[index] = l;
+                }
+                prepared[profile] = new()
+                {
+                    Upper = upper, Lower = lower, Maximum = profiles[profile].Maximum,
+                    UpperCurve = def.Upper, LowerCurve = def.Lower, Shared = shared, Same = profiles[profile],
+                };
+            }
+            var sections = new PlacedSection[etas.Count];
+            for (int index = 0; index < etas.Count; index++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                sections[index] = PlaceStation(resolved[index], prepared, etas[index], abscissa);
+            }
+            return sections;
+        }
     }
 
     /// <summary>The tip closure of the accepted definition ("open": a flat cap; "rounded": the semi-elliptical cap) and its half-span in metres.</summary>
@@ -404,7 +497,7 @@ public static class Placement
 
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         // The camber slope belongs to the profile and the abscissa, not to the station. Each one needs a root solve, so it is solved once
         // per profile here: solved per station, a wing with different root and tip profiles took 2 s for the product's 129 stations.
         double[][] slopes = prepared.Select(profile => Array.ConvertAll(abscissa, x => MeanCamberSlope(profile, x))).ToArray();
@@ -463,7 +556,7 @@ public static class Placement
 
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
         var measures = new SectionMeasure[etas.Count];
@@ -599,9 +692,11 @@ public static class Placement
         return PlacementRule.Blend(componentsA, componentsB, station.Weight, station.Reciprocal, station.Thickness);
     }
 
-    private static PlacedSection PlaceStation(Definition definition, PreparedProfile[] prepared, double[] stationEtas, int[] stationProfiles, double eta, double[] xs)
+    private static PlacedSection PlaceStation(Definition definition, PreparedProfile[] prepared, double[] stationEtas, int[] stationProfiles, double eta, double[] xs) =>
+        PlaceStation(ReadStation(definition, prepared, stationEtas, stationProfiles, eta), prepared, eta, xs);
+
+    private static PlacedSection PlaceStation(StationGeometry station, PreparedProfile[] prepared, double eta, double[] xs)
     {
-        var station = ReadStation(definition, prepared, stationEtas, stationProfiles, eta);
         var upper = new Point3[xs.Length];
         var lower = new Point3[xs.Length];
         Binary64 leading = Binary64.Point(station.Frame.LeadingMeters);
@@ -700,53 +795,109 @@ public static class Placement
         internal required double Maximum { get; init; }
         internal required Curve UpperCurve { get; init; }
         internal required Curve LowerCurve { get; init; }
+        internal required bool Shared { get; init; }
 
         /// <summary>
         /// The thickness and its slope on the grid of <see cref="Maximize"/>. They belong to the profile, and each point takes root
         /// solves, so every station blending this profile reads them: solved per station, the product's 129 stations took 2 s (FR-087).
         /// </summary>
-        internal (double Thickness, double Slope)[] Grid => grid ??= Enumerable.Range(0, PlacementRule.MaximumGrid)
-            .Select(index => index / (double)(PlacementRule.MaximumGrid - 1))
-            .Select(x => (ProfileEvaluator.OrdinateAt(UpperCurve, x) - ProfileEvaluator.OrdinateAt(LowerCurve, x), ThicknessDerivative(UpperCurve, LowerCurve, x).D1))
-            .ToArray();
+        internal (double Thickness, double Slope)[] Grid => Same?.Grid ?? Volatile.Read(ref grid) ?? EnsureGrid();
+
+        /// <summary>The same profile prepared before at other abscissae, whose grid serves here too.</summary>
+        internal PreparedProfile? Same { get; init; }
+
+        private PreparedProfile Root => Same?.Root ?? this;
+
+        internal (double DiffA, double DiffB)[] KnotsWith(PreparedProfile other)
+        {
+            var rootA = Root;
+            var rootB = other.Root;
+            return LazyInitializer.EnsureInitialized(ref rootA.pairKnots, static () => new()).GetOrAdd(rootB, b =>
+            {
+                var seen = new HashSet<long>();
+                var list = new List<(double DiffA, double DiffB)>();
+                bool bothShared = rootA.Shared && b.Shared && SameAbscissa(rootA.UpperCurve, b.UpperCurve);
+                foreach (double knot in KnotImages(rootA.UpperCurve).Concat(KnotImages(rootA.LowerCurve))
+                    .Concat(KnotImages(b.UpperCurve)).Concat(KnotImages(b.LowerCurve)))
+                {
+                    if (knot < 0 || knot > 1 || double.IsNaN(knot) || !seen.Add(BitConverter.DoubleToInt64Bits(knot))) continue;
+                    if (bothShared)
+                    {
+                        double t = ProfileEvaluator.ParameterFor(rootA.UpperCurve, knot);
+                        list.Add((ProfileEvaluator.Jet(rootA.UpperCurve, t).Y - ProfileEvaluator.Jet(rootA.LowerCurve, t).Y,
+                            ProfileEvaluator.Jet(b.UpperCurve, t).Y - ProfileEvaluator.Jet(b.LowerCurve, t).Y));
+                    }
+                    else
+                    {
+                        list.Add((ProfileThickness(rootA, knot), ProfileThickness(b, knot)));
+                    }
+                }
+                return list.ToArray();
+            });
+        }
+
+        private (double Thickness, double Slope)[] EnsureGrid()
+        {
+            var computed = new (double Thickness, double Slope)[PlacementRule.MaximumGrid];
+            double step = PlacementRule.MaximumGrid - 1;
+            for (int index = 0; index < computed.Length; index++)
+            {
+                double x = index / step;
+                if (Shared)
+                {
+                    double t = ProfileEvaluator.ParameterFor(UpperCurve, x);
+                    var up = ProfileEvaluator.Jet(UpperCurve, t);
+                    var lo = ProfileEvaluator.Jet(LowerCurve, t);
+                    computed[index] = (up.Y - lo.Y, Slope(up).D1 - Slope(lo).D1);
+                }
+                else
+                {
+                    computed[index] = (ProfileEvaluator.OrdinateAt(UpperCurve, x) - ProfileEvaluator.OrdinateAt(LowerCurve, x),
+                        ThicknessDerivative(UpperCurve, LowerCurve, x).D1);
+                }
+            }
+            return Interlocked.CompareExchange(ref grid, computed, null) ?? computed;
+        }
 
         private (double Thickness, double Slope)[]? grid;
+        private ConcurrentDictionary<PreparedProfile, (double DiffA, double DiffB)[]>? pairKnots;
     }
 
-    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs)
+    private static (double Upper, double Lower) SampleOrdinates(ProfileDefinition profile, bool shared, double x)
     {
+        if (!shared) return (ProfileEvaluator.OrdinateAt(profile.Upper, x), ProfileEvaluator.OrdinateAt(profile.Lower, x));
+        double t = ProfileEvaluator.ParameterFor(profile.Upper, x);
+        return (ProfileEvaluator.Jet(profile.Upper, t).Y, ProfileEvaluator.Jet(profile.Lower, t).Y);
+    }
+
+    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs, PreparedProfile? before = null, CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
         var upper = new double[xs.Length];
         var lower = new double[xs.Length];
-        bool shared = SameAbscissa(profile.Upper, profile.Lower);
+        bool shared = before?.Shared ?? SameAbscissa(profile.Upper, profile.Lower);
         for (int index = 0; index < xs.Length; index++)
         {
-            if (!shared)
-            {
-                upper[index] = ProfileEvaluator.OrdinateAt(profile.Upper, xs[index]);
-                lower[index] = ProfileEvaluator.OrdinateAt(profile.Lower, xs[index]);
-                continue;
-            }
-            double t = ProfileEvaluator.ParameterFor(profile.Upper, xs[index]);
-            upper[index] = ProfileEvaluator.Jet(profile.Upper, t).Y;
-            lower[index] = ProfileEvaluator.Jet(profile.Lower, t).Y;
+            cancellation.ThrowIfCancellationRequested();
+            (upper[index], lower[index]) = SampleOrdinates(profile, shared, xs[index]);
         }
         return new()
         {
-            Upper = upper, Lower = lower, Maximum = DifferenceMaximum(profile.Upper, profile.Lower),
-            UpperCurve = profile.Upper, LowerCurve = profile.Lower,
+            Upper = upper, Lower = lower, Maximum = before?.Maximum ?? DifferenceMaximum(profile.Upper, profile.Lower, cancellation),
+            UpperCurve = profile.Upper, LowerCurve = profile.Lower, Shared = shared, Same = before,
         };
     }
 
-    private static double DifferenceMaximum(Curve upper, Curve lower)
+    private static double DifferenceMaximum(Curve upper, Curve lower, CancellationToken cancellation = default)
     {
-        if (SameAbscissa(upper, lower)) return ParameterMaximum(upper, lower);
+        if (SameAbscissa(upper, lower)) return ParameterMaximum(upper, lower, cancellation);
         var knots = KnotImages(upper).Concat(KnotImages(lower)).ToArray();
-        return Maximize(x => ProfileEvaluator.OrdinateAt(upper, x) - ProfileEvaluator.OrdinateAt(lower, x), x => ThicknessDerivative(upper, lower, x), knots);
+        return Maximize(x => ProfileEvaluator.OrdinateAt(upper, x) - ProfileEvaluator.OrdinateAt(lower, x), x => ThicknessDerivative(upper, lower, x), knots, cancellation);
     }
 
     // Same abscissa: the thickness maximum is the maximum of y_upper(t) - y_lower(t). A knot
     // parameter is a candidate so a C0 peak that sits on a knot is not missed.
-    private static double ParameterMaximum(Curve upper, Curve lower) => Maximize(
+    private static double ParameterMaximum(Curve upper, Curve lower, CancellationToken cancellation = default) => Maximize(
         t => ProfileEvaluator.Jet(upper, t).Y - ProfileEvaluator.Jet(lower, t).Y,
         t =>
         {
@@ -754,7 +905,28 @@ public static class Placement
             var low = ProfileEvaluator.Jet(lower, t);
             return (high.Yt - low.Yt, high.Ytt - low.Ytt);
         },
-        upper.Knots);
+        upper.Knots,
+        cancellation);
+
+    private static double ProfileThickness(PreparedProfile p, double x)
+    {
+        if (!p.Shared) return ProfileEvaluator.OrdinateAt(p.UpperCurve, x) - ProfileEvaluator.OrdinateAt(p.LowerCurve, x);
+        double t = ProfileEvaluator.ParameterFor(p.UpperCurve, x);
+        return ProfileEvaluator.Jet(p.UpperCurve, t).Y - ProfileEvaluator.Jet(p.LowerCurve, t).Y;
+    }
+
+    private static (double D1, double D2) ProfileThicknessDerivative(PreparedProfile p, double x)
+    {
+        if (!p.Shared) return ThicknessDerivative(p.UpperCurve, p.LowerCurve, x);
+        return ThicknessDerivativeAt(p.UpperCurve, p.LowerCurve, ProfileEvaluator.ParameterFor(p.UpperCurve, x));
+    }
+
+    private static (double D1, double D2) ThicknessDerivativeAt(Curve upper, Curve lower, double t)
+    {
+        var du = Slope(ProfileEvaluator.Jet(upper, t));
+        var dl = Slope(ProfileEvaluator.Jet(lower, t));
+        return (du.D1 - dl.D1, du.D2 - dl.D2);
+    }
 
     private static double BlendedMaximum(PreparedProfile a, PreparedProfile b, double weight)
     {
@@ -767,23 +939,44 @@ public static class Placement
             samples[index] = complement * gridA[index].Thickness / a.Maximum + weight * gridB[index].Thickness / b.Maximum;
             slopes[index] = complement * gridA[index].Slope / a.Maximum + weight * gridB[index].Slope / b.Maximum;
         }
-        var knots = KnotImages(a.UpperCurve).Concat(KnotImages(a.LowerCurve)).Concat(KnotImages(b.UpperCurve)).Concat(KnotImages(b.LowerCurve)).ToArray();
-        return Maximize(samples, slopes,
-            x => complement * (ProfileEvaluator.OrdinateAt(a.UpperCurve, x) - ProfileEvaluator.OrdinateAt(a.LowerCurve, x)) / a.Maximum
-                + weight * (ProfileEvaluator.OrdinateAt(b.UpperCurve, x) - ProfileEvaluator.OrdinateAt(b.LowerCurve, x)) / b.Maximum,
-            x =>
-            {
-                var da = ThicknessDerivative(a.UpperCurve, a.LowerCurve, x);
-                var db = ThicknessDerivative(b.UpperCurve, b.LowerCurve, x);
-                return (complement * da.D1 / a.Maximum + weight * db.D1 / b.Maximum,
-                    complement * da.D2 / a.Maximum + weight * db.D2 / b.Maximum);
-            }, knots);
+        double knotBest = double.NegativeInfinity;
+        foreach (var (diffA, diffB) in a.KnotsWith(b))
+            knotBest = Math.Max(knotBest, complement * diffA / a.Maximum + weight * diffB / b.Maximum);
+        bool bothShared = a.Shared && b.Shared && SameAbscissa(a.UpperCurve, b.UpperCurve);
+        double polished = Maximize(samples, slopes,
+            bothShared
+                ? x =>
+                {
+                    double t = ProfileEvaluator.ParameterFor(a.UpperCurve, x);
+                    double da = ProfileEvaluator.Jet(a.UpperCurve, t).Y - ProfileEvaluator.Jet(a.LowerCurve, t).Y;
+                    double db = ProfileEvaluator.Jet(b.UpperCurve, t).Y - ProfileEvaluator.Jet(b.LowerCurve, t).Y;
+                    return complement * da / a.Maximum + weight * db / b.Maximum;
+                }
+                : x => complement * ProfileThickness(a, x) / a.Maximum + weight * ProfileThickness(b, x) / b.Maximum,
+            bothShared
+                ? x =>
+                {
+                    double t = ProfileEvaluator.ParameterFor(a.UpperCurve, x);
+                    var da = ThicknessDerivativeAt(a.UpperCurve, a.LowerCurve, t);
+                    var db = ThicknessDerivativeAt(b.UpperCurve, b.LowerCurve, t);
+                    return (complement * da.D1 / a.Maximum + weight * db.D1 / b.Maximum,
+                        complement * da.D2 / a.Maximum + weight * db.D2 / b.Maximum);
+                }
+                : x =>
+                {
+                    var da = ProfileThicknessDerivative(a, x);
+                    var db = ProfileThicknessDerivative(b, x);
+                    return (complement * da.D1 / a.Maximum + weight * db.D1 / b.Maximum,
+                        complement * da.D2 / a.Maximum + weight * db.D2 / b.Maximum);
+                }, []);
+        return Math.Max(knotBest, polished);
     }
 
     // Every grid local maximum and every grid interval where the slope turns from positive to negative
     // is polished, and the best result wins. Two humps within one grid step of each other then cannot
     // leave the maximum on the lower one.
-    private static double Maximize(Func<double, double> value, Func<double, (double D1, double D2)> derivative, IReadOnlyList<double> knots)
+    private static double Maximize(Func<double, double> value, Func<double, (double D1, double D2)> derivative, IReadOnlyList<double> knots,
+        CancellationToken cancellation = default)
     {
         int count = PlacementRule.MaximumGrid;
         double step = count - 1;
@@ -791,6 +984,7 @@ public static class Placement
         var slopes = new double[count];
         for (int index = 0; index < count; index++)
         {
+            cancellation.ThrowIfCancellationRequested();
             double x = index / step;
             samples[index] = value(x);
             slopes[index] = derivative(x).D1;
@@ -848,9 +1042,11 @@ public static class Placement
         return (du.D1 - dl.D1, du.D2 - dl.D2);
     }
 
-    private static (double D1, double D2) Slope(Curve curve, double x)
+    private static (double D1, double D2) Slope(Curve curve, double x) =>
+        Slope(ProfileEvaluator.Jet(curve, ProfileEvaluator.ParameterFor(curve, x)));
+
+    private static (double D1, double D2) Slope(ProfileJet jet)
     {
-        var jet = ProfileEvaluator.Jet(curve, ProfileEvaluator.ParameterFor(curve, x));
         if (Math.Abs(jet.Xt) < 1e-18) return (0, 0);
         double d1 = jet.Yt / jet.Xt;
         double d2 = (jet.Ytt * jet.Xt - jet.Yt * jet.Xtt) / (jet.Xt * jet.Xt * jet.Xt);

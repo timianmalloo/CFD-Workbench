@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T10:47:47Z",
+  "generated": "2027-01-02T09:13:49Z",
   "audit": [
     {
       "actor": null,
@@ -64234,31 +64234,173 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBB06G7D95WK088A7MERHGAY",
-      "shortname": "joint-25",
-      "datetime": "2027-01-02T10:47:47Z",
-      "session": "opus-coord-0101",
-      "prompt": "the join of 8w/joint-25 into main",
-      "summary": "FR-366: the tips of older 3D runs are measured beside the window, one at a time, with a quarter of the processors (61 s to 0.1 s with seven old runs). W9 M3 slice 1 (FR-246, FR-290): OpenFOAM and the structured mesher stay the default, another mesher for a wing is refused in words before any write or run as a named experiment; both refusals to start SU2 stand. FR-363 and FR-368: the Notebook measures at the speeds and in the water that the person stated. Three Desktop checks wait for what happens and not for a clock (Ruling 464). Records: the first closing-tip solve (row 11 of M0), SU2 built on both processors, both trials of snappyHexMesh (failed, M4). recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53280578716. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 41.0 ms of 400; worst gap of the dispatcher during the preview 38.0 ms of 400; worst gap of the dispatcher during the preview 37.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 135.50 median 53.35 max 143.98 (update median 51.66, render median 1.62); held n=89 p95 9.81 median 6.58 max 63.76 (update median 2.58, render median 3.48) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 91.0 ms of 200; Studio mount 52.1 ms of 200; Studio mount 54.9 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.8 ms of 50 (1.8, 1.6, 2.1); warm toggle to Studio 2.1 ms of 50 (2.3, 1.9, 2.1); warm toggle to Manual Workbench 1.5 ms of 50 (1.6, 1.5, 1.4); warm toggle to Studio 1.6 ms of 50 (2.0, 1.6, 1.6); warm toggle to Manual Workbench 1.6 ms of 50 (1.6, 1.6, 1.5); warm toggle to Studio 1.5 ms of 50 (7.3, 1.5, 1.3) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 23.3 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 6.5 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 3.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 45.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /analyze 30.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 67.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 115.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 66.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 83.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 62.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 98.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 25.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 124.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 53.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 83.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 94.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 82.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 17.3 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 110.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 65.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 81.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 65.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 51.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 30.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 114.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 98.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 98.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.7 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 16.3 ms of 33 (16.7, 15.4, 16.3); 50k-triangle orbit frame build (30 fps) 15.1 ms of 33 (15.1, 14.3, 15.5); 50k-triangle orbit frame build (30 fps) 15.7 ms of 33 (15.7, 13.9, 15.9) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 4.35; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.74; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 3.02.",
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md",
+        "docs/proof/foil-classes/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T02:24:29Z",
+      "done_when": "All 88 wings have one class, the 57 kept ones keep today's mesher, and the eight recipe outlines and both closing tips have a card written out",
+      "duration_seconds": 2689.0,
+      "fan_out": 0,
+      "goal": "Each foil gets exactly one class from its own geometry before meshing, and a failed mesh shows a card (FR-374, FR-375)",
+      "id": "al-01MBA3CYS2QDVY7VVM6D6RWA1Y",
       "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
+      "main_budget": 70,
+      "main_calls": 55,
+      "main_over_budget": false,
+      "outcome": "success",
+      "prompt": "Wave 9 step M1, round 1 alone: the specification docs/design/foil-classes.md, the small script over the 88 family wings, the cards written out. Then stop for a reader and the Owner.",
+      "session": "m1-classes",
+      "shortname": "foil classes and the failure card, round 1",
+      "skill": "specify",
+      "started_at": "2027-01-02T01:39:40Z",
+      "summary": "Ten classes, limits read off measured wings or the mesher's constants. 88 classified, 57 of 57 kept. No tried edit moves a recipe outline into a proven class. No product code.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T03:05:17Z",
+      "done_when": "The four points and the five answers stand in the page, and the script proves the exact limits, the cover rule and the distinct classes",
+      "duration_seconds": 1546.0,
+      "fan_out": 0,
+      "goal": "The page passes the reader and carries the Owner's five answers",
+      "id": "al-01MBA5QN7VC9JF1Q3RE29PMDAF",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the four blocking points of the reader on docs/design/foil-classes.md, prepare three closing-tip meshes without running them, and take in Ruling 457.",
+      "session": "m1-classes",
+      "shortname": "foil classes, the reader's block and Ruling 457",
+      "skill": "specify",
+      "started_at": "2027-01-02T02:39:31Z",
+      "summary": "Exact limits, cover rule, cards by how far the attempt came, 27 gate reasons worded, winglet hold as a stop, pass rule for three trials written before any mesh. Nothing meshed.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md",
+        "docs/proof/foil-classes/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T03:48:42Z",
+      "done_when": "Page committed with the three blocks answered; trials judged from files; gates green",
+      "duration_seconds": 2119.0,
+      "fan_out": 0,
+      "goal": "The page of the foil classes answers the second read, and the three trial meshes are judged by a rule that was committed first",
+      "id": "al-01MBA8755Y9AGMKZFH1JZBF4VF",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Wave 9 M1, part 1: old zeros are not known; one mesh at one angle for both steps, exit status in a file, the distance unrounded by WingShapeRule, a rule for a timeout; a trial admits its own combination and no limit; an empty choice of cells stops a winglet; commit, then run the trials by the rule.",
+      "session": "m1b-classes",
+      "shortname": "m1-classes-trials",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2027-01-02T03:13:23Z",
+      "summary": "Third version of docs/design/foil-classes.md. Swept with a tip chord of 10 mm and Round tip holds (0.0386 mm, checkMesh with the small-determinant count alone); FOIL1 fails by one bad face, Bell by 89 inverted cells. The judge was seen red on six planted runs. Ruling 458 is in the page. No product code.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T05:02:12Z",
+      "done_when": "Three slices committed, each check seen red and green, and the reader passes",
+      "duration_seconds": 4080.0,
+      "fan_out": 0,
+      "goal": "The class of a foil, its facts in the run record and the card after a failed mesh, in the product",
+      "id": "al-01MBACDQA908GASSPEYSGAK8CK",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Wave 9 M1, part 2: the product code in three slices, each able to join alone; hand over before 380k tokens.",
+      "session": "m1b-classes",
+      "shortname": "m1-classes-code",
+      "signals": {
+        "acceptance_met": false,
+        "verification_executed": false,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2027-01-02T03:54:12Z",
+      "summary": "Three slices committed. 16 of 18 Core checks, four Analysis checks and one Desktop check green; two Core checks corrected and not run again; the planted faults not run. The reader blocks with seven points, none mended. Handed over.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
       "actor": null,
       "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T07:32:41Z",
+      "done_when": "Each has a check that was red with the old behaviour put back; four test projects compile",
+      "duration_seconds": 8980.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "w9/m1-classes",
+        "pushed": null,
+        "sha": "03d0d28e2e15422d41d525c794da9048231230b6",
+        "short": "03d0d28e2"
+      },
+      "goal": "The seven points of the read of M1 are mended",
+      "id": "al-01MBAN195HCATWAVKXFM128GRN",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Take over the code of wave 9 M1 (foil classes, the card after a failed mesh) as session m1c-classes. Mend the seven points of the read, each red first: no run without a class; a y+ that fails after the solve; an edit offered only when the edited wing, classified whole, has a mesher; the words of Ruling 460; one qualification beside every figure; no number where none was measured; the quality of the mesh in blocks, goal under 200 MB at 12 million cells, memory and time measured before and after. Also five mesh hashes as on main (all 57 by hand) and the command line against the window. Then the planted faults, one per check. A committed head that compiles; no push.",
+      "session": "m1c-classes",
+      "shortname": "m1-seven-points",
+      "skill": "implement",
+      "started_at": "2027-01-02T05:03:01Z",
+      "summary": "Seven points of the read mended in M1. The measure of the mesh takes 167 MB beside it at 12.2 million cells (2812 before) and 4.1 to 8.6 s (2.3 to 4.3 before), same numbers. 57 kept meshes hash as on main. Five rounds of planted faults red.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MBATTE0S4KGTGK82BQ8DXP4P",
+      "shortname": "joint-26-merge-m1",
+      "datetime": "2027-01-02T09:13:48Z",
+      "session": "j26-merge",
+      "prompt": "Merge w9/m1-classes into joint 25 so that both sides' meaning lives; review six named places where they meet.",
+      "summary": "Merged w9/m1-classes (c7595cc49) into 8w/joint-26 on 8w/joint-25. Ten files needed a decision where both sides met. New: an SU2 run with a class says both qualifications once each; a late tip label keeps class and lean, also for both sides of a difference; the Run area no longer measures the tip of an old run to draw its class; one mesher name in record, class and case folder; chosenBy \"default\"; the mesh in memory and a tip measure share one gate; the class line before a run is bound to its own surface. Checks added for each but the last. No pinned hash was changed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Rulings 456 and 460 to 465. Rows: 'was meshed with' can overstate a run whose meshing failed; Studio's compare still measures on the window's thread; the recipes turn into the tip only on the word of the human.",
-      "done_when": "Readers of record: Codex GPT-6.2 Sol (FR-366, mesher choice, Notebook), GPT-6.3 Astra (M4, M2's record), Claude Opus 5.6 as the CFD lens (the solve); authors Gemini 4 Neon and Carbon, Grok 4.7, Claude Opus 5.6, Copilot MAI Code 2.1. Hosted run 53280578716 green on both platforms.",
+      "goal": "M1's classes and joint 25 in one tree, both meanings kept",
+      "done_when": "all four test projects compile, the checks of both sides in the conflicting files pass, gates pass",
       "tier": "T1",
       "fan_out": 0,
-      "signals": {
-        "verification_path": true,
-        "verification_executed": true,
-        "acceptance_met": true
-      },
-      "started_at": "2027-01-02T10:31:52Z",
-      "duration_seconds": 955.0
+      "started_at": "2027-01-02T08:58:04Z",
+      "duration_seconds": 944.0,
+      "git": {
+        "sha": "bea8f9469ec82504efd97d8170f6d6312c3cef5a",
+        "short": "bea8f9469",
+        "branch": "8w/joint-26",
+        "pushed": null
+      }
     }
   ],
   "changes": [

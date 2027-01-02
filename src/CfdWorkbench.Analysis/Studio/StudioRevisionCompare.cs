@@ -166,7 +166,7 @@ public sealed record StudioTrimSources(
 /// reason (never a number).
 /// </summary>
 public sealed record StudioCompareValue(string? RunId, double? AlphaDeg, double? Cl, double? Cd, string? Gap, double? LiftN = null,
-    double? DepthMeters = null, double? DisplayKnots = null, double? DisplayCelsius = null)
+    double? DepthMeters = null, double? DisplayKnots = null, double? DisplayCelsius = null, string Caveat = "")
 {
     /// <summary>Lift over drag of the one run (its mean Cl over its mean Cd), never a mean of ratios; null for a gap.</summary>
     public double? LiftOverDrag => Gap is null && Cl is { } cl && Cd is { } cd && cd > 0 ? cl / cd : null;
@@ -226,7 +226,7 @@ public sealed record StudioRevisionComparison(string LabelA, string LabelB, IRea
             var v = side(p);
             if (p.Flag is null && v.LiftOverDrag is { } ld)
             {
-                run.Add(new SweepPlotPoint(i, p.SpeedKnots, ld, null, $"{label} {p.Label}"));
+                run.Add(new SweepPlotPoint(i, p.SpeedKnots, ld, null, $"{label} {p.Label}", v.Caveat));
                 continue;
             }
             Close();
@@ -274,7 +274,7 @@ public static class StudioRevisionCompare
                 double? depth = va.DepthMeters ?? vb.DepthMeters;
                 return new StudioComparePoint(k.Knots, k.TemperatureC, k.Trim, va, vb, LoadFlag(k.Trim, (labelA, va), (labelB, vb)) ?? ShapeFlag(ledger, session, (labelA, surfaceHashA, va), (labelB, surfaceHashB, vb)),
                     k.SalinityGPerKg, va.DisplayKnots ?? vb.DisplayKnots ?? k.Knots, va.DisplayCelsius ?? vb.DisplayCelsius ?? k.TemperatureC,
-                    depth, unclear ? StudioCompareCopy.AmbiguousSetup : null);
+                    depth, NoteOf(unclear, (labelA, va), (labelB, vb)));
             })
             .ToArray();
         return new StudioRevisionComparison(labelA, labelB, points);
@@ -285,6 +285,13 @@ public static class StudioRevisionCompare
     {
         ArgumentNullException.ThrowIfNull(run);
         return cl * 0.5 * run.Water.Rho * run.Op.Speed * run.Op.Speed * run.Reference.SRef;
+    }
+
+    /// <summary>What stands beside the pair: a setup that is not unique, and each side's own "not proven for this class" or lean (Ruling 457 D2).</summary>
+    private static string? NoteOf(bool unclear, params (string Label, StudioCompareValue Value)[] sides)
+    {
+        string[] notes = [.. unclear ? [StudioCompareCopy.AmbiguousSetup] : Array.Empty<string>(), .. sides.Where(s => s.Value.Caveat.Length > 0).Select(s => s.Label + s.Value.Caveat.Replace(" · ", " ", StringComparison.Ordinal))];
+        return notes.Length == 0 ? null : string.Join(", ", notes);
     }
 
     private static StudioCompareValue Missing(Dictionary<PointKey, StudioCompareValue> side, PointKey key)
@@ -347,7 +354,7 @@ public static class StudioRevisionCompare
         var run = stored.Run;
         bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
         if (CfdRunProjection.ConvergedLabel(run, intact) is not null && run.ResidualSummary is { } r)
-            return new StudioCompareValue(run.RunId, run.Op.AlphaDeg, r.ClWindowMean, r.CdWindowMean, null, WingLiftN(run, r.ClWindowMean), run.Op.HRef);
+            return new StudioCompareValue(run.RunId, run.Op.AlphaDeg, r.ClWindowMean, r.CdWindowMean, null, WingLiftN(run, r.ClWindowMean), run.Op.HRef, Caveat: MeshCardCopy.Clause(run));
         string gap = !intact
             ? StudioStudyCopy.GapDamaged
             : run.CurrentState switch

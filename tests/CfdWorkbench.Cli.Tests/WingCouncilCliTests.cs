@@ -862,6 +862,15 @@ internal static class WingCouncilCliTests
             preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 8, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
+        // A shape that the fixed format cannot hold is named before anything is sent, in both forms; a council that writes the source can hold it.
+        foreach (string[] form in new[] { Array.Empty<string>(), ["--json"] })
+            foreach (bool fixedFormat in new[] { true, false })
+            {
+                string folder = Path.Combine(dir, $"shape{form.Length}{fixedFormat}");
+                await SeedAsync(folder);
+                string said = await InvokeAsync(0, engine, ["wing", "council", "--brief", brief, "--prompt", "an ellipse", "--store", folder, .. fixedFormat ? new[] { "--structured-only" } : [], .. form]);
+                Require(said.Contains("This council answers in a fixed format that cannot hold a sheared ellipse yet.") == fixedFormat && engine.Calls == 0, "The shape: " + said);
+            }
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
         string stale = await InvokeAsync(2, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "numbers"), "--confirm-packet-blake3", Hash);
         Require(stale.Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "A changed mode kept the consent.");
