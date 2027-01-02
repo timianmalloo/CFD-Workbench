@@ -471,7 +471,7 @@ public sealed partial class MainWindow : Window
             {
                 if (!await StopPaidRequestsDialogAsync()) return false;
                 shellHost.Report(new StatusReport(StudioCopy.StoppingPaidRequestsStatus));
-                await workbench.StopPaidRequestsAsync();
+                await workbench.Assistant.StopPaidWorkAsync();
             }
             if (workbench.CfdRunInProgress)
             {
@@ -479,6 +479,9 @@ public sealed partial class MainWindow : Window
                 shellHost.Report(new StatusReport(CfdRun.RunCopy.StoppingRun));
                 await workbench.StopCfdRunsAsync();
             }
+            if (workbench.CouncilRunNotKept && await AskAsync(StudioCopy.CouncilRunNotKeptTitle, StudioCopy.CouncilRunNotKept,
+                    [(StudioCopy.CouncilRunNotKeptLeave, StudioCopy.CouncilRunNotKeptLeave), (StudioCopy.CouncilRunNotKeptStay, StudioCopy.CouncilRunNotKeptStay)])
+                != StudioCopy.CouncilRunNotKeptLeave) return false;
             if (workbench.IsDirty)
             {
                 string answer = await UnsavedDialogAsync();
@@ -506,10 +509,8 @@ public sealed partial class MainWindow : Window
     private async Task<bool> StopPaidRequestsDialogAsync()
     {
         if (ConfirmStopPaidRequestsOverride is not null) return await ConfirmStopPaidRequestsOverride();
-        var summary = await workbench.DescribePaidRequestsAsync();
-        if (summary is null) return true;
-        string body = StudioCopy.StopPaidRequestsBody(summary.WhatRunsLine, summary.CostSoFarLine);
-        return await AskAsync(StudioCopy.StopPaidRequestsTitle, body,
+        if (workbench.Assistant.DescribePaidWork() is not { } runs) return true;
+        return await AskAsync(StudioCopy.StopPaidRequestsTitle, StudioCopy.StopPaidRequestsBody(runs),
             [(StudioCopy.StopPaidRequestsButton, StudioCopy.StopPaidRequestsButton),
              (StudioCopy.KeepPaidRequestsRunningButton, StudioCopy.KeepPaidRequestsRunningButton)])
             == StudioCopy.StopPaidRequestsButton;

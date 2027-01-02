@@ -55,100 +55,18 @@ public sealed partial class StudioWorkspaceView
         if (restore)
         {
             RebuildStreamLog();
-            if (persisted?.CouncilRuns is { Count: > 0 })
-                RestoreCouncilRuns(controller, persisted);
+            ShowPastCouncils(persisted);
         }
         UpdateSessionBadge(persisted);
     }
 
-    private void RestoreCouncilRuns(WorkbenchController controller, StudioSessionRecord persisted)
+    /// <summary>The council runs of the file stand below the transcript, to read. None becomes the council or the table of this session.</summary>
+    private void ShowPastCouncils(StudioSessionRecord? persisted)
     {
-        if (persisted.CouncilRuns is not { Count: > 0 } runs) return;
-
-        // Compile the standing brief deterministically in memory (zero network) so restored council runs can project candidates and promote.
-        if (activeWingBrief is null)
-        {
-            try
-            {
-                var req = activeWingRequest;
-                if (req is null && (activeUserRawBriefPrompt is not null || persisted.FoilReqs.Count > 0))
-                {
-                    req = BuildWingBriefRequest(
-                        new StudioWingBriefArgs(),
-                        ReadableStanding(),
-                        activeFoilReq,
-                        activeUserRawBriefPrompt,
-                        applyDefaultMassWhenMissing: true);
-                    activeWingRequest ??= req;
-                }
-                if (req is not null)
-                    activeWingBrief = WingBriefCompiler.Compile(req);
-            }
-            catch (ContractError)
-            {
-            }
-        }
-
-        for (int i = 0; i < runs.Count; i++)
-        {
-            var runRec = runs[i];
-            WingCouncilReport report;
-            try
-            {
-                report = StudioRecords.ReadCouncilReport(runRec);
-            }
-            catch (ContractError)
-            {
-                continue;
-            }
-
-            string rawCommand = StudioRecords.JoinChunks(runRec.CommandLines);
-            if (string.IsNullOrWhiteSpace(rawCommand)) rawCommand = "/wing council";
-
-            var projection = CouncilReportProjection.Build(report);
-            if (!string.IsNullOrWhiteSpace(runRec.OfflineBaselineSummary))
-                projection = projection with { OfflineBaselineSummary = runRec.OfflineBaselineSummary };
-
-            var card = new CouncilConvergenceCard(
-                report,
-                projection,
-                onPromoteSlug: slug => { _ = ExecuteUiSecondaryCommandAsync($"/wing promote {slug}"); },
-                onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(rawCommand); },
-                units: DisplayUnits);
-
-            StackPanel? targetBlock = null;
-            if (runRec.TurnId is { } tid)
-            {
-                int entryIdx = streamEntries.FindIndex(e => string.Equals(e.EntryId, tid, StringComparison.Ordinal));
-                if (entryIdx >= 0 && entryIdx < StreamItemsPanel.Children.Count)
-                    targetBlock = StreamItemsPanel.Children[entryIdx] as StackPanel;
-            }
-            targetBlock ??= StreamItemsPanel.Children.LastOrDefault() as StackPanel;
-
-            if (targetBlock is not null)
-                targetBlock.Children.Add(card);
-            else
-                CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, card);
-
-            if (i == runs.Count - 1)
-            {
-                activeWingCouncil = report;
-                activeCouncilConvergenceCard = card;
-                var brief = activeWingBrief ?? WingBriefCompiler.Compile(new WingBriefRequest(
-                    "downwind", null, 85, 11, [10.0, 16.0, 22.0], 0.45, 1.05, 0.1050, RawUserPrompt: activeUserRawBriefPrompt));
-                if (activeWingBrief is null && string.Equals(brief.BriefBlake3, report.BriefBlake3, StringComparison.Ordinal))
-                    activeWingBrief = brief;
-                var source = CaptureWingSource(brief, report.Seed, rawCommand);
-                var projectedGoalSeek = ProjectCouncilToGoalSeekReport(brief, report, projection);
-                SetWingReport(projectedGoalSeek, source, card);
-                if (targetBlock is not null && wingPane is { Parent: Panel currentParent } pane && !ReferenceEquals(currentParent, targetBlock))
-                {
-                    currentParent.Children.Remove(pane);
-                    targetBlock.Children.Add(pane);
-                }
-                WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
-            }
-        }
+        foreach (var old in CliBufferStack.Children.OfType<PastCouncilRun>().ToArray()) CliBufferStack.Children.Remove(old);
+        int at = CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1;
+        foreach (var run in (persisted?.CouncilRuns ?? []).Where(r => r.RunId != activeWingCouncil?.RunId))
+            CliBufferStack.Children.Insert(at++, new PastCouncilRun(run));
     }
 
     /// <summary>True when neither the words nor the document of the brief changed after a command. The first document may be stored later than the command.</summary>

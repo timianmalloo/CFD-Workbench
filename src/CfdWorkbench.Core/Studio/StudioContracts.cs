@@ -496,21 +496,12 @@ public sealed record StudioCouncilPriorContext(
     IReadOnlyList<string> PriorStandingVetoes,
     IReadOnlyList<string> PriorAppliedRepairs);
 
-/// <summary>
-/// Durable snapshot of one Studio <c>/wing council</c> run (drafts, answers, assessments, decisions, compute receipts, and costs)
-/// stored inside <see cref="StudioSessionRecord.CouncilRuns"/> so council runs survive save and reopen with or without a wing.
-/// </summary>
-public sealed record StudioCouncilRunRecord(
-    string RunId,
-    DateTimeOffset RecordedUtc,
-    IReadOnlyList<string> CommandLines,
-    IReadOnlyList<string> ReportJsonLines,
-    string ReportBlake3,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TurnId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OfflineBaselineSummary = null);
+/// <summary>What one finished council gave, stored once as it came (FR-359). It is the text of a file: a reader shows it, and nothing in it is a
+/// command, a check or a permission.</summary>
+public sealed record StudioCouncilRunRecord(string RunId, DateTimeOffset RecordedUtc, IReadOnlyList<string> ReportLines);
 
 /// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw</c> project; ADR-0015).</summary>
-// simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries, <= 25 council runs; upgrade trigger: multi-branch Studio sessions inside one project.
+// simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries; upgrade trigger: multi-branch Studio sessions inside one project.
 public sealed record StudioSessionRecord(
     string SessionId,
     string Title,

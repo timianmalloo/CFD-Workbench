@@ -1,0 +1,24 @@
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+
+// old-tool write <file>: a project with a wing and a Studio conversation, by the build that this tool is linked with.
+// old-tool read <file>...: what that build answers to a file.
+if (args[0] == "write")
+{
+    using var session = new AuthoringSession();
+    session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), acceptIdInsertion: true);
+    var view = session.Snapshot();
+    var turn = StudioRecords.CreateTurn("slash-command", "/wing brief --discipline surf", acceptedId: view.AcceptedId, surfaceHash: view.SurfaceHash, receiptSummary: "Wing brief compiled.");
+    session.RecordStudioSession(StudioRecords.FinalizeSession(new(Guid.NewGuid().ToString("D"), "A project of an older build", DateTimeOffset.UtcNow, [], [], [turn], [], "")));
+    session.AppendStudioDecision(StudioRecords.CreateDecision("council", "converged", "/wing council --seed 42", "A pick of then.", selectedCandidateSlug: "beta-r1"));
+    File.WriteAllBytes(args[1], session.SaveImage());
+    return;
+}
+foreach (string file in args[1..])
+{
+    byte[] before = File.ReadAllBytes(file);
+    string answer;
+    try { using var session = new AuthoringSession(); session.Reopen(before); answer = "OPEN, saved again as the same bytes: " + before.AsSpan().SequenceEqual(session.SaveImage()); }
+    catch (ContractError error) { answer = error.Code; }
+    Console.WriteLine($"{Path.GetFileName(file)}: {answer}, file unchanged: {before.AsSpan().SequenceEqual(File.ReadAllBytes(file))}");
+}

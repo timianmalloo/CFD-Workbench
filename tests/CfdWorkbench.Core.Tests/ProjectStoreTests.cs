@@ -377,6 +377,7 @@ internal static class ProjectStoreTests
     private static readonly Dictionary<string, string> OldBuildFixtureOutcomes = new(StringComparer.Ordinal)
     {
         ["a3a-old-build/one-run.cfdw.json"] = "OPEN cfdw-project-2",
+        ["fr359-old-build/studio-with-wing.cfdw.json"] = "OPEN cfdw-project-2",
         ["m12b-old-build/span-drag-nudge-only.cfdw.json"] = "OPEN cfdw-project-1",
         ["m12c-old-build/fixtures/c1-section-receipt.cfdw.json"] = "OPEN cfdw-project-1",
         ["m12c-old-build/fixtures/c2-section-receipt-row.cfdw.json"] = "OPEN cfdw-project-1",

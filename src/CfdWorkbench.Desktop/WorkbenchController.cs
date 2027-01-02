@@ -373,26 +373,49 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>How often every run was told to stop: a caller with more points to solve starts none after it.</summary>
     public int CfdRunStops { get; private set; }
 
-    /// <summary>True when a Studio session record is attached to the current session (with or without a wing).</summary>
-    public bool HasStudioSession => !disposed && session.HasStudioSession;
+    /// <summary>A wing is open, or a Studio conversation that has no wing yet.</summary>
+    public bool HasOpenProject => !disposed && (Inspection is not null || session.HasStudioSession);
 
-    /// <summary>True when a wing or a Studio project is open in this workbench.</summary>
-    public bool HasOpenProject => !disposed && (Inspection is not null || NativePath is not null || session.HasStudioSession);
+    public bool PaidRequestInProgress => !disposed && Assistant.Service.PaidWorkInProgress.Count > 0;
 
-    /// <summary>True when paid model requests (design council, single consented BYOK call, or live evaluation) are running.</summary>
-    public bool PaidRequestInProgress => !disposed && Assistant.PaidRequestInProgress;
+    /// <summary>A finished council did not fit into the project: only this window has it.</summary>
+    public bool CouncilRunNotKept { get; private set; }
 
-    public Task<Assistant.PaidRequestSummary?> DescribePaidRequestsAsync() => Assistant.DescribePaidRequestsAsync();
-
-    public Task StopPaidRequestsAsync() => Assistant.StopPaidRequestsAsync();
+    /// <summary>Stores what a council gave into the open project. False when the project is full.</summary>
+    public bool KeepCouncilRun(CfdWorkbench.Core.WingDesign.WingCouncilReport report)
+    {
+        bool kept;
+        try
+        {
+            session.AppendStudioCouncilRun(CfdWorkbench.Core.Studio.StudioRecords.CreateCouncilRun(report));
+            kept = true;
+        }
+        catch (ContractError) { kept = false; }
+        CouncilRunNotKept |= !kept;
+        Notify();
+        return kept;
+    }
 
     public void NotifyProjectStateChanged()
     {
         if (!disposed) Notify();
     }
 
-    /// <summary>The open project has something a close would lose: unsaved changes, a CFD run, or paid model requests still going.</summary>
-    public bool HasWorkToLose => IsDirty || CfdRunInProgress || PaidRequestInProgress;
+    /// <summary>The open project has something a close would lose: unsaved changes, a CFD run, paid requests, or a council run it could not keep.</summary>
+    public bool HasWorkToLose => IsDirty || CfdRunInProgress || PaidRequestInProgress || CouncilRunNotKept;
+
+    private (int Runs, bool NotKept) CouncilRuns => (session.CouncilRunCount, CouncilRunNotKept);
+
+    /// <summary>A council can start and end while a file loads. Then the person is asked again, before its project goes; without somebody to ask it stays.</summary>
+    private async Task<bool> MayStillReplaceAsync((int, bool) before, Func<Task<bool>>? ask)
+    {
+        while (PaidRequestInProgress || CouncilRuns != before)
+        {
+            if (ask is null || !await ask()) return false;
+            before = CouncilRuns;
+        }
+        return true;
+    }
 
     /// <summary>CFD runs recorded in the open foil, and how many of them the last save holds.</summary>
     private int cfdRecords, savedCfdRecords, uncertainCfdRecords;
@@ -4868,8 +4891,10 @@ public sealed class WorkbenchController : IDisposable
 
     public async Task OpenExampleAsync() => await OpenFoilAsync(CfdWorkbench.Cli.Cli.ExampleBytes(), "Embedded Example");
 
-    public async Task<OpenOutcome> NewFoilAsync(CancellationToken cancellation = default)
+    /// <param name="ask">Asks the person about paid work that began while the file loaded.</param>
+    public async Task<OpenOutcome> NewFoilAsync(CancellationToken cancellation = default, Func<Task<bool>>? ask = null)
     {
+        var before = CouncilRuns;
         await CompleteGestureBeforeDocumentActionAsync(GestureEnd.New);
         long requestGen = Interlocked.Increment(ref openRequestGeneration);
         if (cancellation.IsCancellationRequested)
@@ -4889,13 +4914,16 @@ public sealed class WorkbenchController : IDisposable
             return new OpenOutcome.Failed(OpenFailure.Classify(ex, ""));
         }
 
+        if (!await MayStillReplaceAsync(before, ask)) return new OpenOutcome.Cancelled();
         return CommitPreparedFoil(requestGen, bytes, null, cancellation);
     }
 
     private readonly Func<string, bool>? fileExistsProbe;
 
-    public async Task<OpenOutcome> OpenAsync(string path, CancellationToken cancellation = default)
+    /// <param name="ask">Asks the person about paid work that began while the file loaded.</param>
+    public async Task<OpenOutcome> OpenAsync(string path, CancellationToken cancellation = default, Func<Task<bool>>? ask = null)
     {
+        var before = CouncilRuns;
         await CompleteGestureBeforeDocumentActionAsync(GestureEnd.Open);
         long requestGen = Interlocked.Increment(ref openRequestGeneration);
 
@@ -4944,7 +4972,10 @@ public sealed class WorkbenchController : IDisposable
             return new OpenOutcome.Superseded();
 
         if (isFoil)
+        {
+            if (!await MayStillReplaceAsync(before, ask)) return new OpenOutcome.Cancelled();
             return CommitPreparedFoil(requestGen, bytes, path, cancellation);
+        }
 
         var preparedSession = new AuthoringSession();
         try
@@ -4962,7 +4993,7 @@ public sealed class WorkbenchController : IDisposable
             return new OpenOutcome.Failed(OpenFailure.Classify(ex, path));
         }
 
-        if (cancellation.IsCancellationRequested)
+        if (!await MayStillReplaceAsync(before, ask) || cancellation.IsCancellationRequested)
         {
             preparedSession.Dispose();
             return new OpenOutcome.Cancelled();
@@ -5091,14 +5122,19 @@ public sealed class WorkbenchController : IDisposable
             throw new ContractError(failed.Failure.Code);
     }
 
-    public Task OpenFoilAsync(byte[] bytes, string label, CancellationToken cancellation = default) =>
-        OpenFoilCoreAsync(bytes, label, preserveCurrentProject: false, cancellation);
+    public Task OpenFoilAsync(byte[] bytes, string label, CancellationToken cancellation = default) => OpenFoilAsync(bytes, label, () => new AuthoringSession(), cancellation);
 
-    /// <summary>Seeds the first wing into the currently open project while retaining its Studio session, project ID, and file binding.</summary>
-    public Task OpenFoilInCurrentProjectAsync(byte[] bytes, string label, CancellationToken cancellation = default) =>
-        OpenFoilCoreAsync(bytes, label, preserveCurrentProject: true, cancellation);
+    /// <summary>The first wing of the open project, which keeps its identity, its conversation and its file.</summary>
+    public async Task OpenFirstWingAsync(byte[] bytes, string label, CancellationToken cancellation = default)
+    {
+        var (path, origin, disk, notKept) = (NativePath, Origin, expectedDiskSha, CouncilRunNotKept);
+        await OpenFoilAsync(bytes, label, session.ForFirstWing, cancellation);
+        CouncilRunNotKept |= notKept;
+        if (path is not null && Inspection is not null) (NativePath, Origin, expectedDiskSha, OpenedPath) = (path, origin, disk, path);
+        Notify();
+    }
 
-    private async Task OpenFoilCoreAsync(byte[] bytes, string label, bool preserveCurrentProject, CancellationToken cancellation)
+    private async Task OpenFoilAsync(byte[] bytes, string label, Func<AuthoringSession> begin, CancellationToken cancellation)
     {
         var parsed = FoilSource.Parse(bytes);
         if (!parsed.IsParsed)
@@ -5136,32 +5172,11 @@ public sealed class WorkbenchController : IDisposable
             Notify();
             return;
         }
-        string? priorNativePath = preserveCurrentProject ? NativePath : null;
-        var priorOrigin = preserveCurrentProject ? Origin : DocumentOrigin.Local;
-        string? priorDiskSha = preserveCurrentProject ? expectedDiskSha : null;
-        string? priorProjectId = preserveCurrentProject ? session.TryReadProjectId() : null;
-        var priorStudio = preserveCurrentProject ? session.ReadStudioSession() : null;
-        var next = new AuthoringSession();
-        try
-        {
-            if (preserveCurrentProject && priorProjectId is not null)
-                next.OpenIntoExistingProject(bytes, Guid.NewGuid().ToString("D"), false, priorProjectId, priorStudio);
-            else
-                next.Open(bytes, Guid.NewGuid().ToString("D"), false);
-        }
+        var next = begin();
+        try { next.Open(bytes, Guid.NewGuid().ToString("D"), false); }
         catch { next.Dispose(); throw; }
         if (!Adopt(next)) return;
-        if (preserveCurrentProject && priorNativePath is not null)
-        {
-            NativePath = priorNativePath;
-            Origin = priorOrigin;
-            expectedDiskSha = priorDiskSha;
-            OpenedPath = priorNativePath;
-        }
-        else
-        {
-            OpenedPath = label;
-        }
+        OpenedPath = label;
         UpdateEstimates();
         await RefreshAcceptedAsync(cancellation);
     }
@@ -5527,7 +5542,7 @@ public sealed class WorkbenchController : IDisposable
     {
         if (disposed || !HasOpenProject) return;
         CancelCfdRuns();
-        Assistant.CancelAllPaidRequests();
+        foreach (var work in Assistant.Service.PaidWorkInProgress) work.Stop();
         savedCfdRecords = cfdRecords;
         bool hadSection = Section is not null;
         CancelSectionAssessment();
@@ -5542,6 +5557,7 @@ public sealed class WorkbenchController : IDisposable
         store.Dispose();
         session.Dispose();
         session = new AuthoringSession();
+        CouncilRunNotKept = false;
         analysisService = new AnalysisService(session, analysisMethod, analysisBarrier, time);
         SyncProjectWaterFromSession(force: true);
         isSweeps = false;
@@ -5740,6 +5756,7 @@ public sealed class WorkbenchController : IDisposable
         store.Dispose();
         session.Dispose();
         session = next;
+        CouncilRunNotKept = false;
         analysisService = new AnalysisService(session, analysisMethod, analysisBarrier, time);
         SyncProjectWaterFromSession(force: true);
         isSweeps = false;
@@ -5750,15 +5767,8 @@ public sealed class WorkbenchController : IDisposable
         ActiveCandidateDraft = null;
         LatestLiveGpuFrame = null;
         bool hasWing = session.CurrentAcceptedId is not null;
-        if (hasWing)
-        {
-            Setup.BindSession(session);
-        }
-        else
-        {
-            try { Setup.BindSession(session); }
-            catch (ContractError err) when (err.Code == "DOC-EMPTY") { }
-        }
+        try { Setup.BindSession(session); }
+        catch (ContractError err) when (!hasWing && err.Code == "DOC-EMPTY") { }
         Sweeps.BindSession(session);
         Sweeps.SetDisplayUnits(analysisUnits);
         analysisProjectionKey = null;

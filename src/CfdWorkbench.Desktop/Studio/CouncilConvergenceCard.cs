@@ -629,8 +629,6 @@ internal sealed class CouncilConvergenceCard : Border
             root.Children.Add(Note(StudioCopy.CouncilCoiDismissalRefused, "DangerBrush", bold: true));
 
         root.Children.Add(Note(CouncilDesignReview.ModeText(report.RecordedMode())));
-        if (CfdWorkbench.Core.Assistant.CouncilModelTable.MeasuredText(report.Facts) is { } measuredCost)
-            root.Children.Add(Note(measuredCost));
         if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
             root.Children.Add(Note(reviewStatus, projection.Outcome switch
             {

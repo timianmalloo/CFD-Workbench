@@ -824,7 +824,7 @@ public sealed class ShellHost : Grid
     /// <summary>Display filename for the open foil or Studio project, or null on Start (F-22).</summary>
     public static string? DocumentDisplayName(WorkbenchController controller)
     {
-        if (controller.Inspection is null && !controller.HasOpenProject) return null;
+        if (!controller.HasOpenProject) return null;
         if (!string.IsNullOrWhiteSpace(controller.NativePath))
             return Path.GetFileName(controller.NativePath);
         if (!string.IsNullOrWhiteSpace(controller.OpenedPath))
@@ -845,7 +845,7 @@ public sealed class ShellHost : Grid
         ModelView.StartCardView.ShowOpening("new foil", ModelView.StartCardView.StartNewButton);
         try
         {
-            var outcome = await Controller.NewFoilAsync(cancellation.Token);
+            var outcome = await Controller.NewFoilAsync(cancellation.Token, ConfirmReplaceAsync);
             HandleOpenOutcome(outcome, "new foil", recordRecent: false);
         }
         finally { opening = null; }
@@ -860,7 +860,7 @@ public sealed class ShellHost : Grid
         ModelView.StartCardView.ShowOpening(System.IO.Path.GetFileName(path), origin);
         try
         {
-            var outcome = await Controller.OpenAsync(path, cancellation.Token);
+            var outcome = await Controller.OpenAsync(path, cancellation.Token, ConfirmReplaceAsync);
             HandleOpenOutcome(outcome, path, fromRecent: fromRecent);
         }
         finally { opening = null; }
@@ -902,7 +902,7 @@ public sealed class ShellHost : Grid
                 ModelView.StartCardView.HideOpening();
                 bool hasFoil = Controller.Inspection is not null;
                 ModelView.ShowFoilOpen(hasFoil);
-                if (!hasFoil && Controller.HasStudioSession && !IsStudioActive)
+                if (!hasFoil && Controller.HasOpenProject && !IsStudioActive)
                     SetStudioMode(true, announce: false);
                 RefreshPanes();
                 if (hasFoil) FocusModelWhenReady();
@@ -2800,7 +2800,7 @@ public sealed class ShellHost : Grid
         var seeded = CfdWorkbench.Core.WingDesign.WingfoilOutlineCatalog.SeedFromPreset(preset, existing);
         if (Controller.Inspection is null)
         {
-            await Controller.OpenFoilInCurrentProjectAsync(seeded.FoilDslBytes, preset.Id);
+            await Controller.OpenFirstWingAsync(seeded.FoilDslBytes, preset.Id);
             Report(new StatusReport($"Loaded planform outline {preset.DisplayName}."));
             return;
         }

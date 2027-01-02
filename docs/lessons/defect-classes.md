@@ -5377,7 +5377,18 @@ checks every retained size against its log and matches each trace mesh to its wa
 
 ## 2027-01-02 · PAID-WORK-OUTSIDE-DOCUMENT-GATE
 
-- **Class.** Document lifecycle gates (dirty title, Save/Close menu enablement, save/reopen validation, and close/replace confirmation) assume work exists only after a primary domain artifact (an accepted wing) is created, leaving pre-artifact paid or authored Studio work unable to save and silently lost on close or project switch.
-- **Sweep.** `WorkbenchController` (`HasWorkToLose`, `IsDirty`, `SaveAsync`, `OpenAsync`, `Adopt`, `CloseFoil`), `AuthoringSession` (`NativeProject.Read`, `NativeProject.Check`, `ReopenCore`), `MainWindow` (`MayReplaceAsync`, `RefreshReadOnlyChrome`, `SaveWithPickerCoreAsync`), `ShellHost` (`CloseFoilAsync`, `DocumentDisplayName`, `HandleOpenOutcome`), `NativeMenuBuilder` (`file.save`, `file.save-as`, `file.close`), and `StudioWorkspaceView` (`ApproveCouncilConsentAsync`, `PersistFoilReqVersion`, `RestoreSession`).
-- **Derive.** Gate close/replace on the union of dirty document state, running solver jobs, and active paid model requests (`AssistantService` / `AssistantRuntimeHub`), with `'Keep it running'` as the focused default and `Guarded` save error handling so disk failures never abort or close silently. Admit wingless `Envelope.Studio` projects (including `StudioCouncilRunRecord` drafts, decisions, receipts, and costs) through the existing `ProjectStore`, keeping unchanged old projects byte-for-byte identical.
-- **Prevent.** `Fr359_Core_WinglessCouncilProject_RoundTripsAndOldProjectsStayByteIdentical` and `Fr359_Desktop_1..6` in `Fr359CouncilPersistenceAndCloseTests.cs` fail if closing/switching while paid requests run omits the plain-words cost/outcome guard, if wingless council runs fail to save/reopen or mark title/close dirty, if cancellation drops paid Stage 1 drafts, if disk I/O failures lose memory or close the window, or if two windows on one project overwrite without conflict detection.
+- **Class.** The gates of a document (title, Save, close question) ask about its main content alone, so paid work that comes before it, or
+  that ends at an awkward moment, is lost without a word.
+- **Sweep.** Every way out of a project: window, Close, New, Open, Recent, example. Every moment of a run: before the question, while a
+  file loads, while a save is on its way to the disk, after the project is gone. Each place that catches a refusal of the store.
+- **Derive.** A question answers for what was there when it was asked; what began since is asked about again before the project goes. A
+  reply belongs to a project by its identity. Saved means that the saved image holds it. A full project says so.
+- **Prevent.** `Fr359_Core_*` and `Fr359_Desktop_1` to `_11`.
+
+## 2027-01-02 · STORED-VERDICT-TRUSTED
+
+- **Class.** What a file holds of an earlier run is put back as live state: its verdict opens a button, its command is run, its drafts are
+  tied to the brief of now. A hash inside the same file proves nothing, because who writes the file also writes the hash.
+- **Sweep.** `StudioWorkspaceView.Session.cs`: the restored transcript holds text, and the stored brief is read by the parser for its
+  numbers only. The restored council card was the one place.
+- **Prevent.** A stored run is shown by `PastCouncilRun`, which has no button. `Fr359_Desktop_2` and `Fr359_Core_HostileFile_IsTextOnly`.

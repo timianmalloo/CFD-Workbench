@@ -1,12 +1,15 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.CfdRun;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -861,46 +864,51 @@ public static class StudioCopy
 
     public const string LocalSweepLabel = "Run local polar sweep \u2192"; // COPY-1919
 
-    // ---------------------------------------------------------------- Paid-request close guard & wingless Studio project persistence (COPY-2935..2942)
+    // ---------------------------------------------------------------- FR-359: paid work at a close, and council runs that the project keeps
 
     public const string StopPaidRequestsTitle = "Paid model requests are running"; // COPY-2935
-
-    public static string PaidCouncilRunningLine(int seatCount) =>
-        string.Create(CultureInfo.InvariantCulture, $"The design council is running ({seatCount} {(seatCount == 1 ? "model" : "models")}).");
-
-    public static string PaidSingleRequestRunningLine(string providerName, string modelId) =>
-        $"A paid model request to {providerName} ({modelId}) is running.";
-
-    public static string PaidEvaluationRunningLine(string providerName, string modelId) =>
-        $"A live model evaluation on {providerName} ({modelId}) is running.";
-
-    public static string PaidRequestsCostSoFarLine(decimal settledDollars, bool settledIsAtMost, decimal inFlightReservedDollars, bool hasUnpricedInFlight)
-    {
-        string measured = CfdWorkbench.Core.Assistant.CouncilModelTable.Measured(settledDollars, settledIsAtMost);
-        if (settledDollars > 0m && inFlightReservedDollars > 0m)
-        {
-            string reserved = CfdWorkbench.Core.Assistant.CouncilModelTable.DollarsUp(inFlightReservedDollars);
-            return $"Cost so far: {measured} for completed replies, plus up to {reserved} for requests already sent, at list prices.";
-        }
-        if (settledDollars > 0m)
-            return $"Cost so far: {measured} at list prices.";
-        if (inFlightReservedDollars > 0m)
-        {
-            string reserved = CfdWorkbench.Core.Assistant.CouncilModelTable.DollarsUp(inFlightReservedDollars);
-            return $"Cost so far: $0.00 completed, with up to {reserved} in flight at list prices.";
-        }
-        if (hasUnpricedInFlight)
-            return "Cost so far: $0.00 completed; the price of the active model is not on file.";
-        return "Cost so far: $0.00 completed.";
-    }
-
-    public static string StopPaidRequestsBody(string whatRuns, string costSoFar) =>
-        $"{whatRuns} {costSoFar} If you stop now, no new requests are sent, requests already sent may still be billed by the provider, and completed results stay in this project so you can save them. Choose Keep it running to leave this project open."; // COPY-2936
-
+    public static string StopPaidRequestsBody(string runsAndCost) =>
+        $"{runsAndCost} If you stop now, no new request is sent. A request that is already sent may still be billed. What came back until now stays in this project, and you can save it."; // COPY-2936
     public const string StopPaidRequestsButton = "Stop requests"; // COPY-2937
     public const string KeepPaidRequestsRunningButton = "Keep it running"; // COPY-2938
-    public const string StoppingPaidRequestsStatus = "Stopping model requests and keeping completed results\u2026"; // COPY-2939
+    public const string StoppingPaidRequestsStatus = "Stopping the model requests. What came back is kept\u2026"; // COPY-2939
     public const string UntitledProjectTitle = "Untitled project"; // COPY-2940
     public const string UnsavedProjectTitle = "Unsaved project changes"; // COPY-2941
     public const string UnsavedProjectBody = "Save this project before closing or opening another file?"; // COPY-2942
+
+    /// <summary>COPY-2943.</summary>
+    public static string PaidWorkRuns(PaidWork work)
+    {
+        string model = $"{AssistantCopy.ProviderDisplayName(work.Provider)} ({work.ModelId})";
+        return work.Kind switch
+        {
+            PaidWorkKind.Council => $"The design council is running with {work.Models} {(work.Models == 1 ? "model" : "models")}.",
+            PaidWorkKind.Evaluation => $"A live evaluation of {model} is running.",
+            _ => $"A request to {model} is running."
+        };
+    }
+
+    /// <summary>COPY-2944. What has no reported usage yet is a most, and a model without a price is named as such.</summary>
+    public static string PaidWorkCost(PaidCost cost)
+    {
+        if (cost.Sent == 0) return "No request was sent yet.";
+        string sent = string.Create(CultureInfo.InvariantCulture, $"Cost so far, for {cost.Sent} {(cost.Sent == 1 ? "request" : "requests")} sent: ");
+        string open = cost.Open > 0 ? $", and up to {CouncilModelTable.DollarsUp(cost.Open)} more for those without a final cost" : "";
+        string unpriced = cost.Unpriced > 0 ? string.Create(CultureInfo.InvariantCulture, $" The price of {cost.Unpriced} of them is not on file.") : "";
+        return $"{sent}{CouncilModelTable.Measured(cost.Measured, cost.MeasuredIsAtMost)} by reported usage{open}, at list prices.{unpriced}";
+    }
+
+    public const string CouncilOfOtherProject = "A council ended after its project was closed. Nothing of it was written into this project."; // COPY-2945
+    public const string CouncilRunNotKept = "This council run does not fit into the project file, which is at its size limit. It is only in this window. Copy what you need before you close the project, or start a new project for the next run."; // COPY-2946
+    public const string CouncilRunNotKeptTitle = "A council run is not in the project"; // COPY-2947
+    public const string CouncilRunNotKeptLeave = "Close without it"; // COPY-2948
+    public const string CouncilRunNotKeptStay = "Keep it open"; // COPY-2949
+
+    public static string PastRunHeader(DateTimeOffset recorded) =>
+        string.Create(CultureInfo.InvariantCulture, $"Past council run, {recorded.ToLocalTime():yyyy-MM-dd HH:mm}"); // COPY-2977
+    public const string PastRunNote = "This is what the project file holds of an earlier council. Workbench did not check it again. Nothing here is applied or sent."; // COPY-2978
+    public static string PastRunSays(string cost) => "The file says: " + cost; // COPY-2979
+    public const string PastRunDraft = "Read the FoilDSL draft"; // COPY-2980
+    public const string PastRunSaid = "What the models and the checks said then"; // COPY-2981
+    public const string PastRunUnreadable = "This council run cannot be read. The file still holds it as it is."; // COPY-2982
 }

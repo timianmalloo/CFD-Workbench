@@ -1918,14 +1918,27 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
 | COPY-2933 | Notes — proposed — m1, 2027-01-02 (FR-374, FR-375: the qualification column of Plotted values; `StudioCopy.cs`) |
 | COPY-2934 | The mesh is not proven. — proposed — j26-merge, 2027-01-02 (the card of an SU2 run whose meshed wing is not the drawing; `MeshCard.cs`) |
-| COPY-2935 | Paid model requests are running — proposed — fr359, 2027-01-02 (close/replace modal title when paid council, BYOK, or live-evaluation requests are in flight; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2936 | `{whatRuns} {costSoFar}` If you stop now, no new requests are sent, requests already sent may still be billed by the provider, and completed results stay in this project so you can save them. Choose Keep it running to leave this project open. — proposed — fr359, 2027-01-02 (close/replace modal body naming what runs, cost until now, and what happens on stop vs keep; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2937 | Stop requests — proposed — fr359, 2027-01-02 (explicit stop action on paid-requests close modal; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2938 | Keep it running — proposed — fr359, 2027-01-02 (focused default/cancel safe action on paid-requests close modal; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2939 | Stopping model requests and keeping completed results… — proposed — fr359, 2027-01-02 (status strip line while active paid requests stop; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2940 | Untitled project — proposed — fr359, 2027-01-02 (window title stem for an unsaved wingless Studio project; `StudioCopy.cs`, `ShellHost.cs`) |
-| COPY-2941 | Unsaved project changes — proposed — fr359, 2027-01-02 (unsaved modal title for a wingless Studio project; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
-| COPY-2942 | Save this project before closing or opening another file? — proposed — fr359, 2027-01-02 (unsaved modal body for a wingless Studio project; `StudioCopy.cs`, `MainWindow.axaml.cs`) |
+| COPY-2935 | Paid model requests are running — proposed — fr359, 2027-01-02 (title of the question at a close or a change of project; `StudioCopy.cs`) |
+| COPY-2936 | `{COPY-2943}` `{COPY-2944}` If you stop now, no new request is sent. A request that is already sent may still be billed. What came back until now stays in this project, and you can save it. — proposed — fr359, 2027-01-02 (body of that question; `StudioCopy.cs`) |
+| COPY-2937 | Stop requests — proposed — fr359, 2027-01-02 (its first answer; `StudioCopy.cs`) |
+| COPY-2938 | Keep it running — proposed — fr359, 2027-01-02 (its safe answer, which has the focus; `StudioCopy.cs`) |
+| COPY-2939 | Stopping the model requests. What came back is kept… — proposed — fr359, 2027-01-02 (status line while they stop; `StudioCopy.cs`) |
+| COPY-2940 | Untitled project — proposed — fr359, 2027-01-02 (window title of an unsaved project without a wing; `StudioCopy.cs`) |
+| COPY-2941 | Unsaved project changes — proposed — fr359, 2027-01-02 (title of the unsaved question without a wing; `StudioCopy.cs`) |
+| COPY-2942 | Save this project before closing or opening another file? — proposed — fr359, 2027-01-02 (body of the unsaved question without a wing; `StudioCopy.cs`) |
+| COPY-2943 | The design council is running with {n} models. / A live evaluation of {provider} ({model}) is running. / A request to {provider} ({model}) is running. — proposed — fr359, 2027-01-02 (what runs; one sentence for each; `StudioCopy.cs`) |
+| COPY-2944 | Cost so far, for {n} requests sent: {measured} by reported usage, and up to {most} more for those without a final cost, at list prices. The price of {k} of them is not on file. / No request was sent yet. — proposed — fr359, 2027-01-02 (this window alone; a part without a value is left out; `StudioCopy.cs`) |
+| COPY-2945 | A council ended after its project was closed. Nothing of it was written into this project. — proposed — fr359, 2027-01-02 (status line; `StudioCopy.cs`) |
+| COPY-2946 | This council run does not fit into the project file, which is at its size limit. It is only in this window. Copy what you need before you close the project, or start a new project for the next run. — proposed — fr359, 2027-01-02 (the receipt of the run, and the body of the question at a close; `StudioCopy.cs`) |
+| COPY-2947 | A council run is not in the project — proposed — fr359, 2027-01-02 (title of that question; `StudioCopy.cs`) |
+| COPY-2948 | Close without it — proposed — fr359, 2027-01-02 (its first answer; `StudioCopy.cs`) |
+| COPY-2949 | Keep it open — proposed — fr359, 2027-01-02 (its safe answer, which has the focus; `StudioCopy.cs`) |
+| COPY-2977 | Past council run, {yyyy-MM-dd HH:mm} — proposed — fr359, 2027-01-02 (heading of a run that came out of the project file; `PastCouncilRun.cs`) |
+| COPY-2978 | This is what the project file holds of an earlier council. Workbench did not check it again. Nothing here is applied or sent. — proposed — fr359, 2027-01-02 (first line of a past run; `PastCouncilRun.cs`) |
+| COPY-2979 | The file says: {cost line of the run} — proposed — fr359, 2027-01-02 (cost of a past run; `PastCouncilRun.cs`) |
+| COPY-2980 | Read the FoilDSL draft — proposed — fr359, 2027-01-02 (heading over the source of a draft; `PastCouncilRun.cs`) |
+| COPY-2981 | What the models and the checks said then — proposed — fr359, 2027-01-02 (heading over the record of a past run; `PastCouncilRun.cs`) |
+| COPY-2982 | This council run cannot be read. The file still holds it as it is. — proposed — fr359, 2027-01-02 (a past run whose text is no report; `PastCouncilRun.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

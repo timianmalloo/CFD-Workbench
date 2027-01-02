@@ -66,6 +66,266 @@ public static class Fr359CouncilPersistenceAndCloseTests
         DesktopChecks.Check(
             "Fr359_Desktop_6_TwoWindowsOnOneProject_ConflictRefusalLosesNothingInMemory_AndSaveAsSucceeds",
             CheckTwoWindowsOnOneProject);
+        DesktopChecks.Check("Fr359_Desktop_7_CouncilWhileAFileLoads_IsAskedAbout_AndNeverWritesIntoTheOther", CheckCouncilWhileLoading);
+        DesktopChecks.Check("Fr359_Desktop_8_ReplyDuringASave_StaysUnsaved", CheckReplyDuringSave);
+        DesktopChecks.Check("Fr359_Desktop_9_RunThatDoesNotFit_IsSaid_AndAskedAboutAtTheClose", CheckRunThatDoesNotFit);
+        DesktopChecks.Check("Fr359_Desktop_10_LiveEvaluation_CostCountsEachRequestSent", CheckEvaluationCost);
+        DesktopChecks.Check("Fr359_Desktop_11_ProjectWithAWing_KeepsTheAnswersAsTheyCame", CheckProjectWithAWing);
+    }
+
+    /// <summary>Ruling 472: a project with a wing kept a summary of a council alone. It keeps the answers as they came, in the same form.</summary>
+    private static void CheckProjectWithAWing()
+    {
+        string dir = TestTemp.NewDirectory("fr359-winged-"), path = Path.Combine(dir, "winged.cfdw");
+        const string commentary = "The outer panel washes out toward the tip.";
+        string draft, surface;
+        var ctrl = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        var win = new MainWindow(null, ctrl, startInStudio: true) { Width = 1280, Height = 800 };
+        win.Show();
+        Settle(win);
+        try
+        {
+            StudioWingCouncilTests.SeedThreeEvaluatedProviders(ctrl.Assistant);
+            Pump(ctrl.OpenExampleAsync());
+            StudioDesktopTests.WaitIdle(ctrl, win.StudioView);
+            surface = ctrl.Inspection!.Authored.Binding.SurfaceHash!;
+            Pump(win.StudioView.ExecuteCommandAsync("/wing brief Design a surf wing for an 85 kg rider, speeds 10 to 22 kn, span 980 mm, area 1020 cm2."));
+            Settle(win);
+            var pair = GenerateCandidatePair(win.StudioView.ActiveWingBrief!);
+            draft = Encoding.UTF8.GetString(pair.PickBytes);
+            win.StudioView.MultiModelRigorCouncil = new ScriptedWinglessCouncil(pair, nativeMode: true, modelAnswer: commentary, measuredCostDollars: 0.64m);
+            Pump(win.StudioView.ExecuteCommandAsync("/wing council --seed 42"));
+            Settle(win);
+            Click(win.StudioView.GetLogicalDescendants().OfType<CouncilConsentCard>().Single().ApproveButton);
+            Pump(win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask);
+            StudioDesktopTests.WaitIdle(ctrl, win.StudioView);
+            Require(ctrl.ActiveSession.CouncilRunCount == 1 && ctrl.IsDirty, "The run must be in the project and unsaved.");
+            Pump(win.SaveToAsync(path));
+            Require(NativeProject.FormatOf(File.ReadAllBytes(path)) == "cfdw-project-2", "A project with a wing keeps its form.");
+        }
+        finally
+        {
+            ForceClose(win);
+            ctrl.Dispose();
+        }
+        var again = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        var window = new MainWindow(null, again, startInStudio: true) { Width = 1280, Height = 800 };
+        window.Show();
+        Settle(window);
+        try
+        {
+            Pump(window.Shell.OpenFileAsync(path));
+            window.Shell.SetStudioMode(true, announce: false);
+            StudioDesktopTests.WaitIdle(again, window.StudioView);
+            string past = PastRunText(window);
+            Require(past.Contains(commentary, StringComparison.Ordinal) && past.Contains(draft, StringComparison.Ordinal) && past.Contains("Measured cost: $0.64", StringComparison.Ordinal),
+                $"The answer, the draft and the cost must come back whole:\n{past}");
+            Require(window.StudioView.ActiveWingCouncil is null && again.Inspection!.Authored.Binding.SurfaceHash == surface && !again.IsDirty, "Reading a past run changes nothing.");
+        }
+        finally
+        {
+            ForceClose(window);
+            again.Dispose();
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>A window with a compiled brief, no wing, and a council whose second stage waits. Approve starts it.</summary>
+    private static (WorkbenchController Ctrl, MainWindow Win, GatedPaidCouncilEngine Council) Briefed(Func<AuthoringSession, IProjectStore>? store = null)
+    {
+        var ctrl = new WorkbenchController(storeFactory: store) { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        var win = new MainWindow(null, ctrl, startInStudio: true) { Width = 1280, Height = 800 };
+        win.Show();
+        Settle(win);
+        StudioWingCouncilTests.SeedThreeEvaluatedProviders(ctrl.Assistant);
+        var council = new GatedPaidCouncilEngine(ctrl.Assistant);
+        win.StudioView.MultiModelRigorCouncil = council;
+        Pump(win.StudioView.ExecuteCommandAsync(
+            "/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060"));
+        Settle(win);
+        council.ConfigureCandidates(win.StudioView.ActiveWingBrief!);
+        Pump(win.StudioView.ExecuteCommandAsync("/wing council --seed 42"));
+        Settle(win);
+        return (ctrl, win, council);
+    }
+
+    private static void Approve(MainWindow win, GatedPaidCouncilEngine council)
+    {
+        Click(win.StudioView.GetLogicalDescendants().OfType<CouncilConsentCard>().Single().ApproveButton);
+        Pump(council.Stage2InFlight.Task);
+        Settle(win);
+    }
+
+    private static void CheckCouncilWhileLoading()
+    {
+        string dir = TestTemp.NewDirectory("fr359-loading-"), other = Path.Combine(dir, "other.cfdw");
+        using (var session = new AuthoringSession())
+        {
+            session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), true);
+            File.WriteAllBytes(other, session.SaveImage());
+        }
+        // The council runs when the file is there, or it has ended by then. Both are new since the person answered.
+        foreach (bool ended in new[] { false, true })
+        {
+            var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var (ctrl, win, council) = Briefed(active => new SlowStore(new ProjectStore(active), read.Task, Task.CompletedTask));
+            try
+            {
+                int asked = 0;
+                string id = ctrl.ActiveSession.ProjectId;
+                win.ConfirmUnsavedOverride = () => Task.FromResult(asked++ == 0 ? "Discard" : "Cancel");
+                var open = win.Shell.OpenFileAsync(other);
+                Settle(win);
+                Approve(win, council);
+                if (ended)
+                {
+                    council.ReleaseStage2.TrySetResult(true);
+                    Pump(win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask);
+                }
+                read.SetResult();
+                if (!ended)
+                {
+                    var modal = WaitForSingleModal(win, "a council that began while the file loaded");
+                    AssertPaidGuardCopy(modal, ModalTitleAndBody(modal), "$0.42", "council");
+                    Click(SafeDefaultButton(modal));
+                    WaitForModalClosed(win);
+                }
+                Pump(open);
+                StudioDesktopTests.WaitIdle(ctrl, win.StudioView);
+                Require(asked == (ended ? 2 : 1), $"The unsaved question came {asked} times (ended={ended}).");
+                Require(ctrl.Inspection is null && ctrl.ActiveSession.ProjectId == id, $"The asking project must stay open (ended={ended}).");
+                council.ReleaseStage2.TrySetResult(true);
+                Pump(win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask);
+                Settle(win);
+                Require(ctrl.ActiveSession.ProjectId == id && ctrl.ActiveSession.CouncilRunCount == 1, "The reply belongs to the project that asked.");
+            }
+            finally
+            {
+                council.ReleaseStage2.TrySetResult(true);
+                ForceClose(win);
+                ctrl.Dispose();
+            }
+        }
+        // A project that goes without a question takes no reply of another.
+        {
+            var (ctrl, win, council) = Briefed();
+            try
+            {
+                Approve(win, council);
+                var run = win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask;
+                ctrl.CloseFoil();
+                council.ReleaseStage2.TrySetResult(true);
+                Pump(run);
+                Settle(win);
+                Require(ctrl.ActiveSession.CouncilRunCount == 0 && win.StudioView.ActiveWingCouncil is null, "A reply went into a project that did not ask.");
+            }
+            finally
+            {
+                ForceClose(win);
+                ctrl.Dispose();
+            }
+        }
+        Directory.Delete(dir, true);
+    }
+
+    private static void CheckReplyDuringSave()
+    {
+        string dir = TestTemp.NewDirectory("fr359-save-"), path = Path.Combine(dir, "mine.cfdw");
+        var write = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (ctrl, win, council) = Briefed(active => new SlowStore(new ProjectStore(active), Task.CompletedTask, write.Task));
+        try
+        {
+            Approve(win, council);
+            var save = ctrl.SaveAsync(path);
+            council.ReleaseStage2.TrySetResult(true);
+            Pump(win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask);
+            write.SetResult();
+            Require(PumpResult(save).Code == "OK", "The save of the older image must succeed.");
+            Settle(win);
+            Require(ctrl.ActiveSession.CouncilRunCount == 1 && ctrl.IsDirty && (win.Title ?? "").Contains('•'),
+                $"A reply that the saved image does not hold is unsaved (dirty={ctrl.IsDirty}, title '{win.Title}').");
+        }
+        finally
+        {
+            ForceClose(win);
+            ctrl.Dispose();
+            Directory.Delete(dir, true);
+        }
+    }
+
+    private static void CheckRunThatDoesNotFit()
+    {
+        var (ctrl, win, council) = Briefed();
+        try
+        {
+            Approve(win, council);
+            typeof(AuthoringSession).GetField("envelopeCap", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ctrl.ActiveSession, 1_000);
+            council.ReleaseStage2.TrySetResult(true);
+            Pump(win.StudioView.ActiveCouncilRunTask ?? Task.CompletedTask);
+            Settle(win);
+            Require(ctrl.CouncilRunNotKept && ctrl.ActiveSession.CouncilRunCount == 0, "The run must be refused for its size.");
+            Require(CollectCardText(win.StudioView).Contains(StudioCopy.CouncilRunNotKept, StringComparison.Ordinal), "The refusal must be said in the transcript.");
+            win.Close();
+            var modal = WaitForSingleModal(win, "close with a run that the project does not hold");
+            Require(ModalTitleAndBody(modal).Contains(StudioCopy.CouncilRunNotKeptTitle, StringComparison.Ordinal) &&
+                    SafeDefaultButton(modal).Content as string == StudioCopy.CouncilRunNotKeptStay, $"Wrong question: {ModalTitleAndBody(modal)}");
+            Click(SafeDefaultButton(modal));
+            WaitForModalClosed(win);
+            StudioDesktopTests.WaitIdle(ctrl, win.StudioView);
+            Require(win.IsVisible, "The safe answer keeps the window.");
+        }
+        finally
+        {
+            council.ReleaseStage2.TrySetResult(true);
+            ForceClose(win);
+            ctrl.Dispose();
+        }
+    }
+
+    private static void CheckEvaluationCost()
+    {
+        using var server = new GatedLoopbackLlmServer(answeredAtOnce: 2);
+        var hub = new AssistantRuntimeHub();
+        try
+        {
+            ConfigureEvaluatedLoopbackProvider(hub, server.EndpointUrl);
+            var run = hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: null);
+            Pump(server.RequestArrived.Task);
+            string text = hub.DescribePaidWork() ?? "";
+            Require(text.Contains("for 3 requests sent", StringComparison.Ordinal) && text.Contains("more for those without a final cost", StringComparison.Ordinal),
+                $"Two answered requests and one that is out are three: {text}");
+            var cost = hub.Service.PaidWorkInProgress.Single().Cost;
+            Require(cost is { Sent: 3, Measured: > 0, Open: > 0 }, $"Wrong cost: {cost}");
+            Pump(hub.StopPaidWorkAsync());
+            Pump(run);
+            Require(hub.DescribePaidWork() is null, "A stopped evaluation costs nothing more.");
+        }
+        finally { hub.Dispose(); }
+    }
+
+    private sealed class SlowStore(IProjectStore inner, Task read, Task write) : IProjectStore
+    {
+        public async Task<ReadResult> ReadAsync(string path, CancellationToken cancellation = default)
+        {
+            await read;
+            return await inner.ReadAsync(path, cancellation);
+        }
+
+        public async Task<SaveResult> SaveAsync(string path, SaveRequest request, CancellationToken cancellation = default)
+        {
+            await write;
+            return await inner.SaveAsync(path, request, cancellation);
+        }
+
+        public void Dispose() => inner.Dispose();
+    }
+
+    private static string PastRunText(MainWindow win)
+    {
+        var past = win.StudioView.GetLogicalDescendants().OfType<PastCouncilRun>().Single();
+        past.IsExpanded = true;
+        Settle(win);
+        return string.Join("\n", past.GetLogicalDescendants().OfType<TextBox>().Select(b => b.Text).Prepend(CollectCardText(past)));
     }
 
     // ---------------------------------------------------------------- 1. Paid requests running guard
@@ -80,7 +340,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
         var window = new MainWindow(null, controller, startInStudio: true) { Width = 1280, Height = 800 };
         window.Show();
         Settle(window);
-        var gatedCouncil = new GatedPaidCouncilEngine(controller.Assistant.SettingsStore);
+        var gatedCouncil = new GatedPaidCouncilEngine(controller.Assistant);
         try
         {
             StudioWingCouncilTests.SeedThreeEvaluatedProviders(controller.Assistant);
@@ -242,8 +502,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
 
                     Require(ctrl.Inspection is null, "NativeSource council review must not auto-promote a wing.");
                     var liveCard = win.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Single();
-                    Require(CollectCardText(liveCard).Contains("Measured cost: $0.64", StringComparison.Ordinal),
-                        $"Live CouncilConvergenceCard must render measured cost ($0.64):\n{CollectCardText(liveCard)}");
+                    Require(liveCard.GetLogicalDescendants().OfType<TextBox>().Any(b => b.Text == modelCommentary), "The live card lost the answer.");
 
                     win.PickSavePathOverride = () => Task.FromResult<string?>(nativePath);
                     ExecuteNativeMenu(win, "Save");
@@ -274,26 +533,13 @@ public static class Fr359CouncilPersistenceAndCloseTests
 
                     var persisted = ctrl2.ActiveSession.ReadStudioSession()
                         ?? throw new InvalidOperationException("StudioSessionRecord missing on reopen.");
-                    Require(persisted.FoilReqs.Count > 0, "FoilReq brief version must be saved even without a wing.");
                     Require((persisted.Decisions?.Count ?? 0) >= 1, "Council decision must be saved and restored.");
 
-                    var restoredCard = win2.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().SingleOrDefault()
-                        ?? throw new InvalidOperationException("CouncilConvergenceCard was not restored on reopen.");
-                    string cardText = CollectCardText(restoredCard);
-                    Require(cardText.Contains("Measured cost: $0.64", StringComparison.Ordinal),
-                        $"Restored card lost measured cost:\n{cardText}");
-                    var answerBox = restoredCard.GetLogicalDescendants().OfType<TextBox>()
-                        .SingleOrDefault(b => b.Name == "CouncilModelAnswer1");
-                    var draftBox = restoredCard.GetLogicalDescendants().OfType<TextBox>()
-                        .SingleOrDefault(b => b.Name == "CouncilDraftSource1");
-                    var assessBlock = restoredCard.GetLogicalDescendants().OfType<TextBlock>()
-                        .SingleOrDefault(b => b.Name == "CouncilLocalAssessment1");
-                    Require(answerBox?.Text == modelCommentary,
-                        $"Restored model answer mismatch: '{answerBox?.Text}'");
-                    Require(draftBox?.Text == draftSourceText,
-                        "Restored FoilDSL draft source did not round-trip intact.");
-                    Require(assessBlock?.Text?.Contains("Workbench assessment", StringComparison.Ordinal) == true,
-                        $"Restored local assessment receipt missing: '{assessBlock?.Text}'");
+                    string past = PastRunText(win2);
+                    Require(past.Contains("The file says: Measured cost: $0.64", StringComparison.Ordinal) && past.Contains(StudioCopy.PastRunNote, StringComparison.Ordinal),
+                        $"The past run must show its cost as a word of the file:\n{past}");
+                    Require(past.Contains(modelCommentary, StringComparison.Ordinal) && past.Contains(draftSourceText, StringComparison.Ordinal),
+                        $"The answer and the draft must come back whole:\n{past}");
                 }
                 finally
                 {
@@ -339,6 +585,13 @@ public static class Fr359CouncilPersistenceAndCloseTests
                     Pump(win.SaveToAsync(legacyStructuredPath));
                     Require(File.Exists(structuredPath) && File.Exists(legacyStructuredPath) && !ctrl.IsDirty,
                         "Both .cfdw and .cfdw.json wingless structured council saves must succeed.");
+
+                    string id = ctrl.ActiveSession.ProjectId, file = ctrl.NativePath!;
+                    var promote = PumpResult(win.StudioView.ExecuteCommandAsync("/wing promote beta-r1"));
+                    StudioDesktopTests.WaitIdle(ctrl, win.StudioView);
+                    Require(promote.Succeeded && ctrl.Inspection?.Authored.Binding.SurfaceHash == expectedPickHash, $"Promoting the live pick failed: {promote}");
+                    Require(ctrl.ActiveSession.ProjectId == id && ctrl.NativePath == file && ctrl.ActiveSession.CouncilRunCount == 1 && ctrl.IsDirty,
+                        "The first wing must keep the project, its file and its council run.");
                 }
                 finally
                 {
@@ -360,32 +613,17 @@ public static class Fr359CouncilPersistenceAndCloseTests
                     StudioDesktopTests.WaitIdle(ctrlR, winR.StudioView);
 
                     Require(ctrlR.Inspection is null && !ctrlR.IsDirty, $"Reopened {Path.GetFileName(pathToOpen)} must be wingless and clean.");
-                    var card = winR.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().SingleOrDefault()
-                        ?? throw new InvalidOperationException($"CouncilConvergenceCard missing on reopen of {Path.GetFileName(pathToOpen)}");
-                    string text = CollectCardText(card);
-                    Require(text.Contains(StudioCopy.CouncilPickLabel, StringComparison.Ordinal) &&
-                            text.Contains(StudioCopy.CouncilRunnerUpLabel, StringComparison.Ordinal) &&
-                            text.Contains(StudioCopy.CouncilRuledOutLabel, StringComparison.Ordinal) &&
-                            text.Contains("Measured cost: $0.58", StringComparison.Ordinal),
-                        $"Restored structured CouncilConvergenceCard missing pick/runner-up/ruled-out/cost:\n{text}");
-
-                    var pane = winR.StudioView.GetLogicalDescendants().OfType<WingCandidatePane>().SingleOrDefault()
-                        ?? throw new InvalidOperationException("WingCandidatePane was not restored for structured council run.");
-                    Pump(pane.PreviewReady);
-                    Settle(winR);
-                    Require(pane.Promote.IsEnabled, "Restored feasible council pick must be promotable after reopen.");
-
-                    if (string.Equals(pathToOpen, structuredPath, StringComparison.Ordinal))
-                    {
-                        var promote = PumpResult(winR.StudioView.ExecuteCommandAsync("/wing promote beta-r1"));
-                        StudioDesktopTests.WaitIdle(ctrlR, winR.StudioView);
-                        Require(promote.Succeeded && ctrlR.Inspection?.Authored.Binding.SurfaceHash == expectedPickHash,
-                            $"Promoting restored council pick failed: {promote}");
-                        Require(string.Equals(ctrlR.NativePath, structuredPath, StringComparison.Ordinal) && ctrlR.IsDirty,
-                            $"Promoting first wing into reopened project must preserve NativePath ('{ctrlR.NativePath}') and mark IsDirty.");
-                        ExecuteNativeMenu(winR, "Save");
-                        WaitForCondition(winR, () => !ctrlR.IsDirty, "in-place Save after promoting wing into reopened wingless project");
-                    }
+                    string past = PastRunText(winR);
+                    Require(past.Contains("Measured cost: $0.58", StringComparison.Ordinal) &&
+                            winR.StudioView.GetLogicalDescendants().OfType<TextBox>().Count(b => b.Name == "PastRunDraft" && FoilSource.Parse(Encoding.UTF8.GetBytes(b.Text ?? "")).IsParsed) >= 2,
+                        $"The past run must show its cost and its drafts:\n{past}");
+                    // What the file calls a pick is no pick here: no table, no promotion, no button that runs something.
+                    Require(winR.StudioView.ActiveWingCouncil is null && winR.StudioView.ActiveWingGoalSeek is null &&
+                            !winR.StudioView.GetLogicalDescendants().OfType<WingCandidatePane>().Any() &&
+                            !winR.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Any(), "A stored run must not become the council of this session.");
+                    Require(!winR.StudioView.GetLogicalDescendants().OfType<PastCouncilRun>().Single().GetLogicalDescendants().OfType<Button>().Any(), "A past run has no button.");
+                    var refused = PumpResult(winR.StudioView.ExecuteCommandAsync("/wing promote beta-r1"));
+                    Require(!refused.Succeeded && ctrlR.Inspection is null, $"A stored pick must not be promoted: {refused}");
                 }
                 finally
                 {
@@ -518,7 +756,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
             var win = new MainWindow(null, ctrl, startInStudio: true) { Width = 1280, Height = 800 };
             win.Show();
             Settle(win);
-            var gatedCouncil = new GatedPaidCouncilEngine(ctrl.Assistant.SettingsStore);
+            var gatedCouncil = new GatedPaidCouncilEngine(ctrl.Assistant);
             try
             {
                 StudioWingCouncilTests.SeedThreeEvaluatedProviders(ctrl.Assistant);
@@ -576,14 +814,9 @@ public static class Fr359CouncilPersistenceAndCloseTests
                 Settle(win2);
                 StudioDesktopTests.WaitIdle(ctrl2, win2.StudioView);
 
-                var restoredCard = win2.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().SingleOrDefault()
-                    ?? throw new InvalidOperationException("Cancelled CouncilConvergenceCard was not restored on reopen.");
-                string cardText = CollectCardText(restoredCard);
-                Require(cardText.Contains("Council run stopped at stage 2", StringComparison.Ordinal) &&
-                        cardText.Contains("Measured cost: $0.42", StringComparison.Ordinal),
-                    $"Reopened cancelled council card missing stage-2 stop notice or $0.42 cost:\n{cardText}");
-                Require(win2.StudioView.ActiveWingCouncil?.Candidates.Count == 1,
-                    "Stage 1 candidate draft must be preserved in reopened cancelled council report.");
+                string past = PastRunText(win2);
+                Require(past.Contains("Measured cost: $0.42", StringComparison.Ordinal) && past.Contains("β-r1", StringComparison.Ordinal),
+                    $"The stopped run must come back with its draft and its cost:\n{past}");
             }
             finally
             {
@@ -667,7 +900,20 @@ public static class Fr359CouncilPersistenceAndCloseTests
                 Require(win.StudioView.ActiveWingCouncil?.RunId == expectedRunId,
                     "Council report in memory must survive DOC-DISK-FULL.");
 
-                // 5c. Disk recovers -> Save As succeeds and clears dirty state!
+                // 5c. The file is published and the disk fails then: nobody knows that it holds, so the work stays unsaved until it is confirmed.
+                mode = FailureMode.FailAfterPublication;
+                string published = Path.Combine(workDir, "disk-after.cfdw");
+                win.PickSavePathOverride = () => Task.FromResult<string?>(published);
+                ExecuteNativeMenu(win, "Save As…");
+                WaitForCondition(win, () => ctrl.SaveUncertain, "a save with an unknown end");
+                Require(ctrl.IsDirty && (win.Title ?? "").Contains('•') && ctrl.ActiveSession.CouncilRunCount == 1 && File.Exists(published),
+                    "After a disk failure behind the publication the project must stay unsaved and keep its run.");
+                mode = FailureMode.None;
+                Require(PumpResult(ctrl.ResolveUncertainSaveAsync()) && !ctrl.IsDirty, "Confirming the same image must end the doubt.");
+                Pump(win.StudioView.ExecuteCommandAsync("/session title After the disk"));
+                Settle(win);
+
+                // 5d. Disk recovers -> Save As succeeds and clears dirty state!
                 mode = FailureMode.None;
                 win.PickSavePathOverride = () => Task.FromResult<string?>(recoveredPath);
                 ExecuteNativeMenu(win, "Save As…");
@@ -770,10 +1016,9 @@ public static class Fr359CouncilPersistenceAndCloseTests
                     $"Window 2 must explain the two-window conflict in plain words with Save As guidance, got '{win2Strip}'");
                 Require(File.ReadAllBytes(sharedPath).AsSpan().SequenceEqual(diskBytesAfterWin1),
                     "Window 2 conflict must not overwrite Window 1's saved file on disk.");
-                Require(win2.StudioView.ActiveWingCouncil is not null &&
-                        CollectCardText(win2.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Single())
-                            .Contains("Measured cost: $0.71", StringComparison.Ordinal),
-                    "Window 2 must not lose its council run or cost in memory on conflict.");
+                Require(win2.StudioView.ActiveWingCouncil is not null && ctrl2.ActiveSession.CouncilRunCount == 1 &&
+                        win2.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Any(),
+                    "Window 2 must not lose its council run in memory on conflict.");
 
                 // Window 2 saves via Save As -> succeeds, and reopening verifies Window 2's council run!
                 win2.PickSavePathOverride = () => Task.FromResult<string?>(win2SaveAsPath);
@@ -798,10 +1043,8 @@ public static class Fr359CouncilPersistenceAndCloseTests
                 Pump(win3.Shell.OpenFileAsync(win2SaveAsPath));
                 Settle(win3);
                 StudioDesktopTests.WaitIdle(ctrl3, win3.StudioView);
-                var card3 = win3.StudioView.GetLogicalDescendants().OfType<CouncilConvergenceCard>().SingleOrDefault()
-                    ?? throw new InvalidOperationException("Window 2 Save As file did not restore CouncilConvergenceCard.");
-                Require(CollectCardText(card3).Contains("Measured cost: $0.71", StringComparison.Ordinal),
-                    $"Restored Window 2 Save As file missing $0.71 cost:\n{CollectCardText(card3)}");
+                string past = PastRunText(win3);
+                Require(past.Contains("Measured cost: $0.71", StringComparison.Ordinal), $"The file of window 2 lost its run:\n{past}");
             }
             finally
             {
@@ -818,7 +1061,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
 
     // ---------------------------------------------------------------- Helpers & deterministic fakes
 
-    private enum FailureMode { None, ThrowIoException, ReturnDiskFull }
+    private enum FailureMode { None, ThrowIoException, ReturnDiskFull, FailAfterPublication }
 
     private sealed class FailingProjectStore(IProjectStore inner, Func<FailureMode> mode) : IProjectStore
     {
@@ -830,8 +1073,12 @@ public static class Fr359CouncilPersistenceAndCloseTests
             {
                 FailureMode.ThrowIoException => Task.FromException<SaveResult>(new IOException("Simulated disk write failure.")),
                 FailureMode.ReturnDiskFull => Task.FromResult(new SaveResult("DOC-DISK-FULL", null, false, false)),
+                FailureMode.FailAfterPublication => Published(path, request, cancellation),
                 _ => inner.SaveAsync(path, request, cancellation)
             };
+
+        private async Task<SaveResult> Published(string path, SaveRequest request, CancellationToken cancellation) =>
+            await inner.SaveAsync(path, request, cancellation) with { Code = "DOC-SAVE-UNCERTAIN", DurabilityConfirmed = false };
 
         public Task<ClearResult> ClearUnfinishedSaveAsync(string path, CancellationToken cancellation = default) =>
             inner.ClearUnfinishedSaveAsync(path, cancellation);
@@ -979,7 +1226,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
         }
     }
 
-    private sealed class GatedPaidCouncilEngine(IAssistantSettingsStore settingsStore) : IMultiModelRigorCouncil
+    private sealed class GatedPaidCouncilEngine(AssistantRuntimeHub hub) : IMultiModelRigorCouncil
     {
         private CandidatePair pair;
         public TaskCompletionSource<bool> Stage2InFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1018,18 +1265,17 @@ public static class Fr359CouncilPersistenceAndCloseTests
                 s.DailyRequestCap,
                 s.DailyUsedUtc)).ToArray();
 
-            // Record real Stage 1 settled audit entries ($0.22 + $0.20 = $0.42) in the hub's settings store.
-            var now = DateTimeOffset.UtcNow;
-            await settingsStore.AppendAuditEntryAsync(new AssistantAuditEntry(
-                Guid.NewGuid().ToString("N"), now, AssistantArea.Setup, AssistantProposalKind.WingStrategy,
+            // Two requests of this run are settled ($0.22 + $0.20 = $0.42). Another window pays $5.00 into the shared ledger at the same time.
+            await hub.SettingsStore.AppendAuditEntryAsync(new AssistantAuditEntry(
+                Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, AssistantArea.Setup, AssistantProposalKind.WingStrategy,
                 accepted.Seats[0].ProviderKind, accepted.Seats[0].EndpointOrigin, accepted.Seats[0].ModelId.Value,
                 new string('a', 64), 256, "consented", "shown", 5000, 4500, 900, null)
-            { ReservedDollars = 0.80m, SettledDollars = 0.22m }, CancellationToken.None);
-            await settingsStore.AppendAuditEntryAsync(new AssistantAuditEntry(
-                Guid.NewGuid().ToString("N"), now.AddMilliseconds(10), AssistantArea.Setup, AssistantProposalKind.WingStrategy,
-                accepted.Seats[1].ProviderKind, accepted.Seats[1].EndpointOrigin, accepted.Seats[1].ModelId.Value,
-                new string('b', 64), 256, "consented", "shown", 5000, 4000, 850, null)
-            { ReservedDollars = 0.80m, SettledDollars = 0.20m }, CancellationToken.None);
+            { ReservedDollars = 6m, SettledDollars = 5m }, CancellationToken.None);
+            var work = hub.Service.PaidWorkInProgress.Single();
+            work.Sent(0.80m);
+            work.Sent(0.80m);
+            work.Settled(0.80m, 0.22m, false);
+            work.Settled(0.80m, 0.20m, false);
 
             progress?.Report(new CouncilProgressUpdate("open", "Stage 1 designs completed", ["Anthropic done", "OpenAI-compatible done", "Google Gemini done"]));
             progress?.Report(new CouncilProgressUpdate("collaborate", "Combining designs", ["Anthropic running", "Google Gemini running"]));
@@ -1082,27 +1328,43 @@ public static class Fr359CouncilPersistenceAndCloseTests
         public TaskCompletionSource<bool> RequestArrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string EndpointUrl { get; }
 
-        public GatedLoopbackLlmServer()
+        public GatedLoopbackLlmServer(int answeredAtOnce = 0)
         {
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             int port = ((IPEndPoint)listener.LocalEndpoint).Port;
             EndpointUrl = $"http://127.0.0.1:{port}/v1/messages";
-            acceptLoop = Task.Run(ServeOnceAsync);
+            acceptLoop = Task.Run(async () =>
+            {
+                for (int i = 0; i < answeredAtOnce; i++) await ServeOnceAsync(gated: false);
+                await ServeOnceAsync(gated: true);
+            });
         }
 
         public void ReleaseResponse() => release.TrySetResult(true);
 
-        private async Task ServeOnceAsync()
+        private async Task ServeOnceAsync(bool gated)
         {
             try
             {
                 using var client = await listener.AcceptTcpClientAsync(cts.Token).ConfigureAwait(false);
                 using var stream = client.GetStream();
-                var buf = new byte[4096];
-                _ = await stream.ReadAsync(buf, cts.Token).ConfigureAwait(false);
-                RequestArrived.TrySetResult(true);
-                await release.Task.WaitAsync(cts.Token).ConfigureAwait(false);
+                // The whole request is read: a close with unread bytes resets the connection, and the reply is lost.
+                var buf = new byte[1 << 20];
+                int got = 0;
+                while (true)
+                {
+                    got += await stream.ReadAsync(buf.AsMemory(got), cts.Token).ConfigureAwait(false);
+                    string head = Encoding.ASCII.GetString(buf, 0, got);
+                    int body0 = head.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    if (body0 >= 0 && Regex.Match(head[..body0], @"(?i)content-length: (\d+)") is { Success: true } length &&
+                        got >= body0 + 4 + int.Parse(length.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)) break;
+                }
+                if (gated)
+                {
+                    RequestArrived.TrySetResult(true);
+                    await release.Task.WaitAsync(cts.Token).ConfigureAwait(false);
+                }
 
                 string contentJson = AssistantResponseContracts.For(AssistantProposalKind.ContextualQa).Single.Example;
                 string body = JsonSerializer.Serialize(new
@@ -1167,7 +1429,7 @@ public static class Fr359CouncilPersistenceAndCloseTests
         Require(modalText.Contains(expectedCostSubstring, StringComparison.Ordinal),
             $"Paid-requests dialog must state cost until now ('{expectedCostSubstring}'):\n{modalText}");
         Require(modalText.Contains("billed", StringComparison.OrdinalIgnoreCase) &&
-                (modalText.Contains("completed", StringComparison.OrdinalIgnoreCase) || modalText.Contains("kept", StringComparison.OrdinalIgnoreCase)),
+                modalText.Contains("stays in this project", StringComparison.Ordinal),
             $"Paid-requests dialog must explain what happens if stopped vs kept running:\n{modalText}");
         var buttons = modal.GetVisualDescendants().OfType<Button>().ToArray();
         Require(buttons.Length == 2, $"Expected 2 choices on paid-requests question, found {buttons.Length}");

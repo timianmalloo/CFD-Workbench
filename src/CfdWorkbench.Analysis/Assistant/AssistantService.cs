@@ -151,15 +151,6 @@ public sealed record AssistantEvalProgress(
     long ElapsedMs,
     string? ConsoleLine = null);
 
-public sealed record InFlightPaidCallSnapshot(
-    int ActiveCalls,
-    bool IsLiveEvaluation,
-    IReadOnlyList<(AssistantProviderKind ProviderKind, string ModelId)> ActiveModels,
-    decimal InFlightReservedDollars,
-    int UnpricedInFlightCalls,
-    decimal BurstSettledDollars,
-    bool BurstSettledIsAtMost);
-
 /// <summary>
 /// Cross-area BYOK assistant orchestrator (docs/design/byok-assistants.md §3.4, C3).
 /// Enforces Area 7 Export refusal, live OS key presence (<c>AI-01</c>), <c>AI-06</c> model evaluation gate,
@@ -199,80 +190,16 @@ public sealed class AssistantService
     private readonly KnowledgeRetriever knowledge;
     private readonly Func<DateTimeOffset> clock;
     private readonly SemaphoreSlim evalSaveLock = new(1, 1);
-    private readonly object inFlightGate = new();
-    private readonly Dictionary<long, ActivePaidCall> inFlightCalls = [];
-    private long nextPaidCallId;
-    private decimal burstSettledDollars;
-    private bool burstSettledIsAtMost;
+    private readonly List<PaidWork> paidWork = [];
 
-    private sealed record ActivePaidCall(
-        AssistantProviderKind ProviderKind,
-        string ModelId,
-        bool IsLiveEval,
-        decimal? ReservedDollars,
-        CancellationTokenSource Cts,
-        Task Completion);
+    /// <summary>The paid work of this window that is not over yet.</summary>
+    public IReadOnlyList<PaidWork> PaidWorkInProgress { get { lock (paidWork) return [.. paidWork]; } }
 
-    public bool HasActivePaidCalls
+    public PaidWork BeginPaidWork(PaidWorkKind kind, AssistantProviderKind provider, string modelId, int models, CancellationTokenSource stop)
     {
-        get { lock (inFlightGate) return inFlightCalls.Count > 0; }
-    }
-
-    public InFlightPaidCallSnapshot GetInFlightPaidSnapshot()
-    {
-        lock (inFlightGate)
-        {
-            if (inFlightCalls.Count == 0)
-                return new InFlightPaidCallSnapshot(0, false, [], 0m, 0, 0m, false);
-            decimal reserved = 0m;
-            int unpriced = 0;
-            bool liveEval = false;
-            var models = new List<(AssistantProviderKind, string)>(inFlightCalls.Count);
-            foreach (var c in inFlightCalls.Values)
-            {
-                liveEval |= c.IsLiveEval;
-                models.Add((c.ProviderKind, c.ModelId));
-                if (c.ReservedDollars is { } r) reserved += r;
-                else unpriced++;
-            }
-            return new InFlightPaidCallSnapshot(
-                inFlightCalls.Count,
-                liveEval,
-                models,
-                reserved,
-                unpriced,
-                burstSettledDollars,
-                burstSettledIsAtMost);
-        }
-    }
-
-    public async Task StopActivePaidCallsAsync()
-    {
-        ActivePaidCall[] active;
-        lock (inFlightGate)
-            active = [.. inFlightCalls.Values];
-        foreach (var call in active)
-        {
-            try { call.Cts.Cancel(); }
-            catch (ObjectDisposedException) { }
-        }
-        if (active.Length > 0)
-        {
-            try { await Task.WhenAll(active.Select(c => c.Completion)).ConfigureAwait(false); }
-            catch (Exception) { }
-        }
-    }
-
-    public void CancelActivePaidCalls()
-    {
-        ActivePaidCall[] active;
-        lock (inFlightGate)
-            active = [.. inFlightCalls.Values];
-        foreach (var call in active)
-        {
-            try { call.Cts.Cancel(); }
-            catch (ObjectDisposedException) { }
-        }
+        var work = new PaidWork(kind, provider, modelId, models, stop, done => { lock (paidWork) paidWork.Remove(done); });
+        lock (paidWork) paidWork.Add(work);
+        return work;
     }
 
     public AssistantService(
@@ -647,11 +574,22 @@ public sealed class AssistantService
                 ct: ct).ConfigureAwait(false);
         }
 
+        int textBytes = Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview);
+        int allowance = prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens;
+        decimal? most = prepared.ReservedDollars ?? CouncilModelTable.HighestRequest(effectiveModelId, textBytes, allowance);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // A request of a council belongs to its run; any other one is work of its own.
+        var run = prepared.CouncilSeat == null ? null : PaidWorkInProgress.LastOrDefault(w => w.Kind == PaidWorkKind.Council);
+        using var own = run == null ? BeginPaidWork(PaidWorkKind.Request, current.ProviderKind, effectiveModelId, 1, stop) : null;
+        var work = run ?? own!;
+
         // Bind the durable debit to the exact HTTP entity, after validation and before dispatch.
-        Task<bool> Reserve(string hash, int bytes, CancellationToken token)
+        async Task<bool> Reserve(string hash, int bytes, CancellationToken token)
         {
             var attempt = BuildAuditEntry(prepared, hash, "consented", "reserved", null, null, null, null);
-            return settingsStore.ReserveRequestCreditAsync(attempt, current.DailyRequestCap, token);
+            bool granted = await settingsStore.ReserveRequestCreditAsync(attempt, current.DailyRequestCap, token).ConfigureAwait(false);
+            if (granted) work.Sent(most);
+            return granted;
         }
 
         bool remoteHttps = !IsLoopbackEndpoint(prepared.SettingsSnapshot.EndpointUrl);
@@ -659,58 +597,18 @@ public sealed class AssistantService
             ? AssistantSettings.NoTimeoutSeconds
             : prepared.SettingsSnapshot.TimeoutSeconds;
 
-        int allowanceTokens = prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens;
-        int wireBytes = Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview);
-        decimal? callReserved = prepared.ReservedDollars ?? CouncilModelTable.HighestRequest(effectiveModelId, wireBytes, allowanceTokens);
-        using var callCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var callDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        long callId;
-        lock (inFlightGate)
-        {
-            if (inFlightCalls.Count == 0)
-            {
-                burstSettledDollars = 0m;
-                burstSettledIsAtMost = false;
-            }
-            callId = ++nextPaidCallId;
-            inFlightCalls[callId] = new ActivePaidCall(
-                prepared.SettingsSnapshot.ProviderKind,
-                effectiveModelId,
-                IsLiveEval: false,
-                ReservedDollars: callReserved,
-                Cts: callCts,
-                Completion: callDone.Task);
-        }
-
-        LlmTransportResponse transportResponse;
-        try
-        {
-            transportResponse = await transport.SendAsync(
-                new LlmTransportRequest(
-                    ProviderKind: prepared.SettingsSnapshot.ProviderKind,
-                    EndpointUrl: prepared.SettingsSnapshot.EndpointUrl,
-                    ModelId: effectiveModelId,
-                    ApiKey: keyResult.Secret,
-                    Payload: prepared.Payload,
-                    PerRequestMaxTokens: allowanceTokens,
-                    TimeoutSeconds: effectiveCallTimeout,
-                    ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
-                    OnStreamProgress: onStreamProgress),
-                Reserve, callCts.Token).ConfigureAwait(false);
-        }
-        finally
-        {
-            lock (inFlightGate)
-            {
-                inFlightCalls.Remove(callId);
-                if (inFlightCalls.Count == 0)
-                {
-                    burstSettledDollars = 0m;
-                    burstSettledIsAtMost = false;
-                }
-            }
-            callDone.TrySetResult();
-        }
+        var transportResponse = await transport.SendAsync(
+            new LlmTransportRequest(
+                ProviderKind: prepared.SettingsSnapshot.ProviderKind,
+                EndpointUrl: prepared.SettingsSnapshot.EndpointUrl,
+                ModelId: effectiveModelId,
+                ApiKey: keyResult.Secret,
+                Payload: prepared.Payload,
+                PerRequestMaxTokens: allowance,
+                TimeoutSeconds: effectiveCallTimeout,
+                ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
+                OnStreamProgress: onStreamProgress),
+            Reserve, stop.Token).ConfigureAwait(false);
         if (transportResponse.PayloadSha256 == null)
             return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
                 transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
@@ -722,18 +620,8 @@ public sealed class AssistantService
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
         // From here on the request is paid for. Its cost and its answer are written down also when the person cancels now.
-        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, wireBytes, prepared.ReservedDollars);
-        if (settlement is not null)
-        {
-            lock (inFlightGate)
-            {
-                if (inFlightCalls.Count > 0)
-                {
-                    burstSettledDollars += settlement.Dollars;
-                    burstSettledIsAtMost |= settlement.IsAtMost;
-                }
-            }
-        }
+        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, textBytes, prepared.ReservedDollars);
+        if (settlement != null) work.Settled(most, settlement.Dollars, settlement.IsAtMost);
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
@@ -883,53 +771,10 @@ public sealed class AssistantService
             : DefaultEvalConcurrency(liveWire, evalSettings.EndpointUrl);
 
         string? liveApiKey = liveWire ? ReadLiveKey(evalSettings) : null;
-        using var evalCallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var evalCallDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        long? evalCallId = null;
-        if (liveWire)
-        {
-            lock (inFlightGate)
-            {
-                if (inFlightCalls.Count == 0)
-                {
-                    burstSettledDollars = 0m;
-                    burstSettledIsAtMost = false;
-                }
-                long id = ++nextPaidCallId;
-                evalCallId = id;
-                inFlightCalls[id] = new ActivePaidCall(
-                    evalSettings.ProviderKind,
-                    effectiveModelId,
-                    IsLiveEval: true,
-                    ReservedDollars: CouncilModelTable.HighestRequest(effectiveModelId, 4_000, evalSettings.PerRequestMaxTokens),
-                    Cts: evalCallCts,
-                    Completion: evalCallDone.Task);
-            }
-        }
-
-        (IReadOnlyList<AssistantEvalItemResult> itemResults, IReadOnlyList<AssistantEvalCaseResult> caseResults) scored;
-        try
-        {
-            scored = await ScoreSuiteAsync(
-                evalSettings, effectiveModelId, liveApiKey, concurrency, progress, liveWire ? evalCallCts.Token : ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (evalCallId is { } eid)
-            {
-                lock (inFlightGate)
-                {
-                    inFlightCalls.Remove(eid);
-                    if (inFlightCalls.Count == 0)
-                    {
-                        burstSettledDollars = 0m;
-                        burstSettledIsAtMost = false;
-                    }
-                }
-                evalCallDone.TrySetResult();
-            }
-        }
-        var (itemResults, caseResults) = scored;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var work = liveWire ? BeginPaidWork(PaidWorkKind.Evaluation, evalSettings.ProviderKind, effectiveModelId, 1, stop) : null;
+        var (itemResults, caseResults) = await ScoreSuiteAsync(
+            evalSettings, effectiveModelId, liveApiKey, concurrency, progress, stop.Token, work).ConfigureAwait(false);
 
         var receipt = AssistantEvalSuite.BuildReceipt(
             providerKind: evalSettings.ProviderKind,
@@ -1156,7 +1001,8 @@ public sealed class AssistantService
         string? liveApiKey,
         int concurrency,
         IProgress<AssistantEvalProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        PaidWork? work = null)
     {
         bool liveWire = liveApiKey is not null;
         var suite = AssistantEvalSuite.GetSuiteDefinition();
@@ -1280,6 +1126,7 @@ public sealed class AssistantService
                                 $"{done}/{totalLiveRequests} · {entry.Case.CaseId} sample {sampleNumber}/{AssistantEvalSuite.SamplesPerCase} received");
                         },
                         onStreamActivity: line => EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 0, AssistantEvalSuite.SamplesPerCase, line),
+                        work: work,
                         ct: ct).ConfigureAwait(false);
                 }
 
@@ -1370,6 +1217,7 @@ public sealed class AssistantService
         Action<LlmTransportResponse>? onTerminalAccountError,
         Action<int>? sampleCompleted,
         Action<string>? onStreamActivity = null,
+        PaidWork? work = null,
         CancellationToken ct = default)
     {
         var prepared = BuildOfflinePreview(
@@ -1456,6 +1304,8 @@ public sealed class AssistantService
                         break;
                     }
 
+                    int textBytes = Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview);
+                    decimal? most = CouncilModelTable.HighestRequest(effectiveModelId, textBytes, attemptMaxTokens);
                     try
                     {
                         resp = await transport.SendAsync(
@@ -1481,7 +1331,9 @@ public sealed class AssistantService
                                         : $"streaming JSON ({sp.OutputChars} chars)";
                                     onStreamActivity($"{evalCase.CaseId} #{sampleIdx + 1} · {status}");
                                 }),
+                            (_, _, _) => { work?.Sent(most); return Task.FromResult(true); },
                             caseAbortCts.Token).ConfigureAwait(false);
+                        if (CouncilSettlement.Of(effectiveModelId, resp.Usage, textBytes, most) is { } settled) work?.Settled(most, settled.Dollars, settled.IsAtMost);
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
@@ -655,8 +656,6 @@ public partial class StudioWorkspaceView
         refusedBrief = null;
         if (text is not null && read is { MatchedAnyField: true })
             AdoptRidingBrief(read.Document);
-        else if (activeFoilReq is not null && controller?.ActiveSession.ReadStudioSession()?.FoilReqs.Count is not > 0)
-            PersistFoilReqVersion(activeFoilReq);
         if (text is not null) SetBriefWords(text, show: false);
         else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
@@ -1101,7 +1100,7 @@ public partial class StudioWorkspaceView
             executingStudioMutation = true;
             try
             {
-                await controller.OpenFoilInCurrentProjectAsync(verifiedBytes, candidate.CandidateSlug);
+                await controller.OpenFirstWingAsync(verifiedBytes, candidate.CandidateSlug);
                 lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
             }
             catch (ContractError ex)
@@ -2210,12 +2209,10 @@ public partial class StudioWorkspaceView
         using var councilCts = new CancellationTokenSource();
         activeCouncilCts = councilCts;
         activeBusyCts = councilCts;
-        var runFinishedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        IDisposable? paidCouncilScope = controller is null
-            ? null
-            : await controller.Assistant.BeginCouncilOperationAsync(pending.Consent, councilCts, () => runFinishedTcs.Task);
-        try
-        {
+        // What comes back belongs to the project that asked, for the whole run.
+        string? asked = controller?.ActiveSession.TryReadProjectId();
+        var closer = pending.Consent.Seats.First(s => s.ProviderKind == pending.Consent.CoordinatorProvider);
+        using var paid = controller?.Assistant.Service.BeginPaidWork(PaidWorkKind.Council, closer.ProviderKind, closer.ModelId.Value, pending.Consent.Seats.Count, councilCts);
 
         object? previousCancel = StudioBusyCancelButton.Content;
         string? previousCancelName = AutomationProperties.GetName(StudioBusyCancelButton);
@@ -2338,6 +2335,12 @@ public partial class StudioWorkspaceView
             StopStudioBusy();
         }
 
+        if (controller is not null && controller.ActiveSession.TryReadProjectId() != asked)
+        {
+            OnStatusReported?.Invoke(new StatusReport(StudioCopy.CouncilOfOtherProject, ReportKind.Warning));
+            return new StudioCommandOutcome(false, false, "wing-council", StudioCopy.CouncilOfOtherProject, RefusalCode: "WING-COUNCIL-OTHER-PROJECT");
+        }
+
         if (report is null)
         {
             return RecordWingRefusal(
@@ -2350,8 +2353,11 @@ public partial class StudioWorkspaceView
         }
 
         activeWingCouncil = report;
+        // Kept before anything else can fail.
+        bool kept = controller?.KeepCouncilRun(report) ?? true;
         var projection = CouncilReportProjection.Build(report);
         string receiptLine = BuildCouncilReceiptSummary(report, projection);
+        if (!kept) receiptLine += "\n" + StudioCopy.CouncilRunNotKept;
         if (baseline != null)
         {
             string comparison = $"{projection.OfflineBaselineSummary} · Drag {ForceText(baseline.WeightedDragN)}";
@@ -2393,10 +2399,7 @@ public partial class StudioWorkspaceView
         if (projection.Outcome is "all-vetoed" or "converged") UpdateWalkthrough(projectedGoalSeek);
         WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
-        if (activeFoilReq is not null && controller?.ActiveSession.ReadStudioSession()?.FoilReqs.Count is not > 0)
-            PersistFoilReqVersion(activeFoilReq);
-        string? turnId = PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        PersistCouncilRunToEnvelope(report, pending.RawCommand, turnId, baseline is not null ? projection.OfflineBaselineSummary : null);
+        PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
             or "source-failed" or "source-partial");
 
@@ -2430,32 +2433,6 @@ public partial class StudioWorkspaceView
         OnStatusReported?.Invoke(new StatusReport(receiptLine));
         OnCommandExecuted?.Invoke(finalOutcome);
         return finalOutcome;
-        }
-        finally
-        {
-            paidCouncilScope?.Dispose();
-            runFinishedTcs.TrySetResult();
-        }
-    }
-
-    private void PersistCouncilRunToEnvelope(
-        WingCouncilReport report,
-        string rawCommand,
-        string? turnId,
-        string? offlineBaselineSummary)
-    {
-        if (controller is null) return;
-        try
-        {
-            var councilRecord = StudioRecords.CreateCouncilRun(report, rawCommand, turnId, offlineBaselineSummary);
-            var updated = controller.ActiveSession.AppendStudioCouncilRun(councilRecord);
-            UpdateSessionBadge(updated);
-            controller.NotifyProjectStateChanged();
-        }
-        catch (ContractError)
-        {
-            // Keep in-memory council state intact if envelope approaches MaxBytes.
-        }
     }
 
     private StudioCommandOutcome ExecuteWingCouncilStop(string rawCommand, Stopwatch sw)
