@@ -81,7 +81,7 @@ Decisions recorded in [drm-0002-decisions.json](../dreams/drm-0002/drm-0002-deci
 
 ## 4. Phase 1 — `ai-forward` Repository (Revision 127)
 
-**Precondition (Step 0):** In `D:/Projects/ai-forward`, inspect/discard the 1-line timestamp dirt in `docs/audit/audit-data.js`, `git fetch origin`, and branch off **`origin/main` (`72e3488`, rev 126)** (e.g., `git worktree add -b feat/rev-127-agy-parity ../ai-forward-rev-127 origin/main`). Do **not** base on local `main` (`73d7697`, rev 125).
+**Precondition (Step 0):** In the sibling `../ai-forward` clone, inspect/discard the 1-line timestamp dirt in `docs/audit/audit-data.js`, `git fetch origin`, and branch off **`origin/main` (`72e3488`, rev 126)** (e.g., `git worktree add -b feat/rev-127-agy-parity ../ai-forward-rev-127 origin/main`). Do **not** base on local `main` (`73d7697`, rev 125).
 
 ### Workstream W1 — AGY Hook Parity & CO-S0 Prompt Compilation (`rem-1`, `rem-3`)
 
@@ -135,7 +135,7 @@ Decisions recorded in [drm-0002-decisions.json](../dreams/drm-0002/drm-0002-deci
 
 ### Workstream C1 — Pack Update (`/updatepack` rev 125 → rev 127)
 
-- Run `/updatepack` from `D:/Projects/ai-forward` (rev 127) into a dedicated worktree of `CFD-Workbench`.
+- Run `/updatepack` from the sibling `../ai-forward` clone (rev 127+) into a dedicated worktree of `CFD-Workbench`.
 - Reconcile the two expected local deviations cleanly:
   1. `docs/ai-forward-pack/scripts/docs-graph.py`: drop the temporary `8w/joint-28` local `250 → 400` hack in favor of upstream rev 127's `500+` limit + HTML headroom check.
   2. `docs/ai-forward-pack/scripts/conductor-join.py`: preserve `CFD-Workbench`'s `_hosted_run` & `_timed_figures` audit-note hooks beside upstream rev 127's `--compiled-from` & review fence.
@@ -145,10 +145,10 @@ Decisions recorded in [drm-0002-decisions.json](../dreams/drm-0002/drm-0002-deci
 
 | Task | Target Files in `CFD-Workbench` | Concrete Change | Red → Green Oracle |
 |---|---|---|---|
-| **C2.1 Enable Step 0c cross-model review fence** | `docs/coordination/join.json` | Add `"load_bearing": ["src/**", "docs/specs/**", "docs/adr/**", "docs/architecture/**", "tools/**"]`. | **Red:** dry-run `conductor-join.py` touching `src/` with `--author-model google/gemini-4-neon --review-model google/gemini-4-neon` → exits **15** (`COORD-JOIN-SAME-MODEL-REVIEW`). **Green:** distinct vendor reviewer passes fence. |
+| **C2.1 Enable Step 0c cross-model review fence** | `docs/coordination/join.json` | Add `"load_bearing"` covering `src/**`, `tests/**`, build files (`CFDWorkbench.slnx`, `global.json`, `.python-version`, `**/*.csproj`), `.github/workflows/**`, `docs/specs/**`, `docs/adr/**`, `docs/architecture.md`, `docs/architecture/**`, `tools/**`, and the join machinery (`docs/coordination/join.json`, `docs/ai-forward-pack/scripts/conductor-join.py`), with a test verifying every glob matches a tracked file today. | **Red:** dry-run `conductor-join.py` touching `src/` with `--author-model google/gemini-4-neon --review-model google/gemini-4-neon` → exits **15** (`COORD-JOIN-SAME-MODEL-REVIEW`). **Green:** distinct vendor reviewer passes fence. |
 | **C2.2 Wire `context-budget.py` & `docs-graph.py headroom` into `check-docs.py`** | `tools/check-docs.py` | Invoke `context-budget.py prefix --gate` (catching `AGENTS.md > 22,000 B` before AGY truncates it) and `docs-graph.py headroom` (catching both Markdown byte and HTML companion limits). | **Red:** temporary 23,000 B `AGENTS.md` in self-test fails `check-docs.py`. **Green:** current `AGENTS.md` passes. |
 | **C2.3 Harden `tools/check-architecture-docs.py` against class-header & comment gaming** | `tools/check-architecture-docs.py` | Reject `Verified` citations pointing to `class`/`record`/`interface`/`struct`/`enum` headers or `///`/`//` comment lines (or invoke upstream `verify-citations.py`), and add planted-fault red→green cases in `--self-test` (replacing the `public class Alpha {}` fixture at `L267`). Queue FR-372 refresh of ~120 stale architecture pointers as a clean docs track. | **Red:** planted `public class Alpha {}` and `/// summary` Verified rows exit **1** in `--self-test`. **Green:** implementing method-body line exits **0**. |
-| **C2.4 Seed `docs/proof/claims.jsonl` & wire `prove.py gate`** | `docs/proof/claims.jsonl` (new), `tools/check-docs.py` | Start small (6–8 high-leverage claims: live harness-eval receipts for `agy`/`claude`/`codex`/`grok`, `check-pack-hooks`, `check-architecture-docs`, `join.json` `load_bearing`, `context-budget`) with planted faults and a ratchet `limits` row; wire `prove.py gate` into `check-docs.py`. | **Red:** breaking any guarded check or stale receipt trips `prove.py gate` exit 1. **Green:** `prove.py check --record` + `prove.py gate` exit 0. |
+| **C2.4 Seed `docs/proof/claims.jsonl` & wire `prove.py gate`** | `docs/proof/claims.jsonl` (new), `tools/check-docs.py` | Start small (4 high-leverage E1 claims: `check-pack-hooks`, `check-architecture-docs`, `join.json` `load_bearing`, `context-budget`) with planted faults and a ratchet `limits` row; wire `prove.py gate` into `check-docs.py`. **Maintenance rule:** any edit to a claim's `subject` file marks that claim `stale` and fails `prove.py gate` until refreshed with `py -3.15 docs/ai-forward-pack/scripts/prove.py check --record` (measured 13.5 s on Windows for all 4 claims, or ~4 s with `--claim <id>` for one claim). | **Red:** breaking any guarded check or stale receipt trips `prove.py gate` exit 1. **Green:** `prove.py check --record` + `prove.py gate` exit 0. |
 
 ### Workstream C3 — Fresh Live `/harness-evals` Receipts in `CFD-Workbench`
 

@@ -56,6 +56,78 @@ DECL_LINE_RE = re.compile(
 )
 
 
+def strip_line_comments(src_lines: list[str], cpath: str) -> list[str]:
+    """Return the non-comment text of each line, tracking multi-line /* ... */ and <!-- ... --> blocks."""
+    if cpath.lower().endswith(".md"):
+        return list(src_lines)
+    out: list[str] = []
+    in_block: str | None = None
+    for line in src_lines:
+        code: list[str] = []
+        i, n = 0, len(line)
+        in_str: str | None = None
+        while i < n:
+            if in_block == "/*":
+                end = line.find("*/", i)
+                if end < 0:
+                    i = n
+                else:
+                    in_block = None
+                    i = end + 2
+                continue
+            if in_block == "<!--":
+                end = line.find("-->", i)
+                if end < 0:
+                    i = n
+                else:
+                    in_block = None
+                    i = end + 3
+                continue
+            ch = line[i]
+            if in_str:
+                code.append(ch)
+                if ch == "\\" and i + 1 < n:
+                    code.append(line[i + 1])
+                    i += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+                i += 1
+                continue
+            if line.startswith("/*", i):
+                in_block = "/*"
+                i += 2
+                continue
+            if line.startswith("<!--", i):
+                in_block = "<!--"
+                i += 4
+                continue
+            if line.startswith("//", i):
+                break
+            if ch == "#" and not "".join(code).strip():
+                break
+            if ch in ('"', "'"):
+                in_str = ch
+            code.append(ch)
+            i += 1
+        out.append("".join(code))
+    return out
+
+
+def is_declaration_only_line(code_line: str) -> bool:
+    """True when code_line is a type/namespace declaration header with no inline implementation body."""
+    if not DECL_LINE_RE.match(code_line):
+        return False
+    brace = code_line.find("{")
+    if brace < 0:
+        return True
+    body = code_line[brace + 1 :].strip()
+    if body.endswith("}"):
+        body = body[:-1].strip()
+    body = body.strip(";").strip()
+    return not body
+
+
 def frontmatter(text: str) -> str:
     if not text.startswith("---"):
         return ""
@@ -153,8 +225,11 @@ def check_table_lines(
     tracked: set[str],
     line_cache: dict[str, list[str]],
     errors: list[str],
+    code_cache: dict[str, list[str]] | None = None,
 ) -> tuple[int, list[tuple[int, str]]]:
     """Check C and D for every table in lines. Returns (verified_with_citations_count, counts)."""
+    if code_cache is None:
+        code_cache = {}
     verified_cited = 0
     found: list[tuple[int, str]] = []
     for hline, headers, rows in parse_tables(lines):
@@ -197,6 +272,8 @@ def check_table_lines(
                         continue
                     line_cache[cpath] = full.read_text(encoding="utf-8", errors="replace").splitlines()
                 src_lines = line_cache[cpath]
+                if cpath not in code_cache:
+                    code_cache[cpath] = strip_line_comments(src_lines, cpath)
                 if cline < 1 or cline > len(src_lines):
                     errors.append(
                         f"ARCH-D {rel}:{rline}: cited line out of range: {cpath}:{cline} (1..{len(src_lines)})"
@@ -204,17 +281,20 @@ def check_table_lines(
                     all_ok = False
                     continue
                 target_line = src_lines[cline - 1]
+                code_line = code_cache[cpath][cline - 1]
                 if symbol not in target_line:
                     errors.append(
                         f"ARCH-D {rel}:{rline}: symbol {symbol!r} not found at {cpath}:{cline}"
                     )
                     all_ok = False
-                elif not cpath.lower().endswith(".md") and COMMENT_LINE_RE.match(target_line):
+                elif not cpath.lower().endswith(".md") and (
+                    COMMENT_LINE_RE.match(target_line) or not code_line.strip()
+                ):
                     errors.append(
                         f"ARCH-D {rel}:{rline}: comment-only line cannot support Verified claim: {cpath}:{cline}"
                     )
                     all_ok = False
-                elif DECL_LINE_RE.match(target_line):
+                elif is_declaration_only_line(code_line):
                     errors.append(
                         f"ARCH-D {rel}:{rline}: declaration-only line cannot support Verified claim: {cpath}:{cline}"
                     )
@@ -339,7 +419,11 @@ def self_test() -> int:
             "    public int Run() => ComputeAlpha(42);\n"
             "}\n"
             "public interface IAlpha {}\n"
-            "public sealed record AlphaRec(int X);\n",
+            "public sealed record AlphaRec(int X);\n"
+            "/*\n"
+            "    BlockInterior mentions ComputeAlpha without a leading star\n"
+            "*/\n"
+            "public sealed class InlineAlpha { public int Run() => ComputeAlpha(7); }\n",
             encoding="utf-8", newline="\n",
         )
         (repo / "docs" / "architecture.md").write_text(_base_entry_doc(), encoding="utf-8", newline="\n")
@@ -424,6 +508,7 @@ def self_test() -> int:
             (2, "Alpha", "declaration-only"),
             (5, "IAlpha", "declaration-only"),
             (6, "AlphaRec", "declaration-only"),
+            (8, "ComputeAlpha", "comment-only"),
         ):
             (repo / "docs" / "architecture.md").write_text(
                 _base_entry_doc({"OpenFOAM": f"| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:{bad_line}` (`{bad_sym}`) | Verified |"}),
@@ -431,6 +516,14 @@ def self_test() -> int:
             )
             rc, msgs = check_repo(repo, today=today)
             assert rc == 1 and any("ARCH-D" in m and why in m for m in msgs), (bad_line, bad_sym, rc, msgs)
+
+        # D: inline implementation on a declaration line is accepted
+        (repo / "docs" / "architecture.md").write_text(
+            _base_entry_doc({"OpenFOAM": "| Claim | Citation | Confidence |\n|---|---|---|\n| Inline | `src/a.cs:10` (`ComputeAlpha`) | Verified |"}),
+            encoding="utf-8", newline="\n",
+        )
+        rc, msgs = check_repo(repo, today=today)
+        assert rc == 0, msgs
 
         # D: untracked file
         (repo / "src" / "untracked.cs").write_text("public class Gamma {}\n", encoding="utf-8", newline="\n")

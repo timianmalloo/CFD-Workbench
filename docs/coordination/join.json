@@ -27,10 +27,19 @@
   ],
   "load_bearing": [
     "src/**",
+    "tests/**",
+    "CFDWorkbench.slnx",
+    "global.json",
+    ".python-version",
+    "**/*.csproj",
+    ".github/workflows/**",
     "docs/specs/**",
     "docs/adr/**",
+    "docs/architecture.md",
     "docs/architecture/**",
-    "tools/**"
+    "tools/**",
+    "docs/coordination/join.json",
+    "docs/ai-forward-pack/scripts/conductor-join.py"
   ],
   "readiness": []
 }

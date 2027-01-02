@@ -189,3 +189,51 @@ class RepoGateTests(unittest.TestCase):
                     output = self.run_gate("check-adr-status.py", str(root), expected=1)
                     self.assertIn(path.name, output)
                     path.unlink()
+
+    def test_join_load_bearing_globs_each_match_tracked_files(self):
+        """Every join.json load_bearing glob must match a tracked file today (an idle glob exits 15)."""
+        repo = TOOLS.parent
+        contract = json.loads((repo / "docs/coordination/join.json").read_text(encoding="utf-8"))
+        patterns = contract.get("load_bearing") or []
+        self.assertTrue(patterns, "join.json must define load_bearing patterns")
+        for required in (
+            "src/**",
+            "tests/**",
+            "CFDWorkbench.slnx",
+            "global.json",
+            ".python-version",
+            "**/*.csproj",
+            ".github/workflows/**",
+            "docs/specs/**",
+            "docs/adr/**",
+            "docs/architecture.md",
+            "docs/architecture/**",
+            "tools/**",
+            "docs/coordination/join.json",
+            "docs/ai-forward-pack/scripts/conductor-join.py",
+        ):
+            self.assertIn(required, patterns)
+        cj = runpy.run_path(str(repo / "docs/ai-forward-pack/scripts/conductor-join.py"))
+        listed = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"], capture_output=True, check=True, timeout=30)
+        tracked = {name for name in listed.stdout.decode("utf-8").split("\0") if name}
+        for glob in patterns:
+            with self.subTest(glob=glob):
+                rx = cj["_bearing_rx"](glob)
+                self.assertTrue(any(rx.fullmatch(p) for p in tracked), f"idle load_bearing glob: {glob}")
+        self.assertFalse(any(cj["_bearing_rx"]("no/such/path/**").fullmatch(p) for p in tracked))
+
+    def test_prove_unclaimed_ignores_untracked_pack_scripts(self):
+        """An untracked .py file in the pack folder must not trip prove.py's unclaimed script limit."""
+        prove = runpy.run_path(str(TOOLS.parent / "docs/ai-forward-pack/scripts/prove.py"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "docs/ai-forward-pack/scripts"
+            scripts.mkdir(parents=True)
+            (scripts / "tracked.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, capture_output=True, timeout=30)
+            subprocess.run(["git", "-C", str(root), "add", "docs/ai-forward-pack/scripts/tracked.py"],
+                           check=True, capture_output=True, timeout=30)
+            (scripts / "untracked_scratch.py").write_text("x = 2\n", encoding="utf-8", newline="\n")
+            bare, total = prove["unclaimed"](root, {})
+            self.assertEqual(bare, ["docs/ai-forward-pack/scripts/tracked.py"])
+            self.assertEqual(total, 1)

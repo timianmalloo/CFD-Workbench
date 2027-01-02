@@ -21157,7 +21157,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    S0[\"Step 0: Branch ai-forward off origin/main (72e3488, rev 126)\"]\n    W1[\"W1: AGY Hooks + agy.v1.md/grok.v1.md<br/>(T2, Reasoning + Mechanics)\"]\n    W2[\"W2: AGY Telemetry, Void-Run & Context Breaker<br/>(T2, Reasoning + Mechanics)\"]\n    W3[\"W3: Cross-Vendor Dispatch, Precommit & Citation Gate<br/>(T2, Reasoning + Mechanics)\"]\n    W4[\"W4: Dream Loop, Docs-Graph Headroom & Per-Host Eval<br/>(T2, Reasoning + Mechanics)\"]\n    W5[\"W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals<br/>(T0/T1, Gate + Cross-Vendor Review)\"]\n    C1[\"C1: CFD-Workbench /updatepack (125 -> 127)<br/>(T1, Mechanics)\"]\n    C2[\"C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py<br/>(T1, Reasoning + Mechanics)\"]\n    C3[\"C3: Live /harness-evals Receipts in CFD-Workbench<br/>(T0, Live Gate)\"]\n    C4[\"C4: Overnight Worktree Hygiene & Active-Wave Handoff<br/>(T1, Mechanics)\"]\n    G3[\"Phase 3: 2-Track AGY Coordinator Graduation Wave<br/>(T2, Cross-Vendor Pilot)\"]\n\n    S0 --> W1\n    S0 --> W2\n    S0 --> W3\n    S0 --> W4\n    W1 --> W5\n    W2 --> W5\n    W3 --> W5\n    W4 --> W5\n    W5 --> C1\n    C1 --> C2\n    C2 --> C3\n    C1 --> C4\n    C3 --> G3\n    C4 --> G3"
         }
       ],
-      "sourceSha256": "b7e72aa3e02967a644211759b66eaf97f9f7c53762623b761cbc64f7a4187a02"
+      "sourceSha256": "67e5126fc2d144cf9ebd39c218a75fba370f1c317db7ae02a31a598aca59bd6b"
     },
     {
       "id": "plan-f1-rescope-r237",
@@ -38562,6 +38562,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-add-station"
     },
     {
+      "id": "surface-plans-ai-forward-and-cfd-workbench-remediation-plan-2027-01-02",
+      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html",
+      "title": "Ai Forward And Cfd Workbench Remediation Plan 2027 01 02",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02"
+    },
+    {
       "id": "surface-specs-ai-guided-design-notebook",
       "path": "docs/specs/ai-guided-design-notebook.html",
       "title": "Ai Guided Design Notebook",
@@ -40083,14 +40091,6 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-studio-solve-and-shell"
     },
     {
-      "id": "surface-plans-ai-forward-and-cfd-workbench-remediation-plan-2027-01-02",
-      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html",
-      "title": "Unified Remediation Plan: AI-Forward (Rev 127) & CFD-Workbench (2027-01-02)",
-      "kind": "knowledge-tool",
-      "description": "Open an interactive knowledge artifact.",
-      "artifactId": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02"
-    },
-    {
       "id": "surface-proof-closing-tip-mesh-volume",
       "path": "docs/proof/closing-tip-mesh/volume.html",
       "title": "Volume",
@@ -40155,5 +40155,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "07fc7beb944da53e8e237dfb3318060ab57efdea9989f8b4d31a4209b7478cf8"
+  "graphSha256": "c9d9341165e229e0c61fa0793f8373ef26927cc87a415940aaccf8f85027084f"
 };

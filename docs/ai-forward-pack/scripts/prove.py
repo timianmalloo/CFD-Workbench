@@ -250,8 +250,23 @@ def unclaimed(repo, claims):
     named = {name for claim in claims.values() for name in claim["subject"]}
     folders = [f for f in ("pack/scripts", "pack/adapters/hooks") if (Path(repo) / f).is_dir()] \
         or ["docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"]
-    found = [folder + "/" + path.name for folder in folders if (Path(repo) / folder).is_dir()
-             for path in sorted((Path(repo) / folder).iterdir()) if path.suffix == ".py"]
+    found = None
+    if (Path(repo) / ".git").exists():
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "ls-files", "-z", "--", *folders],
+            capture_output=True, timeout=60,
+        )
+        if listed.returncode == 0:
+            tracked = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
+            if tracked:
+                found = sorted(
+                    name for name in tracked
+                    if name.endswith(".py")
+                    and any(name.startswith(folder + "/") and "/" not in name[len(folder) + 1:] for folder in folders)
+                )
+    if found is None:
+        found = [folder + "/" + path.name for folder in folders if (Path(repo) / folder).is_dir()
+                 for path in sorted((Path(repo) / folder).iterdir()) if path.suffix == ".py"]
     if not found:
         raise Bad("no pack script was found to survey")
     return [name for name in found if name not in named], len(found)

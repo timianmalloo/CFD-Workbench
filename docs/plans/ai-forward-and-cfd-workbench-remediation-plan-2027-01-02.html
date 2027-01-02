@@ -1,961 +1,106 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="light">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Unified Remediation Plan: AI-Forward (Rev 127) &amp; CFD-Workbench (2027-01-02)</title>
-<style>
-  :root {
-    --bg: #f6f5f0;
-    --bg-elevated: #ffffff;
-    --bg-subtle: #eeece4;
-    --bg-code: #f1efe8;
-    --border: #dcd8cc;
-    --border-strong: #c4bfb0;
-    --ink: #17191e;
-    --ink-secondary: #434854;
-    --ink-muted: #686e7d;
-    --accent: #1d4ed8;
-    --accent-soft: #eff4ff;
-    --danger: #b42318;
-    --danger-soft: #fef2f2;
-    --danger-border: #fecaca;
-    --warn: #b45309;
-    --warn-soft: #fffbeb;
-    --warn-border: #fde68a;
-    --ok: #166534;
-    --ok-soft: #f0fdf4;
-    --ok-border: #bbf7d0;
-    --purple: #6d28d9;
-    --purple-soft: #f5f3ff;
-    --purple-border: #ddd6fe;
-    --shadow-sm: 0 1px 2px rgba(23, 25, 30, 0.05);
-    --radius: 10px;
-    --radius-sm: 6px;
-    --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", Roboto, Helvetica, Arial, sans-serif;
-    --font-serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  [data-theme="dark"] {
-    --bg: #0f1217;
-    --bg-elevated: #171b22;
-    --bg-subtle: #1f252f;
-    --bg-code: #12161d;
-    --border: #2a313e;
-    --border-strong: #3d4657;
-    --ink: #eef1f6;
-    --ink-secondary: #b9c1cf;
-    --ink-muted: #8892a4;
-    --accent: #60a5fa;
-    --accent-soft: rgba(96, 165, 250, 0.13);
-    --danger: #f87171;
-    --danger-soft: rgba(248, 113, 113, 0.12);
-    --danger-border: rgba(248, 113, 113, 0.32);
-    --warn: #fbbf24;
-    --warn-soft: rgba(251, 191, 36, 0.12);
-    --warn-border: rgba(251, 191, 36, 0.32);
-    --ok: #4ade80;
-    --ok-soft: rgba(74, 222, 128, 0.12);
-    --ok-border: rgba(74, 222, 128, 0.30);
-    --purple: #c084fc;
-    --purple-soft: rgba(192, 132, 252, 0.13);
-    --purple-border: rgba(192, 132, 252, 0.32);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    font-family: var(--font-sans);
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.56;
-    font-size: 14.5px;
-    -webkit-font-smoothing: antialiased;
-  }
-  .progress-bar {
-    position: fixed; top: 0; left: 0; height: 3px; width: 0%;
-    background: var(--accent); z-index: 100; transition: width 80ms linear;
-  }
-  .topbar {
-    position: sticky; top: 0; z-index: 50;
-    background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar-inner {
-    max-width: 1200px; margin: 0 auto; padding: 10px 20px;
-    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
-  .brand-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .nav-links { display: flex; gap: 5px; flex-wrap: wrap; }
-  .nav-links a {
-    color: var(--ink-secondary); text-decoration: none; font-size: 12.5px; font-weight: 600;
-    padding: 5px 9px; border-radius: var(--radius-sm); transition: background 120ms, color 120ms;
-  }
-  .nav-links a:hover { background: var(--bg-subtle); color: var(--ink); }
-  .topbar-actions { display: flex; gap: 8px; align-items: center; }
-  .btn {
-    appearance: none; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--ink);
-    font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: var(--radius-sm);
-    cursor: pointer; transition: background 120ms, border-color 120ms;
-  }
-  .btn:hover { background: var(--bg-subtle); border-color: var(--border-strong); }
-  .container { max-width: 1200px; margin: 0 auto; padding: 26px 20px 80px; }
-
-  .hero {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 14px;
-    padding: 28px 32px 24px; box-shadow: var(--shadow-sm); margin-bottom: 22px;
-  }
-  .eyebrow {
-    display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700;
-    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 10px;
-  }
-  .hero h1 {
-    margin: 0 0 10px; font-family: var(--font-serif); font-size: clamp(23px, 3vw, 32px);
-    line-height: 1.18; font-weight: 700; letter-spacing: -0.02em;
-  }
-  .hero-lead { margin: 0 0 16px; font-size: 15.5px; color: var(--ink-secondary); max-width: 90ch; }
-  .verdict-banner {
-    display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px; border-radius: var(--radius);
-    background: var(--warn-soft); border: 1px solid var(--warn-border); margin-bottom: 16px; font-size: 13.5px;
-  }
-  .verdict-banner strong { color: var(--warn); }
-  .meta-strip {
-    display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 12px;
-    border-top: 1px solid var(--border); font-size: 12.5px; color: var(--ink-muted);
-  }
-  .meta-strip strong { color: var(--ink-secondary); }
-
-  .badge {
-    display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700;
-    padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap;
-  }
-  .b-danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
-  .b-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
-  .b-ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
-  .b-accent { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
-  .b-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
-  .b-neutral { background: var(--bg-subtle); color: var(--ink-secondary); border-color: var(--border); }
-
-  .kpi-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 13px; margin-bottom: 28px;
-  }
-  .kpi-card {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 15px 17px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 4px;
-  }
-  .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-muted); }
-  .kpi-value { font-size: 25px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.12; }
-  .kpi-value.danger { color: var(--danger); }
-  .kpi-value.warn { color: var(--warn); }
-  .kpi-value.ok { color: var(--ok); }
-  .kpi-value.accent { color: var(--accent); }
-  .kpi-value.purple { color: var(--purple); }
-  .kpi-sub { font-size: 12px; color: var(--ink-secondary); }
-
-  section { margin-bottom: 40px; scroll-margin-top: 72px; }
-  .section-head {
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    margin-bottom: 14px; padding-bottom: 9px; border-bottom: 2px solid var(--border);
-  }
-  .section-head h2 { margin: 0; font-family: var(--font-serif); font-size: 21px; letter-spacing: -0.01em; }
-  .section-desc { margin: 4px 0 0; font-size: 13px; color: var(--ink-muted); }
-
-  .panel {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 18px 20px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
-  }
-  .panel h3 { margin: 0 0 8px; font-size: 15.5px; }
-  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-  .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-
-  .controls-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
-  .filter-group {
-    display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--bg-subtle);
-    padding: 4px; border-radius: 8px; border: 1px solid var(--border);
-  }
-  .chip {
-    appearance: none; border: 1px solid transparent; background: transparent; color: var(--ink-secondary);
-    font-family: inherit; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 6px;
-    cursor: pointer; transition: all 120ms;
-  }
-  .chip:hover { color: var(--ink); }
-  .chip.active { background: var(--bg-elevated); color: var(--ink); border-color: var(--border); box-shadow: var(--shadow-sm); }
-  .search-input {
-    margin-left: auto; min-width: 220px; padding: 6px 11px; border-radius: var(--radius-sm);
-    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--ink);
-    font-family: inherit; font-size: 12.5px;
-  }
-  .search-input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
-
-  code {
-    font-family: var(--font-mono); font-size: 11.8px; background: var(--bg-code);
-    border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; color: var(--ink);
-  }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
-    color: var(--ink-muted); background: var(--bg-subtle); font-weight: 700;
-  }
-  tr:last-child td { border-bottom: none; }
-
-  /* Task cards */
-  .task-card {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-left: 4px solid var(--accent);
-    border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; box-shadow: var(--shadow-sm);
-  }
-  .task-card[data-phase="p1"] { border-left-color: var(--purple); }
-  .task-card[data-phase="p2"] { border-left-color: var(--accent); }
-  .task-card[data-phase="p3"] { border-left-color: var(--ok); }
-  .task-card.done { opacity: 0.68; border-left-color: var(--ok); }
-  .task-head {
-    display: flex; align-items: flex-start; gap: 11px; padding: 13px 16px; cursor: pointer;
-  }
-  .task-head:hover { background: color-mix(in srgb, var(--bg-subtle) 45%, transparent); }
-  .task-head input[type="checkbox"] { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--ok); cursor: pointer; flex-shrink: 0; }
-  .task-meta { flex: 1; }
-  .task-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 4px; }
-  .task-title { font-weight: 700; font-size: 14px; }
-  .task-card.done .task-title { text-decoration: line-through; }
-  .task-sub { margin: 0; font-size: 13px; color: var(--ink-secondary); }
-  .task-body {
-    display: none; padding: 12px 16px 15px 44px; border-top: 1px solid var(--border);
-    background: color-mix(in srgb, var(--bg-subtle) 28%, var(--bg-elevated)); font-size: 13px;
-  }
-  .task-card.open .task-body { display: block; }
-  .oracle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-top: 10px; }
-  .oracle-box {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm);
-    padding: 10px 12px; font-size: 12.5px;
-  }
-  .oracle-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
-  .oracle-box.red .oracle-label { color: var(--danger); }
-  .oracle-box.green .oracle-label { color: var(--ok); }
-  .oracle-box.files .oracle-label { color: var(--accent); }
-
-  /* Progress meter */
-  .progress-wrap {
-    display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 16px;
-  }
-  .meter { flex: 1; height: 10px; background: var(--bg-subtle); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
-  .meter-fill { height: 100%; width: 0%; background: var(--ok); transition: width 200ms ease; }
-
-  /* Pipeline DAG visual */
-  .dag-strip {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 10px;
-  }
-  .dag-stage {
-    background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px;
-  }
-  .dag-stage-num { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; }
-  .dag-stage h4 { margin: 3px 0 6px; font-size: 13.5px; }
-  .dag-stage ul { margin: 0; padding-left: 17px; font-size: 12.5px; color: var(--ink-secondary); }
-  .dag-stage li { margin-bottom: 3px; }
-
-  /* Gate cards */
-  .gate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-  .gate-card {
-    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 14px 16px; display: flex; gap: 11px; align-items: flex-start;
-  }
-  .gate-num {
-    width: 26px; height: 26px; border-radius: 50%; background: var(--ok-soft); color: var(--ok);
-    border: 1px solid var(--ok-border); display: inline-flex; align-items: center; justify-content: center;
-    font-weight: 800; font-size: 12px; flex-shrink: 0;
-  }
-  .gate-card h4 { margin: 0 0 4px; font-size: 13.5px; }
-  .gate-card p { margin: 0; font-size: 12.5px; color: var(--ink-secondary); }
-
-  footer {
-    margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--border);
-    font-size: 12px; color: var(--ink-muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-  }
-  @media print {
-    .topbar, .progress-bar, .controls-bar, .btn { display: none !important; }
-    .task-body { display: block !important; }
-    body { background: #fff; color: #000; font-size: 11.5px; }
-  }
-</style>
-</head>
-<body>
-<div class="progress-bar" id="progressBar"></div>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand">
-      <span class="brand-dot" aria-hidden="true"></span>
-      <span>AI-Forward (Rev 127) &amp; CFD-Workbench Plan</span>
-    </div>
-    <nav class="nav-links" aria-label="Plan sections">
-      <a href="#evolution">What Evolved</a>
-      <a href="#overnight">Overnight Catch-Up</a>
-      <a href="#dream">Dream drm-0002</a>
-      <a href="#plan-tasks">Full Plan (Phase 1 &amp; 2)</a>
-      <a href="#dag">Execution Graph</a>
-      <a href="#graduation">Switch-Back Gate</a>
-    </nav>
-    <div class="topbar-actions">
-      <button class="btn" id="expandAllBtn" type="button">Expand all tasks</button>
-      <button class="btn" id="themeBtn" type="button">Dark mode</button>
-      <button class="btn" onclick="window.print()" type="button">Print / PDF</button>
-    </div>
-  </div>
-</header>
-
-<main class="container">
-  <section class="hero" id="overview">
-    <div class="eyebrow">
-      <span>Unified Cross-Repo Remediation Plan</span>
-      <span>&middot;</span>
-      <span>2027-01-02</span>
-      <span>&middot;</span>
-      <span>Isolated Worktree: agy/forensic-dream-plan</span>
-    </div>
-    <h1>Bringing Antigravity + Gemini to Orchestrator &amp; Coordinator Parity with Claude Code</h1>
-    <p class="hero-lead">
-      Synthesizes the Dec 30 Gemini reliability forensic audit, live Antigravity 1.6.7 hook introspection, overnight <code>CFD-Workbench</code> catch-up (<code>a0a1b5559..bb19885b2</code>, 88 worktrees, 30 live AGY runs, Rulings 455–466), accepted <code>drm-0002</code> Light+REM dream recommendations, and a direct audit of <code>ai-forward</code> (whose <code>origin/main</code> is already at <strong>revision 126</strong>, <code>72e3488</code>).
-    </p>
-    <div class="verdict-banner">
-      <span class="badge b-warn">Readiness Verdict</span>
-      <div>
-        <strong>Not yet ready to replace Claude Code as primary Orchestrator/Coordinator.</strong> Overnight runs proved Gemini 4 Neon High is strong as a bounded worker under external Codex review (6+ production branches merged), but 7 live AGY 1.6.7 hook/compile bugs, AGY no-result aborts + dropped telemetry, un-wired <code>CFD-Workbench</code> gates, and AGY's Gemini-only native subagent/swarm boundary must be closed in <strong>Phase 1 (<code>ai-forward</code> rev 127)</strong> and <strong>Phase 2 (<code>CFD-Workbench</code>)</strong> first.
-      </div>
-    </div>
-    <div class="meta-strip">
-      <span><strong>CFD-Workbench Baseline:</strong> <code>main</code> <code>bb19885b2</code> (pack rev 125)</span>
-      <span><strong>AI-Forward Baseline:</strong> <code>origin/main</code> <code>72e3488</code> (pack rev 126; local <code>main</code> behind at rev 125)</span>
-      <span><strong>Execution Order:</strong> Phase 1 <code>ai-forward</code> rev 127 &rarr; Phase 2 <code>CFD-Workbench</code> &rarr; Phase 3 Graduation Wave</span>
-      <span><strong>Status:</strong> Plan only &mdash; zero product/pack code modified yet</span>
-    </div>
-  </section>
-
-  <!-- KPI STRIP -->
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <span class="kpi-label">AI-Forward Next Target</span>
-      <span class="kpi-value purple">Rev 127</span>
-      <span class="kpi-sub"><code>origin/main</code> already landed rev 126 (<code>72e3488</code>); branch Phase 1 from there.</span>
-    </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Overnight AGY Worker Runs</span>
-      <span class="kpi-value ok">30 Runs &middot; 6+ Merged</span>
-      <span class="kpi-sub">Neon won FR-371 3-way pilot &amp; rescued FR-361, each needing 2–3 Codex review rounds.</span>
-    </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Live AGY 1.6.7 Wiring Bugs</span>
-      <span class="kpi-value danger">7 Verified</span>
-      <span class="kpi-sub">No <code>agy.v1.md</code>, dropped reread warnings, <code>invNum==1</code> +21s bug, PS 5.1 gap, Stop <code>reason</code>, etc.</span>
-    </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Dream drm-0002 Accepted</span>
-      <span class="kpi-value accent">10 Proposals</span>
-      <span class="kpi-sub">9 REM classes (<code>rem-1..9</code> incl. Codex Edge Crashpad) + <code>p8</code>; 5 duplicates skipped.</span>
-    </div>
-    <div class="kpi-card">
-      <span class="kpi-label">CFD-Workbench Worktrees</span>
-      <span class="kpi-value warn">88 Local</span>
-      <span class="kpi-sub">47 stale merged/clean removable; <code>joint-27</code> ready; <code>joint-28</code>, <code>cn-r8</code>, <code>fr359</code>, <code>fr361</code> dirty.</span>
-    </div>
-  </div>
-
-  <!-- SECTION 1: HOW OVERNIGHT + DREAM EVOLVED FINDINGS -->
-  <section id="evolution">
-    <div class="section-head">
-      <div>
-        <h2>1. How Overnight Evidence &amp; Dream <code>drm-0002</code> Evolved Our Findings</h2>
-        <p class="section-desc">Comparing the Jan 1 introspection against overnight reality (<code>a0a1b5559..bb19885b2</code>), live AGY 1.6.7 probes, and <code>ai-forward</code> <code>origin/main</code>.</p>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Dimension</th>
-              <th>Prior Finding (Jan 1)</th>
-              <th>Evolved Reality (Jan 2 Overnight + Dream)</th>
-              <th>Plan Consequence</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong><code>ai-forward</code> branch base</strong></td>
-              <td>Assumed rev 125 (<code>73d7697</code>) was current</td>
-              <td><span class="badge b-purple">Verified</span> <code>origin/main</code> is already <strong>rev 126 (<code>72e3488</code>)</strong> (8 commits ahead of local <code>main</code>; <code>cfd-workbench/rev-126</code> is tree-identical).</td>
-              <td>Branch Phase 1 from <code>origin/main</code> (<code>72e3488</code>) as <strong>rev 127</strong>; don't redo rev 126.</td>
-            </tr>
-            <tr>
-              <td><strong>Gemini worker capability</strong></td>
-              <td>Only bounded Python script (<code>GV r1</code>) proven</td>
-              <td><span class="badge b-ok">Verified</span> <code>gemini-4-neon-high</code> won 3-way <code>FR-371</code> pilot, rescued <code>FR-361</code> after Copilot MAI crashed twice, and landed 6+ C#/Desktop/CLI branches — <strong>every branch took 2–3 Codex cross-review rounds</strong>.</td>
-              <td>Confirms Gemini excels with tight contracts + mandatory cross-vendor review (enable <code>join.json</code> <code>load_bearing</code> + AGY external CLI review wrapper).</td>
-            </tr>
-            <tr>
-              <td><strong>AGY headless reliability &amp; tokens</strong></td>
-              <td>Thought <code>agy -p</code> lacked stream token telemetry</td>
-              <td><span class="badge b-danger">Verified</span> <code>agy -p --output-format stream-json</code> <strong>emits full per-step <code>usage</code></strong> (<code>cache_read_tokens: 340,849</code> in <code>fr361-27</code>!), BUT 29/30 runs logged <code>root agent idle</code> and 2 (<code>fr359</code>, <code>fr361-27</code>) aborted mid-<code>heavy.sh</code> with <strong>no <code>result</code> frame</strong>.</td>
-              <td>Extract <code>usage</code> in <code>coord_transport.py</code> <code>_Session.agy()</code> AND fail closed on missing <code>result</code> frame, Grok exit-0 cancels, and Copilot sync-IO crashes (W2.1).</td>
-            </tr>
-            <tr>
-              <td><strong>Context ceiling rot (RC-05)</strong></td>
-              <td>Framed mainly as Gemini 10-day thread rot</td>
-              <td><span class="badge b-warn">Verified</span> Overnight <strong>Claude Owner hit 385k tokens</strong> (rollover at Ruling 458) AND <strong>Gemini Neon hit 341k <code>cache_read_tokens</code></strong> in one task.</td>
-              <td>Add mechanical <code>context-ceiling-guard.py</code> on <code>PreInvocation</code> + AGY <code>session-profile.py</code> parser (W2.2, W2.3).</td>
-            </tr>
-            <tr>
-              <td><strong>CO-S0 compile gap (93%)</strong></td>
-              <td>Missing <code>agy.v1.md</code> template</td>
-              <td><span class="badge b-warn">Verified</span> <code>drm-0002</code> showed <strong>337/362 (93%)</strong> unmet is heavily inflated because <code>conductor-join.py</code> logs <code>--skill execute-with-coordination</code> without <code>--compiled-from</code>.</td>
-              <td>Ship <code>agy.v1.md</code> + <code>grok.v1.md</code> (W1.1) AND fix <code>conductor-join.py</code> / <code>compile_required()</code> accounting (W4.3).</td>
-            </tr>
-            <tr>
-              <td><strong>Pack fixed caps (<code>docs-graph</code>)</strong></td>
-              <td>Not yet tripped on rev 125</td>
-              <td><span class="badge b-danger">Verified</span> Rev 126's brand-new <strong>250 HTML cap broke on day 1 at 253 pages</strong> (<code>8w/joint-28</code> hacked to 400); <code>headroom</code> checks Markdown bytes only.</td>
-              <td>Raise/configure <code>SURFACE_LIMIT</code> to 500+ and add HTML count to <code>docs-graph.py headroom</code> (W4.1).</td>
-            </tr>
-            <tr>
-              <td><strong>7 Live AGY bugs &amp; repo gates</strong></td>
-              <td>Identified in Jan 1 introspection</td>
-              <td><span class="badge b-danger">Unchanged</span> <code>AGENTS.md</code> (21,358/22,000 B), <code>join.json</code> (no <code>load_bearing</code>), <code>check-architecture-docs.py</code> (passes <code>public class Alpha</code>), all 6 evals STALE, and all 7 AGY hook/compile bugs remain open.</td>
-              <td>Core scope of Phase 1 (W1–W5) and Phase 2 (C1–C3).</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 2: OVERNIGHT CATCH-UP SNAPSHOT -->
-  <section id="overnight">
-    <div class="section-head">
-      <div>
-        <h2>2. Overnight <code>CFD-Workbench</code> Catch-Up Snapshot (<code>a0a1b5559..bb19885b2</code>)</h2>
-        <p class="section-desc">What landed on <code>main</code>, what sits in the 88 local worktrees, and the morning decisions queued by the overnight Coordinator.</p>
-      </div>
-    </div>
-    <div class="two-col">
-      <div class="panel">
-        <h3>Landed on <code>main</code> Overnight (3 Joins &middot; Rulings 455–466)</h3>
-        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink-secondary);">
-          <li><strong><code>w9-m3-design</code> + Ruling 461:</strong> Accepted ADR-0014 Amendment 2 (SU2 behind OpenFOAM guards, OpenFOAM default) + 6 red-first M3 slices.</li>
-          <li><strong><code>joint-23</code> (<code>554b5b9a3</code>, hosted green):</strong> <code>CN r7</code> closed-set money/wire accounting (<code>ONE-DOOR</code> after 8 Astra reads), <code>gem/fr365-water</code> unified water + tokens, <code>w9/m3-slice3</code> valid SU2 wing case &amp; honest labels, <code>fix/setup-store-share</code> (<code>SETUP-READER-BLOCKS-WRITER</code>).</li>
-          <li><strong><code>joint-25</code> (<code>bb19885b2</code>, hosted green):</strong> <code>w9/m3-slice1</code> mesher selection, <code>gem/fr366</code> off-UI tip measurement (61 s &rarr; 0.1 s), <code>fix/flaky-two</code>, <code>w9/m2-record</code> first closing-tip solve (<code>Cl 0.460030</code>, <code>Cd 0.018928</code>), <code>w9/m3-su2-build</code> repeatable x64+ARM64 SU2 8.5.0, <code>w9/m4-trial</code> (<code>snappyHexMesh</code> closed failed), <code>gem/notebook</code> (FR-363/368).</li>
-          <li><strong>Live Azure proofs (unmerged <code>9cba809af</code>):</strong> Trial 2 + Section 1 passed ($0.90 total; Section 1 matched laptop <code>Cl 0.321136 / Cd 0.012315</code> to every digit).</li>
-        </ul>
-      </div>
-      <div class="panel">
-        <h3>Active Unmerged Worktrees &amp; Morning Decisions</h3>
-        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink-secondary);">
-          <li><strong><code>8w/joint-27</code></strong> (<code>1bb8f6185</code>, clean, +51): Superset of <code>joint-24</code> (ellipse/gull) + <code>joint-26</code> (W9 M1 foil classes) + <code>main</code>. Ready for hosted rerun (prior x64 UIA flake).</li>
-          <li><strong><code>8w/joint-28</code></strong> (<code>9b00eda91</code>, <strong>dirty=21</strong>): W9 M2 slice 3 in progress + local <code>docs-graph.py</code> 250&rarr;400 cap patch.</li>
-          <li><strong><code>8w/cn-r8</code></strong> (<strong>dirty=7</strong>): FR-356/357/358 wired to Studio; final copy/audit polish uncommitted.</li>
-          <li><strong><code>gem/fr359</code> (dirty=3) &amp; <code>gem/fr361-on-27</code> (dirty=9):</strong> Stopped abruptly at 02:50 mid-<code>heavy.sh</code> (no <code>result</code> event).</li>
-          <li><strong><code>az-*</code> (5 clean trees):</strong> Must <strong>squash-join only</strong> (Ruling 451); local reference wing solve running first.</li>
-          <li><strong>47 removable merged/clean trees</strong> + primary <code>main</code> 4 dirty post-join <code>.agents/log/*.jsonl</code> files.</li>
-          <li><strong>4 queued human calls (<code>NIGHT-2027-01-01.md</code>):</strong> Ruling 458 plain-wing hold, SU2 GitHub archive vs local build, defer <code>cfMesh</code> until M1–M3, approve <code>w9/m6-look</code> recipe tip pictures.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 3: DREAM DRM-0002 RECOMMENDATIONS -->
-  <section id="dream">
-    <div class="section-head">
-      <div>
-        <h2>3. Dream Session <code>drm-0002</code> (Light + REM) &mdash; Accepted Recommendations</h2>
-        <p class="section-desc">Mined 659 audit rows, 22 change rows, 394 defect classes (+71 unread warning), 79 markers, 5 mitigations, and 30 overnight AGY runs. Recorded in <code>docs/dreams/drm-0002/drm-0002-decisions.json</code>.</p>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Class / Proposal</th>
-              <th>Decision</th>
-              <th>Target Workstream</th>
-              <th>Control Summary</th>
-            </tr>
-          </thead>
-          <tbody id="dreamTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 4: FULL INTERACTIVE PLAN -->
-  <section id="plan-tasks">
-    <div class="section-head">
-      <div>
-        <h2>4. Complete Phased Plan: <code>ai-forward</code> (Rev 127) First, Then <code>CFD-Workbench</code></h2>
-        <p class="section-desc">Every task specifies exact verified files, concrete changes, and its planted-fault red&rarr;green oracle. Click any card to inspect details; check boxes track review/execution progress locally.</p>
-      </div>
-    </div>
-
-    <div class="progress-wrap">
-      <strong id="progressText" style="font-size:13px;min-width:160px;">0 / 19 tasks tracked</strong>
-      <div class="meter"><div class="meter-fill" id="progressFill"></div></div>
-      <button class="btn" id="resetBtn" type="button">Reset checks</button>
-    </div>
-
-    <div class="controls-bar">
-      <div class="filter-group" id="phaseFilters" role="group" aria-label="Filter by phase">
-        <button class="chip active" data-phase="all">All Phases (19)</button>
-        <button class="chip" data-phase="p1">Phase 1: AI-Forward Rev 127 (12)</button>
-        <button class="chip" data-phase="p2">Phase 2: CFD-Workbench (7)</button>
-      </div>
-      <div class="filter-group" id="wsFilters" role="group" aria-label="Filter by workstream">
-        <button class="chip active" data-ws="all">All Workstreams</button>
-        <button class="chip" data-ws="W1">W1 Hooks/Compile</button>
-        <button class="chip" data-ws="W2">W2 Telemetry/Breaker</button>
-        <button class="chip" data-ws="W3">W3 Cross-Vendor/Gates</button>
-        <button class="chip" data-ws="W4">W4 Dream/Graph/Evals</button>
-        <button class="chip" data-ws="W5">W5 Sync/Rev-127 Gate</button>
-        <button class="chip" data-ws="C">C1–C4 CFD-Workbench</button>
-      </div>
-      <input class="search-input" id="taskSearch" type="search" placeholder="Filter by file, script, rem-id...">
-    </div>
-
-    <div id="taskList"></div>
-
-    <div class="panel" style="margin-top:16px;">
-      <h3>Explicitly Deferred to <code>ai-forward</code> Revision 128 (Simplifier Veto &mdash; Out of Parity Critical Path)</h3>
-      <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink-secondary);">
-        <li><strong>Rulings register in volumes</strong> (<code>coord_rulings.py</code>, <code>coord-decide.py</code>, <code>verify-ruling-citations.py</code> &mdash; 801 new / 264 changed lines).</li>
-        <li><strong>Generic <code>audit_notes</code> key in <code>join.json</code></strong> (generalizing CFD-Workbench's hosted-run + timed-check join notes).</li>
-        <li><strong>Repeated-join attempt telemetry</strong> (from <code>8w/gv-r3k-repeat</code>) and pack-level <strong><code>pre-push</code> <code>JOIN-HOLD</code> guard</strong> (generalizing <code>ee41b0b99</code>).</li>
-      </ul>
-    </div>
-  </section>
-
-  <!-- SECTION 5: EXECUTION GRAPH -->
-  <section id="dag">
-    <div class="section-head">
-      <div>
-        <h2>5. Optimized Execution Graph (<code>/optimize-graph</code>)</h2>
-        <p class="section-desc">Critical path shortened first (span T&infin; = 6 stages); parallel tracks use disjoint file leases and converge at mandatory red&rarr;green + cross-vendor review gates.</p>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="dag-strip">
-        <div class="dag-stage">
-          <div class="dag-stage-num">Stage 0 &middot; Prep</div>
-          <h4>Branch <code>ai-forward</code> rev 127</h4>
-          <ul>
-            <li>Inspect/clean <code>audit-data.js</code> dirt in primary</li>
-            <li><code>git fetch origin</code></li>
-            <li>Worktree off <code>origin/main</code> (<code>72e3488</code>, rev 126)</li>
-          </ul>
-        </div>
-        <div class="dag-stage">
-          <div class="dag-stage-num">Stage 1 &middot; Parallel (Width &le; 3)</div>
-          <h4><code>ai-forward</code> W1 + W2 + W3 + W4</h4>
-          <ul>
-            <li><strong>Track A (W1):</strong> AGY hooks + <code>agy.v1.md</code>/<code>grok.v1.md</code> (owns <code>dispatch.py</code> &amp; <code>pack-apply.py</code>)</li>
-            <li><strong>Track B (W2+W3):</strong> <code>coord_transport</code>, <code>session-profile</code>, <code>context-ceiling-guard</code>, <code>coord-core</code> precommit, <code>verify-citations</code></li>
-            <li><strong>Track C (W4):</strong> <code>docs-graph</code> headroom, per-host <code>harness-eval</code>, <code>dream.py</code> + <code>conductor-join</code> CO-S0, fleet learnings</li>
-          </ul>
-        </div>
-        <div class="dag-stage">
-          <div class="dag-stage-num">Stage 2 &middot; Gate (W5)</div>
-          <h4>Sync, Rev 127 &amp; Cross-Review</h4>
-          <ul>
-            <li><code>sync-pack.ps1</code> + <code>INSTALL.md</code> rev 127</li>
-            <li><code>verify-bundle.ps1</code> (23 gates, 131+ pytest, cp1252)</li>
-            <li>Live <code>harness-eval.py run --record</code> (AGY 1.6.7)</li>
-            <li>Non-Gemini review (Claude/Codex) &rarr; merge</li>
-          </ul>
-        </div>
-        <div class="dag-stage">
-          <div class="dag-stage-num">Stage 3 &middot; CFD-Workbench</div>
-          <h4>Update Pack &amp; Enable Gates</h4>
-          <ul>
-            <li><strong>C1:</strong> <code>/updatepack</code> rev 125 &rarr; rev 127</li>
-            <li><strong>C2:</strong> <code>join.json</code> <code>load_bearing</code>, <code>context-budget</code> in <code>check-docs.py</code>, harden <code>check-architecture-docs.py</code>, seed <code>claims.jsonl</code></li>
-            <li><strong>C3:</strong> Fresh live <code>/harness-evals</code> receipts</li>
-            <li><strong>C4:</strong> Safe triage of 47 stale + active worktrees</li>
-          </ul>
-        </div>
-        <div class="dag-stage">
-          <div class="dag-stage-num">Stage 4 &middot; Pilot</div>
-          <h4>Switch-Back Graduation Wave</h4>
-          <ul>
-            <li>1 bounded 2-track wave with AGY Coordinator</li>
-            <li>External Codex/Claude cross-vendor review</li>
-            <li>Verify all 7 graduation gates pass live</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 6: GRADUATION GATE -->
-  <section id="graduation">
-    <div class="section-head">
-      <div>
-        <h2>6. Phase 3: Switch-Back Graduation Gate (7 Pass/Fail Criteria)</h2>
-        <p class="section-desc">All 7 criteria must pass in one live 2-track pilot wave before handing primary Coordinator authority back to Antigravity.</p>
-      </div>
-    </div>
-    <div class="gate-grid" id="gateGrid"></div>
-  </section>
-
-  <footer>
-    <span>Canonical Markdown: <code>docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md</code></span>
-    <span>Authored in isolated worktree <code>agy/forensic-dream-plan</code> &middot; Sanitized (zero PII or machine paths)</span>
-  </footer>
-</main>
-
-<script>
-const DREAMS = [
-  { id: "rem-1", name: "HARN-SILENT-NONBLOCK", decision: "Approve", badge: "b-ok", target: "Phase 1 · W1", ctrl: "Fix 5 AGY lifecycle/non-blocking hooks (SessionStart, reread delivery, doorbell systemMessage, Stop JSON reason, PS 5.1 shell-shape) + live HE assertions." },
-  { id: "rem-2", name: "HARN-VOID-RUN-EXIT-ZERO", decision: "Approve", badge: "b-ok", target: "Phase 1 · W2", ctrl: "Harvest AGY stream-json usage; fail closed on missing AGY result frame, Grok exit-0 cancel, Copilot sync-IO crash; add AGY session-profile.py parser." },
-  { id: "rem-3", name: "CO-S0-UNCOMPILE-GAP (merges p9)", decision: "Approve", badge: "b-ok", target: "Phase 1 · W1 & W4", ctrl: "Ship agy.v1.md & grok.v1.md prompt templates; fix conductor-join.py compile_required() false-positive accounting." },
-  { id: "rem-4", name: "CONTEXT-CEILING-UNBREAKER", decision: "Approve", badge: "b-ok", target: "Phase 1 · W2", ctrl: "PreInvocation (invNum==0) context-ceiling-guard.py injecting debounced handoff notices at >=2 compactions or >=350k tokens (protects both Claude & Gemini)." },
-  { id: "rem-5", name: "GUARD-OPT-IN-INERT", decision: "Approve", badge: "b-ok", target: "Phase 1 · W3 + Phase 2 · C2", ctrl: "Fail-closed precommit in registered linked worktrees; pack-doctor warns on missing load_bearing/low headroom; ship verify-citations.py; wire CFD-Workbench gates." },
-  { id: "rem-6", name: "CAP-WITHOUT-HEADROOM", decision: "Approve", badge: "b-ok", target: "Phase 1 · W4", ctrl: "Raise docs-graph.py SURFACE_LIMIT to 500+ & check HTML headroom; scope harness-eval.py pack_digest() per host." },
-  { id: "rem-7", name: "DREAM-LOOP-SIGNAL-ROT", decision: "Approve", badge: "b-ok", target: "Phase 1 · W4", ctrl: "Parse all 71 unread defect-classes.md lines; dedupe promoted signatures across dreams (drm-0009 p22); join-time mitigation capture option." },
-  { id: "rem-8", name: "ONE-DOOR-CLOSED-SET", decision: "Approve", badge: "b-ok", target: "Phase 1 · W4", ctrl: "Promote closed-set transition table + independent hand-written oracle directive to fleet learnings and testing-strategy.md." },
-  { id: "rem-9", name: "SANDBOX-SYSTEM-BROWSER-CRASH (Codex #71867)", decision: "Approve", badge: "b-ok", target: "Phase 1 · W1.5 + codex.md", ctrl: "Deny Windows Codex headless msedge/chrome (--headless/--print-to-pdf/--screenshot/--dump-dom) in shell-shape-guard.py; add general Windows sandbox rule to codex.md, codex.v1.md & fleet learnings (preserves AGENTS.md 22 KB budget)." },
-  { id: "p8", name: "PACK-O (20% missing done_when)", decision: "Approve", badge: "b-ok", target: "Phase 1 · W4", ctrl: "Enforce non-empty --goal/--done-when and surface fan-out cap overruns in audit-log.py selfcheck --gate." },
-  { id: "p1–p5", name: "mit-0001..mit-0005", decision: "Skip (Duplicate)", badge: "b-neutral", target: "Already in fleet-classes.md", ctrl: "Already promoted via drm-0011 (p14..p18) on 2026-12-31; recurrence prevented by rem-7." },
-  { id: "p6, p7", name: "45 simplify: + 34 assume: markers", decision: "Defer", badge: "b-warn", target: "Phase 2 · C4", ctrl: "Repo-local CFD-Workbench marker hygiene; kept outside ai-forward rev 127 critical path." }
-];
-
-const TASKS = [
-  {
-    id: "W1.1", phase: "p1", ws: "W1", prio: "P0", tags: ["rem-3", "A4", "A8", "A9"],
-    title: "Add agy.v1.md & grok.v1.md CO-S0 prompt templates",
-    sub: "Unblocks mandatory /compile --harness agy and embeds scope cap, Mandatory Read Manifest, and E7 surface-sweep receipt clauses.",
-    files: ["pack/templates/prompt-templates/agy.v1.md (new)", "pack/templates/prompt-templates/grok.v1.md (new)", "tests/docs_explorer/test_prompt_compile.py"],
-    change: "Create versioned templates (current: true, forbids: EnterWorktree/ExitWorktree) with explicit clauses for <=1 vertical slice scope cap, Mandatory Read Manifest (file:start-end readback), and E7 git-grep surface-sweep receipt. Auto-deployed by pack-apply.py os.walk; INSTALL.md counts.templates remains 29.",
-    red: "prompt-compile.py skeleton --harness agy currently fails closed with 'template missing'.",
-    green: "skeleton -> finish -> render passes for agy and grok; forbidden constructs trigger Refusal."
-  },
-  {
-    id: "W1.2", phase: "p1", ws: "W1", prio: "P0", tags: ["rem-1", "RC-02"],
-    title: "Migrate AGY session-start.py to native SessionStart & fix invocationNum off-by-one",
-    sub: "Eliminates the live-verified 21-second-late start marker and repeated per-turn overwrites on AGY 1.6.7.",
-    files: ["pack/adapters/hooks/agy.ai-forward-hooks.json", "pack/adapters/hooks/dispatch.py", "pack/adapters/hooks/session-start.py", "tests/docs_explorer/test_session_start_hook.py", "tests/docs_explorer/test_agy_hooks_enabled.py"],
-    change: "Wire native SessionStart in agy.ai-forward-hooks.json and dispatch.py ROUTES['agy']; change PreInvocation fallback check from inv_num != 1 to inv_num != 0.",
-    red: "AGY PreInvocation with invocationNum: 0 currently exits without writing run-starts.json; zero-tool turns record no marker.",
-    green: "SessionStart writes marker once at turn start; invocationNum >= 1 never overwrites; live HE-07 observes SessionStart + Stop."
-  },
-  {
-    id: "W1.3", phase: "p1", ws: "W1", prio: "P0", tags: ["rem-1", "RC-02"],
-    title: "Fix AGY reread-guard.py range keying, turn reset & verified warning delivery",
-    sub: "Stops paginated read false positives, resets counter on invocationNum==0, and replaces silently-dropped PreToolUse allow+reason.",
-    files: ["pack/adapters/hooks/reread-guard.py", "pack/adapters/hooks/dispatch.py", "pack/adapters/hooks/agy.ai-forward-hooks.json", "tests/docs_explorer/test_reread_guard.py"],
-    change: "Key reads by (normpath, StartLine, EndLine, ByteOffset); route reread-guard on PreInvocation resetting ONLY at invocationNum==0; spike live on AGY 1.6.7 delivering queued reread warnings via PreInvocation injectSteps systemMessage so warning text actually reaches the model.",
-    red: "4 paginated reads false-positive at count=4; 3rd identical read emits allow+reason that AGY 1.6.7 silently drops from model context.",
-    green: "Paginated slices stay silent; 3rd identical read surfaces visible warning text verified in live harness-eval."
-  },
-  {
-    id: "W1.4", phase: "p1", ws: "W1", prio: "P0", tags: ["rem-1", "RC-02"],
-    title: "Fix AGY mail-doorbell.py (systemMessage + debounce) & owner-review-gate.py (Stop JSON reason)",
-    sub: "Replaces deprecated ephemeralMessage, prevents per-model-call doorbell spam, and sends Stop refusal text in AGY's JSON 'reason' field.",
-    files: ["pack/adapters/hooks/mail-doorbell.py", "pack/adapters/hooks/owner-review-gate.py", "tests/docs_explorer/test_mail_doorbells.py", "tests/docs_explorer/test_coord_decide.py"],
-    change: "mail-doorbell: emit {injectSteps:[{systemMessage:{systemMessage:text}}]} gated on invocationNum==0 + newest-id debounce. owner-review-gate: include 'reason': text in {decision:'continue', reason:text} and check AGY continuationActive alongside executionNum > 2.",
-    red: "Unit fixtures assert deprecated ephemeralMessage, duplicate invNum=1..5 emissions, and missing Stop JSON 'reason' fail.",
-    green: "Valid AGY protojson output passes; live AGY Stop test proves model sees refusal reason text."
-  },
-  {
-    id: "W1.5", phase: "p1", ws: "W1", prio: "P0", tags: ["rem-1", "rem-9", "CT27"],
-    title: "Harden shell-shape-guard.py for PowerShell 5.1 & Windows Codex headless Edge/Chrome (#71867)",
-    sub: "Closes PowerShell CT27 bypasses AND mechanically prevents Windows Codex Crashpad CreateNamedPipe 0x5 crashes.",
-    files: ["pack/adapters/hooks/shell-shape-guard.py", "pack/adapters/codex/codex.md", "pack/templates/prompt-templates/codex.v1.md", "tests/docs_explorer/test_dream_0011_controls.py"],
-    change: "(1) Detect PowerShell here-strings (@'/@\" ... '@ / \"@) and ;-chained pipelines before git commit/push. (2) For Windows Codex (host=='codex', win32), mechanically deny headless system msedge/chrome (--headless, --print-to-pdf, --screenshot, --dump-dom) while allowing interactive opens and isolated Playwright/Node checks; add general Windows-sandbox directive to codex.md and codex.v1.md (not AGENTS.md).",
-    red: "PowerShell @'...'@, 'pytest | Select-Object; git commit', and Windows Codex 'msedge --headless --print-to-pdf' currently exit 0 (allowed).",
-    green: "All three are denied with actionable reasons; interactive Chrome/Edge opens and non-sandboxed Playwright runs remain allowed."
-  },
-  {
-    id: "W2.1", phase: "p1", ws: "W2", prio: "P0", tags: ["rem-2", "RC-03", "A3"],
-    title: "Harvest AGY stream-json usage & fail closed on void runs across AGY/Grok/Copilot",
-    sub: "Captures input/output/thinking/cache_read tokens from AGY step_update and refuses mid-tool aborts or exit-0 cancels.",
-    files: ["pack/scripts/coord_transport.py", "pack/scripts/coord-runner.py", "tests/docs_explorer/test_coord_transport.py", "tests/docs_explorer/test_coord_runner.py"],
-    change: "In _Session.agy(): sum step_update.usage (input/output/thinking/cache_read + peak_cache_read); require terminal event=='result' with status=='SUCCESS' (missing result -> failed/missing_result_event). Enforce void-run refusal on Grok stopReason=='cancelled' / is_error==True (even exit 0) and Copilot unexpected EOF.",
-    red: "Replaying overnight fr361-27/out.json (truncated at step 216, cache_read_tokens=340849) or Grok exit-0 cancel drops tokens or misclassifies exit.",
-    green: "Exact token counts recorded; missing result frame and Grok exit-0 cancel both fail closed with explicit codes."
-  },
-  {
-    id: "W2.2", phase: "p1", ws: "W2", prio: "P0", tags: ["rem-2", "RC-03", "RC-05"],
-    title: "Add native Antigravity transcript parser to session-profile.py",
-    sub: "Gives /session-profiler first-class visibility into AGY Coordinator & worker cost, compactions, idle waits, and drift.",
-    files: ["pack/scripts/session-profile.py", "tests/docs_explorer/test_session_profile.py", "tests/docs_explorer/fixtures/"],
-    change: "Discover AGY brain transcript_full.jsonl files, implement profile_agy(sess) parsing turns, models, token breakdowns, tool calls, background-idle waits, compactions, and context-ceiling findings (SP-29).",
-    red: "session-profile.py discover currently finds 0 AGY sessions (Claude + Copilot only).",
-    green: "Fixture AGY transcript produces verified token/compaction/turn metrics and renders cleanly in Markdown/HTML profile."
-  },
-  {
-    id: "W2.3", phase: "p1", ws: "W2", prio: "P1", tags: ["rem-4", "RC-05", "A5"],
-    title: "Add context-ceiling-guard.py PreInvocation compaction & token breaker",
-    sub: "Prevents silent 340k–385k context drift across both AGY Gemini workers and long-running Coordinator/Owner sessions.",
-    files: ["pack/adapters/hooks/context-ceiling-guard.py (new)", "pack/adapters/hooks/dispatch.py", "pack/scripts/pack-apply.py (L783-786 tuple!)", "tests/docs_explorer/test_ctx_controls.py"],
-    change: "On AGY PreInvocation (invocationNum==0) & Claude UserPromptSubmit: inspect transcriptPath compaction count & latest cache_read_tokens; inject debounced advisory notice at >=1 compaction or >=300k tokens, and mandatory-handoff warning at >=2 compactions or >=350k tokens. Register in pack-apply.py explicit hooks tuple.",
-    red: "Synthetic 355k-token / 2-compaction transcript emits no warning.",
-    green: "Single debounced systemMessage emitted at invocationNum==0; silent below threshold and on invocationNum>0; deploys cleanly via pack-apply."
-  },
-  {
-    id: "W3.1", phase: "p1", ws: "W3", prio: "P0", tags: ["RC-04", "A6"],
-    title: "Document & wire AGY-as-Coordinator cross-vendor CLI review dispatch",
-    sub: "Closes the structural asymmetry where AGY invoke_subagent/swarm can only spawn Gemini models.",
-    files: ["pack/adapters/skills/execute-with-coordination/reference/agy-swarm.md", "pack/adapters/skills/execute-with-coordination/reference/launch.md", "pack/scripts/coord-runner.py"],
-    change: "Update agy-swarm.md and launch.md so load-bearing reviews from AGY Coordinator dispatch Claude/Codex/Grok via coord-runner / external CLI (external output dir outside worktree, PII brief pre-scan, narrow accept-edits permissions, fail-closed void-run check — generalizing CFD-Workbench cli-agy.sh).",
-    red: "agy-swarm.md currently prescribes Gemini-on-Gemini workspace:inherit verifiers without cross-vendor enforcement.",
-    green: "Contract requires distinct vendor on load-bearing reviews; runner refuses briefs containing host/user PII paths."
-  },
-  {
-    id: "W3.2", phase: "p1", ws: "W3", prio: "P1", tags: ["rem-5", "COORD-ENV"],
-    title: "Make coord-core.py precommit fail closed in registered linked worktrees",
-    sub: "Stops silent advisory exit-0 commits when AGENT_SESSION is forgotten in a coordination worktree.",
-    files: ["pack/scripts/coord-core.py (L5344-5355)", "tests/docs_explorer/test_coord_enforcement.py"],
-    change: "When precommit runs with AGENT_SESSION unset: check if cwd matches a registered linked worktree; if so, exit non-zero (COORD-NOT-CHECKED-IDENTITY). Keep primary checkout and unregistered trees advisory (exit 0).",
-    red: "Commit inside registered linked worktree with AGENT_SESSION unset exits 0 advisory.",
-    green: "Exits non-zero in registered linked worktree; exits 0 in primary checkout."
-  },
-  {
-    id: "W3.3", phase: "p1", ws: "W3", prio: "P1", tags: ["rem-5", "RC-06", "A7"],
-    title: "Ship reusable verify-citations.py & upgrade pack-doctor.py opt-in checks",
-    sub: "Mechanical anti-Goodharting citation checker rejecting class headers & doc comments, plus pack-doctor warnings for inert gates.",
-    files: ["pack/scripts/verify-citations.py (new)", "pack/scripts/pack-doctor.py", "pack/adapters/INSTALL.md (counts.scripts 49->50)", "tests/docs_explorer/test_verify_citations.py (new)"],
-    change: "Create verify-citations.py rejecting Verified citations pointing to class/record/interface/struct/enum declarations or comment-only lines (///, //, #, /*). Upgrade pack-doctor.py to WARN when join.json lacks load_bearing or AGENTS.md headroom < 10%.",
-    red: "Planted 'public class Foo {}' and '/// doc' Verified rows pass symbol-only regex; pack-doctor prints PASS with missing load_bearing.",
-    green: "Both planted citations exit 1; body-line citation exits 0; pack-doctor warns clearly on missing load_bearing & low headroom."
-  },
-  {
-    id: "W4.1–W5", phase: "p1", ws: "W4", prio: "P0", tags: ["rem-3", "rem-6", "rem-7", "rem-8", "p8"],
-    title: "Docs-graph headroom (500+), per-host harness-eval, dream.py fixes, fleet learnings & Rev 127 sync/gate",
-    sub: "Prevents day-1 HTML cap trips, stops cross-host eval staleness, repairs dream/CO-S0 noise, promotes rem-1..8, and certifies Rev 127 live.",
-    files: ["pack/scripts/docs-graph.py", "pack/scripts/harness-eval.py", "pack/scripts/dream.py", "pack/scripts/conductor-join.py", "pack/scripts/audit-log.py", "learnings/fleet-classes.{jsonl,md}", "pack/knowledge/testing-strategy.md", "pack/adapters/INSTALL.md", "docs/proof/claims.jsonl"],
-    change: "(1) docs-graph.py: raise SURFACE_LIMIT 250->500+ and include HTML count in headroom; (2) harness-eval.py: per-host pack_digest + live checks for SessionStart, Stop reason, reread warning delivery; (3) dream.py: parse all 71 unread lines, dedupe promoted signatures (drm-0009 p22), optional join-time mitigation capture; (4) conductor-join.py / compile_required() CO-S0 fix + PACK-O selfcheck gate; (5) promote rem-1..8 & ONE-DOOR-CLOSED-SET; (6) run sync-pack.ps1, bump INSTALL.md to rev 127 + test_install_revision_bump.py, run verify-bundle.ps1 (23 gates) + live harness-evals + independent Claude/Codex PR review.",
-    red: "253 HTML files fail derive; Claude edit stales AGY receipt; dream.py prints 71 unread warnings & repeats mit-0001..0005.",
-    green: "All 23 verify-bundle.ps1 gates green, 0 unread dream warnings, per-host eval receipts 10/10 PASS on AGY 1.6.7, non-Gemini review PASS."
-  },
-  /* PHASE 2: CFD-WORKBENCH */
-  {
-    id: "C1.1", phase: "p2", ws: "C", prio: "P0", tags: ["updatepack"],
-    title: "Run /updatepack in CFD-Workbench (rev 125 -> rev 127)",
-    sub: "Absorbs rev 126 + rev 127 pack improvements cleanly and removes temporary local docs-graph hack.",
-    files: ["docs/ai-forward-pack/*", ".agents/hooks.json", ".agents/skills/*", "AGENTS.md"],
-    change: "Apply ai-forward rev 127 in a clean CFD-Workbench worktree; reconcile conductor-join.py (keeping _hosted_run + _timed_figures beside rev-127 --compiled-from) and retire joint-28's local docs-graph.py 250->400 edit. Trim AGENTS.md repo preamble if needed for >= 1,500 B headroom.",
-    red: "pack-doctor shows rev 125; AGENTS.md has only 642 B headroom.",
-    green: "pack-doctor reports rev 127, 0 FAIL; AGENTS.md <= 20,500 B; all verify-gates green."
-  },
-  {
-    id: "C2.1", phase: "p2", ws: "C", prio: "P0", tags: ["rem-5", "RC-04", "A6"],
-    title: "Enable Step 0c cross-model review fence in docs/coordination/join.json",
-    sub: "Turns conductor-join.py's built-in cross-model fence from inert ('not applicable') to enforced on all load-bearing paths.",
-    files: ["docs/coordination/join.json"],
-    change: "Add \"load_bearing\": [\"src/**\", \"docs/specs/**\", \"docs/adr/**\", \"docs/architecture/**\", \"tools/**\"].",
-    red: "Dry-run conductor-join.py touching src/ with identical --author-model and --review-model exits 15 (COORD-JOIN-SAME-MODEL-REVIEW).",
-    green: "Distinct vendor models pass Step 0c and log author_model + review_model in docs/audit/audit-log.jsonl."
-  },
-  {
-    id: "C2.2", phase: "p2", ws: "C", prio: "P0", tags: ["rem-5", "RC-01", "A1"],
-    title: "Wire context-budget.py prefix --gate & docs-graph.py headroom into tools/check-docs.py",
-    sub: "Mechanically prevents AGENTS.md from silently drifting back over AGY's 24 KB truncation cap or HTML companions exceeding SURFACE_LIMIT.",
-    files: ["tools/check-docs.py"],
-    change: "Run context-budget.py prefix --gate and docs-graph.py headroom inside check-docs.py (which runs on every join and Ubuntu CI push).",
-    red: "Planted 23,000 B AGENTS.md in self-test causes check-docs.py to exit non-zero.",
-    green: "check-docs.py passes cleanly on current AGENTS.md and docs/ tree."
-  },
-  {
-    id: "C2.3", phase: "p2", ws: "C", prio: "P1", tags: ["rem-5", "RC-06", "A7"],
-    title: "Harden tools/check-architecture-docs.py against declaration & doc-comment citations",
-    sub: "Closes the GV r2 citation-Goodharting loophole in CFD-Workbench and schedules FR-372 stale-pointer cleanup.",
-    files: ["tools/check-architecture-docs.py"],
-    change: "Reject Verified rows pointing to class/record/interface/struct/enum declaration lines or /// comment lines (delegating to verify-citations.py rules); replace 'public class Alpha {}' in --self-test L267 with a failing planted-fault case and a passing method-body case.",
-    red: "Planted 'public class Alpha {}' and '/// summary' Verified citations exit 1 in --self-test.",
-    green: "check-architecture-docs.py --self-test passes; FR-372 (~120 stale pointers) tracked cleanly for refresh."
-  },
-  {
-    id: "C2.4", phase: "p2", ws: "C", prio: "P1", tags: ["A10"],
-    title: "Seed docs/proof/claims.jsonl & wire prove.py gate",
-    sub: "Activates rev-125's planted-fault claim engine on 6–8 highest-leverage repo & harness invariants.",
-    files: ["docs/proof/claims.jsonl (new)", "tools/check-docs.py"],
-    change: "Seed claims for live harness-eval receipts (agy/claude/codex/grok), check-pack-hooks, check-architecture-docs, context-budget, and join.json load_bearing with planted faults + limits ratchet; call prove.py gate from check-docs.py.",
-    red: "Planting a broken guard or stale receipt makes prove.py gate exit 1.",
-    green: "prove.py check --record + prove.py gate exit 0."
-  },
-  {
-    id: "C3.1", phase: "p2", ws: "C", prio: "P0", tags: ["RC-02", "A2"],
-    title: "Run fresh live /harness-evals & commit current receipts in CFD-Workbench",
-    sub: "Clears all 6 STALE receipts and proves rev-127 AGY hooks + ownership guard end-to-end inside this repository.",
-    files: ["docs/proof/harness-evals/*.json", "docs/proof/harness-evals/history.jsonl"],
-    change: "Execute py -3.15 docs/ai-forward-pack/scripts/harness-eval.py run --record and verify status shows CURRENT across all installed harnesses with AGY 1.6.7 passing all blocking + non-blocking checks.",
-    red: "harness-eval.py status currently prints STALE for all 6 harnesses.",
-    green: "status prints CURRENT (0 STALE, 0 FAIL); receipts committed."
-  },
-  {
-    id: "C4.1", phase: "p2", ws: "C", prio: "P1", tags: ["overnight", "p6", "p7"],
-    title: "Overnight worktree hygiene, active-wave landing & deferred marker triage",
-    sub: "Clears 47 stale merged worktrees + primary log dirt, lands staged joints safely, and triages drm-0002 simplify:/assume: markers.",
-    files: ["docs/coordination/", "47 stale worktrees (via coord worktree cleanup)", "primary .agents/log/ + regen-owed.txt"],
-    change: "In order: (1) land 8w/joint-27 after hosted run; (2) finish/commit dirty 8w/joint-28, 8w/cn-r8, gem/fr359, gem/fr361-on-27; (3) complete local wing solve & squash-join az-* per Ruling 451; (4) run coord worktree cleanup --remove on 47 verified merged/clean trees; (5) clean primary .agents/log dirt + coord regen; (6) triage 45 simplify: + 34 assume: markers.",
-    red: "88 worktrees (47 stale), dirty primary main, 2 abrupt mid-tool AGY tracks left uncommitted.",
-    green: "Primary clean, stale worktrees pruned, active waves joined through load_bearing cross-vendor fence."
-  }
-];
-
-const GATES = [
-  { n: 1, title: "CO-S0 Clean Start", body: "Pilot wave begins via /compile --harness agy (agy.v1.md) with 0 template errors, Mandatory Read Manifests, and E7 sweep clauses in every worker brief." },
-  { n: 2, title: "Full AGY Hook Integrity", body: "harness-eval.py status is CURRENT; run-starts.json logs exact turn start (not +21s); reread-guard warning & Stop JSON reason verified delivered to model." },
-  { n: 3, title: "True Cross-Vendor Review Enforced", body: "AGY Coordinator dispatches Codex or Claude reviewer via external CLI; same-model dry-run on conductor-join.py observed failing exit 15 before distinct-vendor join passes." },
-  { n: 4, title: "Complete Token & Compaction Telemetry", body: "Zero 'not recorded' tokens; /session-profiler parses the finished AGY Coordinator & worker transcripts with exact input/cache/output/thinking counts." },
-  { n: 5, title: "Context Ceiling Respected", body: "Coordinator finishes in a fresh session with <=1 compaction and <300k context (or cleanly rolls over when context-ceiling-guard fires)." },
-  { n: 6, title: "Zero Unopened-Invariant / Citation Defects", body: "External non-Gemini reviewer finds 0 must-fix items from unopened invariants (RC-07), stale surface copies (A9), or declaration-only citations (RC-06)." },
-  { n: 7, title: "Zero Uncaught Void Runs", body: "Every worker run (AGY/Grok/Codex/Claude) ends with verified terminal result event or fails closed cleanly — no silent partial dirty trees." }
-];
-
-/* Render Dream table */
-document.getElementById("dreamTableBody").innerHTML = DREAMS.map(d => `
-  <tr>
-    <td><code>${d.id}</code></td>
-    <td><strong>${d.name}</strong></td>
-    <td><span class="badge ${d.badge}">${d.decision}</span></td>
-    <td>${d.target}</td>
-    <td>${d.ctrl}</td>
-  </tr>
-`).join("");
-
-/* Render Tasks with localStorage */
-const KEY = "aif_cfdw_remediation_plan_20270102";
-let checked = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
-let phaseFilter = "all", wsFilter = "all", q = "", expanded = false;
-
-function save() { try { localStorage.setItem(KEY, JSON.stringify([...checked])); } catch {} }
-function updateProgress() {
-  const n = checked.size, total = TASKS.length;
-  document.getElementById("progressText").textContent = `${n} / ${total} tasks tracked`;
-  document.getElementById("progressFill").style.width = `${Math.round((n / total) * 100)}%`;
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ai Forward And Cfd Workbench Remediation Plan 2027 01 02</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
 }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md</div><h1>Unified Remediation Plan: <code>ai-forward</code> (Rev 127) &amp; <code>CFD-Workbench</code></h1>
+<p><strong>Prepared:</strong> 2027-01-02 · <strong>Status:</strong> Proposed — awaiting human review before any code edits <strong>HTML view:</strong> <a href="./ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html">ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html</a> <strong>Companion forensic catch-up:</strong> <a href="../reviews/forensic-catchup-2027-01-02.md">forensic-catchup-2027-01-02.md</a> · <strong>Dream bundle:</strong> <a href="../dreams/drm-0002/index.html">drm-0002</a></p>
+<hr>
+<h2>1. Executive Summary &amp; Readiness Verdict</h2>
+<p><strong>Verdict:</strong> Antigravity (AGY 1.6.7) + Gemini Neon XHigh is <strong>proven strong as a bounded worker under external cross-model review</strong> (6+ production branches landed overnight, beating Copilot MAI Code 2.1 on <code>FR-371</code> and rescuing <code>FR-361</code>), <strong>but is NOT yet at parity with Claude Code as primary Orchestrator/Coordinator</strong> (<em>Verified</em>).</p>
+<p>Pack revision 125 (<code>fdae291b9</code>) + hook registration (<code>ced1e4dec</code>) + <code>ai-forward</code> <code>origin/main</code> revision 126 (<code>72e3488</code>) closed <code>AGENTS.md</code> truncation (<code>30.7 KB → 21.4 KB</code>), wired blocking <code>PreToolUse</code> guards (<code>ownership-guard</code>, <code>git-identity-guard</code>, <code>shell-shape-guard</code>), and established live <code>/harness-evals</code>. However, three new layers of evidence must be closed before switching orchestration back to AGY:</p>
+<ol><li><strong>Live AGY 1.6.7 introspection (this session)</strong> exposed <strong>7 concrete hook/compile bugs</strong> missed by <code>harness-eval.py</code> (missing <code>agy.v1.md</code> breaking CO-S0 <code>/compile</code>, silent drop of <code>reread-guard</code> <code>allow</code>+<code>reason</code> warnings + never-resetting counter + paginated false positives, <code>session-start.py</code> <code>invocationNum==1</code> firing 21 s late after tool batch 1, <code>mail-doorbell</code> deprecated <code>ephemeralMessage</code> firing un-debounced on every model call, <code>owner-review-gate</code> missing AGY <code>Stop</code> JSON <code>reason</code> and <code>continuationActive</code>, PowerShell 5.1 bypassing <code>shell-shape-guard</code>, and shared <code>pack_digest</code> staling all 6 hosts on a Claude-only edit).</li><li><strong>Overnight `CFD-Workbench` evidence (`a0a1b5559..bb19885b2`, 88 worktrees, 30 live AGY runs)</strong> exposed <strong>5 operational gaps</strong>: (a) 29/30 AGY runs logged <code>root agent idle</code> and 2 (<code>gem/fr359</code>, <code>gem/fr361-on-27</code>) aborted mid-<code>heavy.sh</code> with no <code>&quot;event&quot;:&quot;result&quot;</code> frame; (b) AGY <code>stream-json</code> already emits full per-step <code>usage</code> (<code>cache_read_tokens: 340,849</code>), yet <code>coord_transport.py</code> drops it and <code>session-profile.py</code> has zero AGY support; (c) context ceilings hit live on both Claude Owner (<code>385k</code>) and Gemini workers (<code>341k</code>); (d) <code>docs-graph.py</code>&#x27;s brand-new rev-126 250-HTML cap already broke at 253 HTML pages overnight (<code>8w/joint-28</code>); and (e) Grok exit-0 cancels + Copilot MAI sync-I/O crashes need uniform fail-closed runner checks.</li><li><strong>Repo-local gates remain switched off in `CFD-Workbench`</strong>: <code>docs/coordination/join.json</code> lacks <code>&quot;load_bearing&quot;</code> (so <code>conductor-join.py</code> Step 0c cross-model fence is inert), <code>context-budget.py prefix --gate</code> is unwired (leaving 642 B headroom unguarded), <code>tools/check-architecture-docs.py</code> still passes class-header citations (<code>public class Alpha {}</code>), and <code>docs/proof/claims.jsonl</code> does not exist.</li></ol>
+<p><strong>Execution order:</strong> <strong>Phase 1 (`ai-forward` rev 127, branched off `origin/main` `72e3488`)</strong> → <strong>Phase 2 (`CFD-Workbench` `/updatepack` rev 125→127 + repo gates + worktree hygiene)</strong> → <strong>Phase 3 (Switch-Back Graduation Wave)</strong>.</p>
+<hr>
+<h2>2. How Overnight Evidence + Dream <code>drm-0002</code> Evolved the Prior Findings</h2>
+<table><thead><tr><th>Area</th><th>Prior Audit (Jan 1)</th><th>Evolved Assessment (Jan 2 Overnight + <code>drm-0002</code>)</th><th>Impact on Plan</th></tr></thead><tbody><tr><td><strong>Baseline of `ai-forward`</strong></td><td>Assumed rev 125 (<code>73d7697</code>) was latest</td><td><strong>`origin/main` is ALREADY rev 126 (`72e3488`)</strong> (8 commits ahead of local <code>main</code>; <code>cfd-workbench/rev-126</code> is tree-identical)</td><td>Branch Phase 1 from <code>origin/main</code> (<code>72e3488</code>) as <strong>revision 127</strong>; skip re-doing rev 126 items.</td></tr><tr><td><strong>Gemini Neon worker reliability</strong></td><td>Only <code>GV r1</code> (Python tooling) proven clean</td><td><strong>Proven on 6+ C#/Desktop/CLI branches</strong> (<code>FR-371</code>, <code>FR-367</code>, <code>FR-365</code>, <code>FR-366</code>, <code>FR-363/368</code>, <code>FR-361</code>) — <strong>always taking 2–3 Codex cross-review rounds</strong></td><td>Reinforces mandatory cross-vendor review (<code>join.json</code> <code>load_bearing</code> + AGY external CLI review wrapper).</td></tr><tr><td><strong>AGY headless reliability</strong></td><td>Thought <code>agy -p</code> stdout had zero token telemetry</td><td><code>agy -p --output-format stream-json</code> <strong>emits per-step `usage` (`input/output/thinking/cache_read`)</strong>, BUT 29/30 runs hit <code>root agent idle</code> and 2 aborted mid-tool with <strong>no `result` event</strong></td><td>Upgrade <code>coord_transport.py</code> <code>_Session.agy()</code> to harvest <code>usage</code> AND fail closed on missing <code>result</code> frame; add Grok exit-0 cancel + Copilot crash checks.</td></tr><tr><td><strong>Context rot / ceilings (RC-05)</strong></td><td>Viewed primarily as Gemini mega-session issue</td><td>Overnight <strong>Claude Owner hit 385k tokens</strong> (rollover at Ruling 458) AND <strong>Gemini Neon hit 341k `cache_read_tokens`</strong> on a single task</td><td>Build a <strong>cross-harness context-ceiling `PreInvocation` guard</strong> (<code>rem-4</code>) + AGY <code>/session-profiler</code> support.</td></tr><tr><td><strong>CO-S0 compile gap (93% unmet)</strong></td><td>Missing <code>agy.v1.md</code> template</td><td><code>drm-0002</code> proved <strong>337/362 (93%)</strong> unmet is inflated because <strong>`conductor-join.py` logs `--skill execute-with-coordination` without `--compiled-from`</strong></td><td>Ship <code>agy.v1.md</code> + <code>grok.v1.md</code> AND fix <code>conductor-join.py</code> / <code>compile_required()</code> accounting (<code>rem-3</code>).</td></tr><tr><td><strong>Fixed caps (`docs-graph.py`)</strong></td><td>Not yet an issue on rev 125</td><td>Rev 126&#x27;s <strong>250 HTML cap broke on day 1 at 253 HTML files</strong> (<code>8w/joint-28</code>); <code>headroom</code> checks Markdown bytes only</td><td>Raise/configure <code>SURFACE_LIMIT</code> (500+) and add HTML-count check to <code>docs-graph.py headroom</code> (<code>rem-6</code>).</td></tr><tr><td><strong>Dream feedback loop</strong></td><td>Untested since <code>drm-0001</code> (Dec 22)</td><td><code>drm-0002</code> missed <strong>71 unread lines</strong> in <code>defect-classes.md</code>, resurfaced 5 already-promoted <code>drm-0011</code> mitigations, and had 0 new mitigations captured in 10 days</td><td>Fix <code>dream.py</code> parser + promotion dedup (<code>drm-0009 p22</code>) + join-time mitigation prompt (<code>rem-7</code>).</td></tr></tbody></table>
+<hr>
+<h2>3. Accepted Dream <code>drm-0002</code> Recommendations</h2>
+<p>Decisions recorded in <a href="../dreams/drm-0002/drm-0002-decisions.json">drm-0002-decisions.json</a>:</p>
+<table><thead><tr><th>Dream ID</th><th>Class / Signal</th><th>Disposition</th><th>Target Phase / Workstream</th></tr></thead><tbody><tr><td><strong>rem-1</strong></td><td><code>HARN-SILENT-NONBLOCK</code> (5 AGY lifecycle/non-blocking hook defects)</td><td><strong>Approve</strong></td><td>Phase 1 · W1 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-2</strong></td><td><code>HARN-VOID-RUN-EXIT-ZERO</code> (AGY no-result, Grok exit-0 cancel, Copilot crash, dropped <code>usage</code>)</td><td><strong>Approve</strong></td><td>Phase 1 · W2 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-3</strong></td><td><code>CO-S0-UNCOMPILE-GAP</code> (missing <code>agy.v1.md</code>/<code>grok.v1.md</code> + <code>conductor-join</code> false positives)</td><td><strong>Approve</strong> (merges <code>p9</code>)</td><td>Phase 1 · W1 &amp; W4 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-4</strong></td><td><code>CONTEXT-CEILING-UNBREAKER</code> (341k–385k live hit; compaction/token breaker)</td><td><strong>Approve</strong></td><td>Phase 1 · W2 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-5</strong></td><td><code>GUARD-OPT-IN-INERT</code> (<code>precommit</code> linked worktree, <code>load_bearing</code>, citation checker, <code>context-budget</code>)</td><td><strong>Approve</strong></td><td>Phase 1 · W3 + Phase 2 · C2</td></tr><tr><td><strong>rem-6</strong></td><td><code>CAP-WITHOUT-HEADROOM</code> (<code>docs-graph</code> HTML cap 250→500+ &amp; headroom; per-host <code>pack_digest</code>)</td><td><strong>Approve</strong></td><td>Phase 1 · W4 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-7</strong></td><td><code>DREAM-LOOP-SIGNAL-ROT</code> (71 unread lines, repeat promoted mitigations, 0 captures in 10d)</td><td><strong>Approve</strong></td><td>Phase 1 · W4 (<code>ai-forward</code> rev 127)</td></tr><tr><td><strong>rem-8</strong></td><td><code>ONE-DOOR-CLOSED-SET</code> (CN r7 8-round lesson + independent oracle rule)</td><td><strong>Approve</strong></td><td>Phase 1 · W4 (<code>learnings/</code> + <code>testing-strategy.md</code>)</td></tr><tr><td><strong>rem-9</strong></td><td><code>SANDBOX-SYSTEM-BROWSER-CRASH</code> (Windows Codex headless Edge/Chrome Crashpad <code>CreateNamedPipe 0x5</code>, <code>#71867</code>)</td><td><strong>Approve</strong></td><td>Phase 1 · W1.5 (<code>shell-shape-guard.py</code>, <code>codex.md</code>, <code>codex.v1.md</code>, <code>learnings/</code>)</td></tr><tr><td><strong>p8</strong></td><td><code>PACK-O</code> (20% missing <code>done_when</code>, 133/647 turns + fan-out cap overruns)</td><td><strong>Approve</strong></td><td>Phase 1 · W4 (<code>audit-log.py selfcheck --gate</code>)</td></tr><tr><td><strong>p1–p5</strong></td><td><code>mit-0001..mit-0005</code></td><td><strong>Skip</strong></td><td>Already promoted in <code>ai-forward/learnings/fleet-classes.md</code> (<code>drm-0011 p14..p18</code>)</td></tr><tr><td><strong>p6, p7</strong></td><td>45 <code>simplify:</code> + 34 <code>assume:</code> markers</td><td><strong>Defer</strong></td><td>Phase 2 · C4 (<code>CFD-Workbench</code> repo-local hygiene)</td></tr></tbody></table>
+<hr>
+<h2>4. Phase 1 — <code>ai-forward</code> Repository (Revision 127)</h2>
+<p><strong>Precondition (Step 0):</strong> In the sibling <code>../ai-forward</code> clone, inspect/discard the 1-line timestamp dirt in <code>docs/audit/audit-data.js</code>, <code>git fetch origin</code>, and branch off <strong>`origin/main` (`72e3488`, rev 126)</strong> (e.g., <code>git worktree add -b feat/rev-127-agy-parity ../ai-forward-rev-127 origin/main</code>). Do <strong>not</strong> base on local <code>main</code> (<code>73d7697</code>, rev 125).</p>
+<h3>Workstream W1 — AGY Hook Parity &amp; CO-S0 Prompt Compilation (<code>rem-1</code>, <code>rem-3</code>)</h3>
+<table><thead><tr><th>Task</th><th>Exact <code>ai-forward</code> Targets (<em>Verified</em>)</th><th>Concrete Change</th><th>Red → Green Oracle</th></tr></thead><tbody><tr><td><strong>W1.1 Add AGY &amp; Grok CO-S0 prompt templates</strong></td><td><code>pack/templates/prompt-templates/agy.v1.md</code> (new), <code>pack/templates/prompt-templates/grok.v1.md</code> (new), <code>tests/docs_explorer/test_prompt_compile.py</code></td><td>Add <code>agy.v1.md</code> (<code>harness: agy</code>, <code>version: 1</code>, <code>current: true</code>, <code>forbids: [&quot;EnterWorktree&quot;, &quot;ExitWorktree&quot;]</code>) embedding <strong>A4 scope cap (≤1 vertical slice/spec)</strong>, <strong>A8 Mandatory Read Manifest (`file:start-end`)</strong>, <strong>A9 E7 surface-sweep grep receipt</strong>, and Windows bash/PowerShell rule; add matching <code>grok.v1.md</code>. Auto-deployed by <code>pack-apply.py:770-779</code> (<code>counts.templates</code> stays 29).</td><td><strong>Red:</strong> <code>prompt-compile.py skeleton --harness agy</code> exits with <code>template missing</code>. <strong>Green:</strong> <code>skeleton</code> + <code>finish</code> + <code>render</code> pass for <code>agy</code> and <code>grok</code>; forbidden tokens rejected.</td></tr><tr><td><strong>W1.2 Migrate AGY `session-start.py` to native `SessionStart`</strong></td><td><code>pack/adapters/hooks/agy.ai-forward-hooks.json</code>, <code>pack/adapters/hooks/dispatch.py</code>, <code>pack/adapters/hooks/session-start.py</code>, <code>tests/docs_explorer/test_session_start_hook.py</code>, <code>tests/docs_explorer/test_agy_hooks_enabled.py</code></td><td>Wire AGY&#x27;s native <code>SessionStart</code> event in <code>agy.ai-forward-hooks.json</code> &amp; <code>dispatch.py</code> <code>ROUTES[&quot;agy&quot;]</code> for <code>session-start.py</code>; keep fallback guard <code>inv_num == 0</code> (fixing the <code>!= 1</code> off-by-one bug at <code>session-start.py:252</code>).</td><td><strong>Red:</strong> replay AGY <code>PreInvocation</code> <code>invocationNum: 0</code> → currently writes no marker. <strong>Green:</strong> <code>SessionStart</code> (and <code>invocationNum: 0</code> fallback) writes marker at turn start, 0 duplicate overwrites on <code>invocationNum &gt;= 1</code>; live <code>HE-07</code> verifies <code>SessionStart</code> + <code>Stop</code>.</td></tr><tr><td><strong>W1.3 Fix AGY `reread-guard.py` range keying, turn reset &amp; warning delivery</strong></td><td><code>pack/adapters/hooks/reread-guard.py</code>, <code>pack/adapters/hooks/dispatch.py</code>, <code>pack/adapters/hooks/agy.ai-forward-hooks.json</code>, <code>tests/docs_explorer/test_reread_guard.py</code></td><td>(a) Key read counts by <code>(normpath, StartLine, EndLine, ByteOffset)</code> so sequential paginated reads never false-positive; (b) route <code>reread-guard.py</code> on AGY <code>PreInvocation</code> and reset counter ONLY when <code>invocationNum == 0</code>; (c) <strong>Spike live on AGY 1.6.7</strong> whether <code>PreInvocation</code> <code>injectSteps</code> (consuming a pending warning queued by <code>PreToolUse</code>) delivers the warning text into model context, replacing the silently-dropped <code>PreToolUse</code> <code>allow</code>+<code>reason</code>.</td><td><strong>Red:</strong> (1) 4 paginated reads trigger false warning; (2) live AGY 3rd identical read emits zero visible warning text to model. <strong>Green:</strong> paginated slices stay silent; 3rd identical read delivers warning text proven in live <code>harness-eval.py</code> (<code>HE-02b</code>).</td></tr><tr><td><strong>W1.4 Fix AGY `mail-doorbell.py` &amp; `owner-review-gate.py`</strong></td><td><code>pack/adapters/hooks/mail-doorbell.py</code>, <code>pack/adapters/hooks/owner-review-gate.py</code>, <code>tests/docs_explorer/test_mail_doorbells.py</code>, <code>tests/docs_explorer/test_coord_decide.py</code></td><td><code>mail-doorbell.py</code>: replace deprecated <code>ephemeralMessage</code> (<code>L72</code>) with <code>{&quot;systemMessage&quot;: {&quot;systemMessage&quot;: text}}</code> and gate AGY emission on <code>invocationNum == 0</code> (or state-file debounce per newest mail id). <code>owner-review-gate.py</code>: emit <code>{&quot;decision&quot;: &quot;continue&quot;, &quot;reason&quot;: text}</code> on AGY <code>Stop</code> (<code>L155</code>) and honor AGY <code>continuationActive</code> (<code>L125</code>) alongside <code>executionNum &gt; 2</code>.</td><td><strong>Red:</strong> unit tests assert deprecated key / missing <code>reason</code> / duplicate <code>invocationNum: 1..5</code> injections fail. <strong>Green:</strong> strict AGY protojson schema passes; live <code>Stop</code> probe confirms model receives <code>reason</code> text.</td></tr><tr><td><strong>W1.5 Harden `shell-shape-guard.py` for Windows PowerShell 5.1 &amp; Windows Codex headless system browsers (`rem-1`, `rem-9`)</strong></td><td><code>pack/adapters/hooks/shell-shape-guard.py</code>, <code>pack/adapters/codex/codex.md</code>, <code>pack/templates/prompt-templates/codex.v1.md</code>, <code>tests/docs_explorer/test_dream_0011_controls.py</code></td><td>(a) Detect PowerShell here-strings (<code>@&#x27;</code> / <code>@&quot;</code> with closing <code>&#x27;@</code> / <code>&quot;@</code>) and <code>;</code>-separated pipeline-before-commit without <code>$LASTEXITCODE</code> check. (b) On Windows Codex (<code>host == &quot;codex&quot;</code>, <code>win32</code>), mechanically deny headless launches of system-installed <code>msedge</code>/<code>chrome</code> (<code>--headless</code>, <code>--print-to-pdf</code>, <code>--screenshot</code>, <code>--dump-dom</code>) citing Crashpad <code>CreateNamedPipe 0x5</code> (<code>#71867</code>) and recommending isolated Playwright/Node HTML checkers (do <strong>not</strong> block interactive opens without headless flags). Add the general Windows-sandbox directive to <code>pack/adapters/codex/codex.md</code> and <code>codex.v1.md</code> (not <code>AGENTS.md</code>, preserving AGY&#x27;s 22 KB byte budget).</td><td><strong>Red:</strong> PowerShell <code>@&#x27;...&#x27;@</code>, `pytest \</td><td>Select-Object; git commit<code>, and Codex Windows </code>msedge --headless --print-to-pdf` currently return exit 0 (allowed). <strong>Green:</strong> all three denied with actionable reasons; interactive Chrome/Edge open and non-Windows/isolated Playwright runs remain allowed.</td></tr></tbody></table>
+<h3>Workstream W2 — Multi-Harness Telemetry, Void-Run Fail-Closed &amp; Context Breaker (<code>rem-2</code>, <code>rem-4</code>)</h3>
+<table><thead><tr><th>Task</th><th>Exact <code>ai-forward</code> Targets (<em>Verified</em>)</th><th>Concrete Change</th><th>Red → Green Oracle</th></tr></thead><tbody><tr><td><strong>W2.1 Harvest AGY `stream-json` tokens &amp; fail closed on missing `result`</strong></td><td><code>pack/scripts/coord_transport.py</code>, <code>pack/scripts/coord-runner.py</code>, <code>tests/docs_explorer/test_coord_transport.py</code>, <code>tests/docs_explorer/test_coord_runner.py</code></td><td>In <code>_Session.agy()</code> (<code>L894-958</code>): accumulate <code>step[&quot;usage&quot;]</code> (<code>input_tokens</code>, <code>output_tokens</code>, <code>thinking_tokens</code>, <code>cache_read_tokens</code>, <code>peak_cache_read_tokens</code>) into <code>result[&quot;usage&quot;]</code>; require terminal <code>&quot;event&quot;: &quot;result&quot;</code> with <code>status == &quot;SUCCESS&quot;</code> (EOF without <code>result</code> -&gt; <code>outcome=&quot;failed&quot;, code=&quot;missing_result_event&quot;</code>, never <code>complete</code>). Add uniform void-run guards for Grok <code>stopReason==&quot;cancelled&quot;</code>/<code>is_error==True</code> on exit 0 and Copilot/MAI unexpected EOF/runtime panic.</td><td><strong>Red:</strong> replay truncated <code>fr361-27/out.json</code> (ends at step 216 <code>ACTIVE</code>, no <code>result</code>) and Grok exit-0 cancelled JSON → currently misclassified or drops <code>cache_read_tokens: 340849</code>. <strong>Green:</strong> exact token sums recorded; missing <code>result</code> / cancelled exit-0 fails closed.</td></tr><tr><td><strong>W2.2 Add AGY parser to `session-profile.py`</strong></td><td><code>pack/scripts/session-profile.py</code>, <code>tests/docs_explorer/test_session_profile.py</code>, <code>tests/docs_explorer/fixtures/</code></td><td>Discover <code>~/.gemini/antigravity-cli/brain/*/\.system_generated/logs/transcript_full.jsonl</code> (and <code>transcript.jsonl</code>), implement <code>profile_agy(sess)</code> parsing turns, models, <code>input_tokens</code>/<code>cache_read_tokens</code>/<code>output_tokens</code>, tool calls, background-idle waits, compactions, and <code>SP-*</code> findings (including <code>SP-29</code>: context/compaction ceiling exceeded).</td><td><strong>Red:</strong> <code>session-profile.py discover</code> currently finds 0 AGY sessions. <strong>Green:</strong> fixture <code>transcript_full.jsonl</code> parses exact turn/token/compaction counts and renders into Markdown/HTML profile.</td></tr><tr><td><strong>W2.3 Add `context-ceiling-guard.py` hook</strong></td><td><code>pack/adapters/hooks/context-ceiling-guard.py</code> (new), <code>pack/adapters/hooks/dispatch.py</code>, <code>pack/scripts/pack-apply.py</code> (<strong>add to explicit hooks tuple at L783-786!</strong>), <code>tests/docs_explorer/test_ctx_controls.py</code></td><td>Runs on AGY <code>PreInvocation</code> (<code>invocationNum == 0</code>) (and Claude <code>UserPromptSubmit</code>): reads <code>transcriptPath</code> tail / cached state for compaction count &amp; latest <code>cache_read_tokens</code>; injects advisory handoff <code>systemMessage</code> at <code>&gt;= 1</code> compaction or <code>&gt;= 300k</code> tokens, and strong mandatory-rotation notice at <code>&gt;= 2</code> compactions or <code>&gt;= 350k</code> tokens (debounced per threshold bucket in <code>artifactDirectoryPath/scratch/.hook_state.json</code>).</td><td><strong>Red:</strong> replay synthetic transcript at 355k tokens / 2 compactions → no notice. <strong>Green:</strong> emits single debounced <code>systemMessage</code> on <code>invocationNum == 0</code>; stays silent on <code>invocationNum &gt; 0</code> and below threshold.</td></tr></tbody></table>
+<h3>Workstream W3 — Cross-Vendor Orchestration &amp; Enforcement (<code>rem-5</code>)</h3>
+<table><thead><tr><th>Task</th><th>Exact <code>ai-forward</code> Targets (<em>Verified</em>)</th><th>Concrete Change</th><th>Red → Green Oracle</th></tr></thead><tbody><tr><td><strong>W3.1 Ship portable cross-vendor worker/reviewer dispatch contract &amp; helper</strong></td><td><code>pack/scripts/coord-runner.py</code> (or <code>pack/adapters/skills/execute-with-coordination/reference/agy-swarm.md</code> + <code>launch.md</code>), <code>pack/adapters/hooks/README.md</code></td><td>Document and wire the <strong>AGY-as-Coordinator cross-vendor review path</strong> (explicitly noting <code>invoke_subagent</code>/<code>swarm</code> are Gemini-only, so load-bearing reviews MUST dispatch Claude/Codex/Grok via <code>coord-runner.py</code> / external CLI with external output dir outside worktree, PII brief pre-scan, narrow <code>--mode accept-edits</code> / <code>--allow</code>, and fail-closed void-run check — generalizing CFD-Workbench&#x27;s <code>cli-agy.sh</code>).</td><td><strong>Red:</strong> <code>agy-swarm.md</code> currently allows <code>workspace: &quot;inherit&quot;</code> Gemini verifiers without flagging same-vendor blind spot (<code>RC-04</code>). <strong>Green:</strong> <code>agy-swarm.md</code> + <code>coord-runner</code> tests enforce distinct vendor on load-bearing review runs and refuse prompts containing private host/user paths.</td></tr><tr><td><strong>W3.2 Make `coord-core.py precommit` fail closed in registered linked worktrees</strong></td><td><code>pack/scripts/coord-core.py</code> (<code>L5344-5355</code>), <code>tests/docs_explorer/test_coord_enforcement.py</code></td><td>When <code>AGENT_SESSION</code> is unset during <code>precommit</code>: check if <code>cwd</code> is a linked worktree registered in the session/worktree registry; if YES, <strong>exit non-zero</strong> (<code>COORD-NOT-CHECKED-IDENTITY</code>, blocking commit); remain advisory (exit 0) in primary checkout or unregistered trees (<code>COORD-ENV</code>).</td><td><strong>Red:</strong> commit in registered linked worktree with <code>AGENT_SESSION</code> unset exits 0 advisory. <strong>Green:</strong> exits non-zero in registered linked worktree, exits 0 in primary checkout.</td></tr><tr><td><strong>W3.3 Ship reusable citation-support checker (`verify-citations.py`) &amp; `pack-doctor` opt-in audit</strong></td><td><code>pack/scripts/verify-citations.py</code> (new; bump <code>INSTALL.md</code> <code>counts.scripts</code> 49→50), <code>pack/scripts/pack-doctor.py</code>, <code>tests/docs_explorer/test_verify_citations.py</code> (new)</td><td>Reusable pack checker (implementing <code>drm-0011 p5</code>) that validates <code>path:line</code> (<code>symbol</code>) citations in docs and <strong>rejects</strong> declaration-only lines (<code>class</code>/<code>record</code>/<code>interface</code>/<code>struct</code>/<code>enum</code> signatures) and comment-only lines (<code>///</code>, <code>//</code>, <code>#</code>, <code>/*</code>), requiring proving code tokens. Upgrade <code>pack-doctor.py</code> to WARN if <code>docs/coordination/join.json</code> exists without <code>&quot;load_bearing&quot;</code> or if <code>AGENTS.md</code> headroom <code>&lt; 10%</code>.</td><td><strong>Red:</strong> planted <code>public class Foo {}</code> and <code>/// summary</code> Verified rows pass old regex. <strong>Green:</strong> both fail exit 1; implementing body line passes exit 0; <code>pack-doctor</code> flags missing <code>load_bearing</code> and low <code>AGENTS.md</code> headroom.</td></tr></tbody></table>
+<h3>Workstream W4 — Dream Loop, CO-S0 Accounting, Docs-Graph Headroom &amp; Fleet Learnings (<code>rem-3</code>, <code>rem-6</code>, <code>rem-7</code>, <code>rem-8</code>, <code>p8</code>)</h3>
+<table><thead><tr><th>Task</th><th>Exact <code>ai-forward</code> Targets (<em>Verified</em>)</th><th>Concrete Change</th><th>Red → Green Oracle</th></tr></thead><tbody><tr><td><strong>W4.1 Fix `docs-graph.py` HTML companion cap &amp; headroom</strong></td><td><code>pack/scripts/docs-graph.py</code>, <code>tests/docs_explorer/test_docs_graph.py</code></td><td>Raise default <code>SURFACE_LIMIT</code> from <code>250</code> → <code>500</code> (or read optional repo cap in <code>docs/graph-config.json</code>), and extend <code>docs-graph.py headroom</code> to report &amp; fail at <code>&gt; 90%</code> of HTML companion cap alongside Markdown source-byte headroom.</td><td><strong>Red:</strong> 253 HTML files break <code>derive</code> while <code>headroom</code> exits 0. <strong>Green:</strong> <code>headroom</code> warns at 50% and fails at 90% of <code>SURFACE_LIMIT</code>; 253–449 HTML files pass cleanly.</td></tr><tr><td><strong>W4.2 Scope `harness-eval.py` `pack_digest()` per host &amp; add live non-blocking evals</strong></td><td><code>pack/scripts/harness-eval.py</code>, <code>tests/docs_explorer/test_harness_eval.py</code></td><td>Hash only the target host&#x27;s hook config (<code>SHIPPED[host]</code>) + shared scripts inside <code>pack_digest(repo, host)</code> so a <code>.claude/settings.json</code> edit does not stale <code>agy.json</code>/<code>codex.json</code>/<code>grok.json</code>. Extend <code>HE-02</code>/<code>HE-07</code> to assert live <code>SessionStart</code> firing, <code>Stop</code> <code>reason</code> delivery, and <code>reread-guard</code> warning reach on AGY.</td><td><strong>Red:</strong> edit <code>.claude/settings.json</code> → <code>agy</code> reports STALE. <strong>Green:</strong> only <code>claude</code> reports STALE; <code>agy</code> stays CURRENT.</td></tr><tr><td><strong>W4.3 Fix `dream.py` parser, promotion dedup, CO-S0 `conductor-join` &amp; `PACK-O` gate</strong></td><td><code>pack/scripts/dream.py</code>, <code>pack/scripts/conductor-join.py</code>, <code>pack/scripts/audit-log.py</code>, <code>pack/scripts/session-profile.py</code>, <code>tests/docs_explorer/test_dream_pack_o.py</code>, <code>tests/docs_explorer/test_compile_scope.py</code></td><td>(a) Expand <code>parse_defect_classes()</code> to recognize bullet-bold (<code>- **ID ...</code>) &amp; heading variants so <code>CFD-Workbench</code>&#x27;s 71 missed lines drop to 0; (b) dedupe already-promoted signatures against <code>learnings/promoted.jsonl</code> / <code>fleet-classes.jsonl</code> and report promotion rate + Nth-recurrence escalations (<code>drm-0009 p22</code>); (c) accept <code>--compiled-from</code> in <code>conductor-join.py</code> and stop <code>compile_required()</code> from flagging automated <code>join-*</code> sub-entries as uncompiled human starts (keep <code>audit-log.py</code>, <code>dream.py</code>, <code>session-profile.py</code> in lockstep per <code>test_compile_scope.py</code>); (d) enforce non-empty <code>done_when</code> on substantive entries in <code>audit-log.py selfcheck --gate</code> (<code>p8</code>).</td><td><strong>Red:</strong> replay <code>CFD-Workbench</code> <code>defect-classes.md</code> + <code>mit-0001..0005</code> + <code>join-track-*</code> audit entries → 71 unread warnings, 5 duplicate proposals, 93% false CO-S0 unmet. <strong>Green:</strong> 0 unread warnings, 0 already-promoted duplicates, accurate CO-S0 metric.</td></tr><tr><td><strong>W4.4 Promote accepted `drm-0002` classes to fleet store &amp; `testing-strategy.md`</strong></td><td><code>learnings/fleet-classes.jsonl</code>, <code>learnings/fleet-classes.md</code>, <code>learnings/promoted.jsonl</code>, <code>pack/knowledge/testing-strategy.md</code></td><td>Promote <code>rem-1</code>..<code>rem-9</code> (including <code>ONE-DOOR-CLOSED-SET</code> and <code>SANDBOX-SYSTEM-BROWSER-CRASH</code>) cleanly into <code>ai-forward/learnings/</code> via <code>dream.py apply-decisions</code> semantics, and add the closed-set + independent-oracle directive to <code>testing-strategy.md</code> (keeping <code>context-budget.py</code> within tolerance!).</td><td><strong>Red:</strong> <code>apply-decisions</code> refuses any learning lacking falsifiable control. <strong>Green:</strong> all 9 classes recorded with controls + boundaries; <code>context-budget.py prefix --gate</code> stays green.</td></tr></tbody></table>
+<h3>Workstream W5 — Pack Sync, Revision 127 Bump &amp; Verification Gate</h3>
+<ol><li>Run <code>pwsh -File tools/sync-pack.ps1</code> (mirrors <code>pack/</code> → <code>.agents/</code>, <code>.claude/</code>, <code>.github/</code>, <code>.grok/</code>, <code>.codex/</code>, <code>docs/ai-forward-pack/</code>, <code>web/</code>, <code>docs/portal/</code>).</li><li>Update <code>pack/adapters/INSTALL.md</code> to <strong>`revision: 127`</strong> (moving rev 126 delta under <code>### Prior revisions</code>, updating <code>counts.scripts</code> if <code>verify-citations.py</code> added) and update <code>tests/docs_explorer/test_install_revision_bump.py</code> (<code>Revision127MetadataTests</code> / PACK-W).</li><li>Record rev-127 claims in <code>docs/proof/claims.jsonl</code> and run <code>python pack/scripts/prove.py check --record</code>.</li><li>Run full <code>pwsh -File tools/verify-bundle.ps1</code> (all 23 gates, 131+ pytest files, Windows cp1252 <code>--help</code> gate 9a, <code>prove.py gate</code>, <code>context-budget.py prefix --gate</code>).</li><li>Run live <code>python pack/scripts/harness-eval.py run --record --harness agy,claude,codex,grok,copilot,muse</code> and verify <strong>10/10 PASS</strong> on AGY 1.6.7 including the new non-blocking hook delivery assertions.</li><li>Have an independent <strong>non-Gemini reviewer (Claude Opus or Codex)</strong> audit the rev-127 PR before merging to <code>ai-forward</code> <code>main</code>.</li></ol>
+<hr>
+<h2>5. Phase 2 — <code>CFD-Workbench</code> Repository</h2>
+<p><strong>Precondition:</strong> Phase 1 (<code>ai-forward</code> rev 127) merged on <code>ai-forward</code> <code>main</code>, and current <code>CFD-Workbench</code> active joins (<code>8w/joint-27</code> / <code>8w/joint-28</code>) stabilized or cleanly rebased.</p>
+<h3>Workstream C1 — Pack Update (<code>/updatepack</code> rev 125 → rev 127)</h3>
+<ul><li>Run <code>/updatepack</code> from the sibling <code>../ai-forward</code> clone (rev 127+) into a dedicated worktree of <code>CFD-Workbench</code>.</li><li>Reconcile the two expected local deviations cleanly:</li></ul>
+<ol><li><code>docs/ai-forward-pack/scripts/docs-graph.py</code>: drop the temporary <code>8w/joint-28</code> local <code>250 → 400</code> hack in favor of upstream rev 127&#x27;s <code>500+</code> limit + HTML headroom check.</li><li><code>docs/ai-forward-pack/scripts/conductor-join.py</code>: preserve <code>CFD-Workbench</code>&#x27;s <code>_hosted_run</code> &amp; <code>_timed_figures</code> audit-note hooks beside upstream rev 127&#x27;s <code>--compiled-from</code> &amp; review fence.</li></ol>
+<ul><li>Verify <code>AGENTS.md</code> stays comfortably under <strong>22,000 bytes</strong> (trim repo-local preamble if needed to keep ≥ 1,500 B headroom, up from 642 B today).</li></ul>
+<h3>Workstream C2 — Enable &amp; Harden Repo-Local Gates (<code>rem-5</code>, <code>A1</code>, <code>A6</code>, <code>A7</code>, <code>A10</code>)</h3>
+<table><thead><tr><th>Task</th><th>Target Files in <code>CFD-Workbench</code></th><th>Concrete Change</th><th>Red → Green Oracle</th></tr></thead><tbody><tr><td><strong>C2.1 Enable Step 0c cross-model review fence</strong></td><td><code>docs/coordination/join.json</code></td><td>Add <code>&quot;load_bearing&quot;</code> covering <code>src/**</code>, <code>tests/**</code>, build files (<code>CFDWorkbench.slnx</code>, <code>global.json</code>, <code>.python-version</code>, <code>**/*.csproj</code>), <code>.github/workflows/**</code>, <code>docs/specs/**</code>, <code>docs/adr/**</code>, <code>docs/architecture.md</code>, <code>docs/architecture/**</code>, <code>tools/**</code>, and the join machinery (<code>docs/coordination/join.json</code>, <code>docs/ai-forward-pack/scripts/conductor-join.py</code>), with a test verifying every glob matches a tracked file today.</td><td><strong>Red:</strong> dry-run <code>conductor-join.py</code> touching <code>src/</code> with <code>--author-model google/gemini-4-neon --review-model google/gemini-4-neon</code> → exits <strong>15</strong> (<code>COORD-JOIN-SAME-MODEL-REVIEW</code>). <strong>Green:</strong> distinct vendor reviewer passes fence.</td></tr><tr><td><strong>C2.2 Wire `context-budget.py` &amp; `docs-graph.py headroom` into `check-docs.py`</strong></td><td><code>tools/check-docs.py</code></td><td>Invoke <code>context-budget.py prefix --gate</code> (catching <code>AGENTS.md &gt; 22,000 B</code> before AGY truncates it) and <code>docs-graph.py headroom</code> (catching both Markdown byte and HTML companion limits).</td><td><strong>Red:</strong> temporary 23,000 B <code>AGENTS.md</code> in self-test fails <code>check-docs.py</code>. <strong>Green:</strong> current <code>AGENTS.md</code> passes.</td></tr><tr><td><strong>C2.3 Harden `tools/check-architecture-docs.py` against class-header &amp; comment gaming</strong></td><td><code>tools/check-architecture-docs.py</code></td><td>Reject <code>Verified</code> citations pointing to <code>class</code>/<code>record</code>/<code>interface</code>/<code>struct</code>/<code>enum</code> headers or <code>///</code>/<code>//</code> comment lines (or invoke upstream <code>verify-citations.py</code>), and add planted-fault red→green cases in <code>--self-test</code> (replacing the <code>public class Alpha {}</code> fixture at <code>L267</code>). Queue FR-372 refresh of ~120 stale architecture pointers as a clean docs track.</td><td><strong>Red:</strong> planted <code>public class Alpha {}</code> and <code>/// summary</code> Verified rows exit <strong>1</strong> in <code>--self-test</code>. <strong>Green:</strong> implementing method-body line exits <strong>0</strong>.</td></tr><tr><td><strong>C2.4 Seed `docs/proof/claims.jsonl` &amp; wire `prove.py gate`</strong></td><td><code>docs/proof/claims.jsonl</code> (new), <code>tools/check-docs.py</code></td><td>Start small (4 high-leverage E1 claims: <code>check-pack-hooks</code>, <code>check-architecture-docs</code>, <code>join.json</code> <code>load_bearing</code>, <code>context-budget</code>) with planted faults and a ratchet <code>limits</code> row; wire <code>prove.py gate</code> into <code>check-docs.py</code>. <strong>Maintenance rule:</strong> any edit to a claim&#x27;s <code>subject</code> file marks that claim <code>stale</code> and fails <code>prove.py gate</code> until refreshed with <code>py -3.15 docs/ai-forward-pack/scripts/prove.py check --record</code> (measured 13.5 s on Windows for all 4 claims, or ~4 s with <code>--claim &lt;id&gt;</code> for one claim).</td><td><strong>Red:</strong> breaking any guarded check or stale receipt trips <code>prove.py gate</code> exit 1. <strong>Green:</strong> <code>prove.py check --record</code> + <code>prove.py gate</code> exit 0.</td></tr></tbody></table>
+<h3>Workstream C3 — Fresh Live <code>/harness-evals</code> Receipts in <code>CFD-Workbench</code></h3>
+<ul><li>Run <code>py -3.15 docs/ai-forward-pack/scripts/harness-eval.py run --record</code> inside <code>CFD-Workbench</code> after C1+C2 land.</li><li>Verify <code>py -3.15 docs/ai-forward-pack/scripts/harness-eval.py status</code> reports <strong>`CURRENT` (0 STALE, 0 FAIL)</strong> across all installed harnesses, with AGY 1.6.7 passing <strong>HE-01 through HE-10 + new non-blocking hook delivery assertions</strong>.</li><li>Commit updated <code>docs/proof/harness-evals/*.json</code> and <code>history.jsonl</code>.</li></ul>
+<h3>Workstream C4 — Overnight Worktree Hygiene &amp; Active-Wave Handoff (After Human Review)</h3>
+<p>Do <strong>not</strong> delete or mutate active worktrees without explicit review; execute in clean order once approved:</p>
+<ol><li><strong>Land or resolve active overnight tracks first:</strong></li></ol>
+<ul><li><code>8w/joint-27</code> (<code>1bb8f6185</code>, clean, 51 ahead): re-run hosted CI (clearing the x64 UIA flake) and join to <code>main</code>.</li><li><code>8w/joint-28</code> (<code>9b00eda91</code>, dirty=21): finish/commit W9 M2 slice 3, rebase onto <code>joint-27</code> + rev-127 <code>docs-graph.py</code>.</li><li><code>8w/cn-r8</code> (<code>d2c8259ea</code>, dirty=7): commit final FR-356/357/358 copy/audit polish → independent Codex review → join.</li><li><code>gem/fr359</code> (dirty=3, tests only) &amp; <code>gem/fr361-on-27</code> (dirty=9, FR-360 uncommitted): inspect/resume both tracks interrupted at 02:50 mid-<code>heavy.sh</code>.</li><li><code>az-*</code> (<code>9cba809af</code> / <code>226b27314</code>): complete local wing reference solve → Azure wing proof → <strong>clean squash-join only</strong> (Ruling 451).</li></ul>
+<ol><li><strong>Clean up 47 stale merged/clean worktrees</strong> (29 branch + 18 detached <code>*-read-*</code>) via <code>coord worktree cleanup --remove</code> (after verifying <code>git status</code> + <code>0</code> unmerged commits on each), plus drop stale duplicate <code>w9/m3-one-mesh</code> (verified 0-line diff vs <code>04955e442</code>).</li><li><strong>Resolve primary checkout dirt</strong> (4 post-join <code>.agents/log/*.jsonl</code> files + <code>.agents/regen-owed.txt</code> → <code>coord regen</code>).</li><li><strong>Triage deferred `drm-0002` repo-local markers</strong> (<code>p6</code>: 45 <code>simplify:</code> markers, <code>p7</code>: 34 <code>assume:</code> markers).</li></ol>
+<hr>
+<h2>6. Phase 3 — Switch-Back Graduation Gate (AGY-as-Coordinator Criteria)</h2>
+<p>Do <strong>not</strong> retire Claude Code as primary Coordinator until <strong>all 7 gates pass in one live 2-track pilot wave</strong> coordinated by Antigravity (Gemini Neon XHigh):</p>
+<ol><li><strong>CO-S0 Clean Start:</strong> Wave begins via <code>/compile --harness agy</code> (<code>agy.v1.md</code>) with zero <code>template missing</code> errors and explicit Mandatory Read Manifests + E7 sweep clauses in every worker brief.</li><li><strong>Full Hook Integrity:</strong> Live <code>harness-eval.py status</code> is <code>CURRENT</code> (10/10 + non-blocking delivery); <code>run-starts.json</code> timestamps turn start (not +21 s); <code>reread-guard</code> warning proven delivered on a 3rd identical read; <code>owner-review-gate</code> Stop <code>reason</code> proven delivered; zero silent drops.</li><li><strong>True Cross-Vendor Review Enforced:</strong> AGY Coordinator dispatches at least one external non-Gemini reviewer (<strong>Codex or Claude</strong>) via <code>coord-runner</code> / CLI wrapper; deliberate same-model dry-run on <code>conductor-join.py</code> is observed <strong>FAILING exit 15</strong> before the real distinct-vendor join succeeds.</li><li><strong>Complete Token &amp; Compaction Observability:</strong> Zero <code>not recorded</code> token totals; <code>/session-profiler</code> parses the finished AGY Coordinator + worker <code>transcript_full.jsonl</code> with exact <code>input</code>/<code>cache_read</code>/<code>output</code>/<code>thinking</code> tokens, turn count, and compaction count.</li><li><strong>Context Ceiling Respected:</strong> Coordinator completes the wave in a fresh session with <strong>≤ 1 compaction</strong> and <code>&lt; 300k</code> context (or executes a clean documented rollover triggered by <code>context-ceiling-guard.py</code>).</li><li><strong>Zero Unopened-Invariant / Surface-Sweep Defects:</strong> Cross-vendor reviewer finds <strong>0</strong> must-fix defects caused by unopened invariant files (<code>RC-07</code>), stale surface constants (<code>A9</code>), or declaration-only <code>Verified</code> citations (<code>RC-06</code>).</li><li><strong>Zero Uncaught Void Runs:</strong> Every dispatched worker run (AGY/Grok/Codex/Claude) ends with verified terminal <code>result</code> event or fails closed with clear void-run status (no silent partial dirty trees mistaken for completion).</li></ol>
+<hr>
+<h2>7. Deferred to <code>ai-forward</code> Revision 128 (Explicitly Out of Rev 127 Critical Path)</h2>
+<p>Per Simplifier review (keeping rev 127 fast, focused, and unblockable):</p>
+<ul><li><strong>Rulings register in volumes</strong> (<code>coord_rulings.py</code>, <code>coord-decide.py</code>, <code>verify-ruling-citations.py</code> — 801 new / 264 changed lines; see <a href="../coordination/pack-backport-plan-2027-01-01.md">pack-backport-plan-2027-01-01.md</a>).</li><li><strong>Generic `audit_notes` key in `join.json`</strong> (generalizing CFD-Workbench&#x27;s hosted-run + timed-check notes in <code>conductor-join.py</code>).</li><li><strong>Repeated-join attempt telemetry</strong> (from <code>8w/gv-r3k-repeat</code> once finalized) and pack-level <strong>`pre-push` `JOIN-HOLD` guard</strong> (generalized from <code>tools/hooks/pre-push</code> <code>ee41b0b99</code>).</li></ul>
+<hr>
+<h2>8. Execution Graph &amp; Cost/Span Summary</h2>
+<pre><code class="language-mermaid">flowchart TD
+    S0[&quot;Step 0: Branch ai-forward off origin/main (72e3488, rev 126)&quot;]
+    W1[&quot;W1: AGY Hooks + agy.v1.md/grok.v1.md&lt;br/&gt;(T2, Reasoning + Mechanics)&quot;]
+    W2[&quot;W2: AGY Telemetry, Void-Run &amp; Context Breaker&lt;br/&gt;(T2, Reasoning + Mechanics)&quot;]
+    W3[&quot;W3: Cross-Vendor Dispatch, Precommit &amp; Citation Gate&lt;br/&gt;(T2, Reasoning + Mechanics)&quot;]
+    W4[&quot;W4: Dream Loop, Docs-Graph Headroom &amp; Per-Host Eval&lt;br/&gt;(T2, Reasoning + Mechanics)&quot;]
+    W5[&quot;W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals&lt;br/&gt;(T0/T1, Gate + Cross-Vendor Review)&quot;]
+    C1[&quot;C1: CFD-Workbench /updatepack (125 -&gt; 127)&lt;br/&gt;(T1, Mechanics)&quot;]
+    C2[&quot;C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py&lt;br/&gt;(T1, Reasoning + Mechanics)&quot;]
+    C3[&quot;C3: Live /harness-evals Receipts in CFD-Workbench&lt;br/&gt;(T0, Live Gate)&quot;]
+    C4[&quot;C4: Overnight Worktree Hygiene &amp; Active-Wave Handoff&lt;br/&gt;(T1, Mechanics)&quot;]
+    G3[&quot;Phase 3: 2-Track AGY Coordinator Graduation Wave&lt;br/&gt;(T2, Cross-Vendor Pilot)&quot;]
 
-function renderTasks() {
-  const list = document.getElementById("taskList");
-  const term = q.trim().toLowerCase();
-  const rows = TASKS.filter(t => {
-    if (phaseFilter !== "all" && t.phase !== phaseFilter) return false;
-    if (wsFilter !== "all") {
-      if (wsFilter === "C" && t.ws !== "C") return false;
-      if (wsFilter === "W5" && t.id !== "W4.1–W5") return false;
-      if (wsFilter !== "C" && wsFilter !== "W5" && t.ws !== wsFilter) return false;
-    }
-    if (term) {
-      const blob = [t.id, t.title, t.sub, t.change, t.red, t.green, ...t.files, ...t.tags].join(" ").toLowerCase();
-      if (!blob.includes(term)) return false;
-    }
-    return true;
-  });
-  if (!rows.length) {
-    list.innerHTML = `<div class="panel" style="text-align:center;color:var(--ink-muted);">No tasks match the current filter.</div>`;
-    return;
-  }
-  list.innerHTML = rows.map(t => {
-    const isDone = checked.has(t.id);
-    const pBadge = t.phase === "p1" ? `<span class="badge b-purple">Phase 1 &middot; AI-Forward Rev 127</span>` : `<span class="badge b-accent">Phase 2 &middot; CFD-Workbench</span>`;
-    const prioBadge = t.prio === "P0" ? `<span class="badge b-danger">P0</span>` : `<span class="badge b-warn">P1</span>`;
-    return `
-      <article class="task-card ${expanded ? "open" : ""} ${isDone ? "done" : ""}" data-phase="${t.phase}" data-id="${t.id}">
-        <div class="task-head">
-          <input type="checkbox" data-id="${t.id}" ${isDone ? "checked" : ""} aria-label="Mark ${t.id} complete">
-          <div class="task-meta">
-            <div class="task-title-row">
-              <code>${t.id}</code> ${prioBadge} ${pBadge}
-              ${t.tags.map(x => `<span class="badge b-neutral">${x}</span>`).join("")}
-              <span class="task-title">${t.title}</span>
-            </div>
-            <p class="task-sub">${t.sub}</p>
-          </div>
-          <span style="font-size:11px;color:var(--ink-muted);margin-top:3px;">&#9660;</span>
-        </div>
-        <div class="task-body">
-          <p style="margin:0 0 8px;"><strong>Change:</strong> ${t.change}</p>
-          <div class="oracle-grid">
-            <div class="oracle-box files">
-              <div class="oracle-label">Verified Target Files</div>
-              ${t.files.map(f => `<div><code>${f}</code></div>`).join("")}
-            </div>
-            <div class="oracle-box red">
-              <div class="oracle-label">Red Oracle (Before Fix)</div>
-              ${t.red}
-            </div>
-            <div class="oracle-box green">
-              <div class="oracle-label">Green Verification (After Fix)</div>
-              ${t.green}
-            </div>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join("");
-
-  list.querySelectorAll(".task-head").forEach(head => {
-    head.addEventListener("click", e => {
-      if (e.target.tagName === "INPUT") return;
-      head.closest(".task-card").classList.toggle("open");
-    });
-  });
-  list.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-    cb.addEventListener("change", () => {
-      if (cb.checked) checked.add(cb.dataset.id);
-      else checked.delete(cb.dataset.id);
-      save(); updateProgress(); renderTasks();
-    });
-  });
-  updateProgress();
-}
-
-/* Render Graduation Gates */
-document.getElementById("gateGrid").innerHTML = GATES.map(g => `
-  <div class="gate-card">
-    <span class="gate-num">${g.n}</span>
-    <div>
-      <h4>${g.title}</h4>
-      <p>${g.body}</p>
-    </div>
-  </div>
-`).join("");
-
-/* Filters & controls */
-document.querySelectorAll("#phaseFilters .chip").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll("#phaseFilters .chip").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); phaseFilter = b.dataset.phase; renderTasks();
-}));
-document.querySelectorAll("#wsFilters .chip").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll("#wsFilters .chip").forEach(x => x.classList.remove("active"));
-  b.classList.add("active"); wsFilter = b.dataset.ws; renderTasks();
-}));
-document.getElementById("taskSearch").addEventListener("input", e => { q = e.target.value; renderTasks(); });
-document.getElementById("expandAllBtn").addEventListener("click", () => {
-  expanded = !expanded;
-  document.getElementById("expandAllBtn").textContent = expanded ? "Collapse all tasks" : "Expand all tasks";
-  renderTasks();
-});
-document.getElementById("resetBtn").addEventListener("click", () => { checked.clear(); save(); renderTasks(); });
-
-const themeBtn = document.getElementById("themeBtn");
-function applyTheme(t) {
-  document.documentElement.setAttribute("data-theme", t);
-  themeBtn.textContent = t === "dark" ? "Light mode" : "Dark mode";
-  try { localStorage.setItem("aif_plan_theme", t); } catch {}
-}
-applyTheme(localStorage.getItem("aif_plan_theme") || "light");
-themeBtn.addEventListener("click", () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
-
-window.addEventListener("scroll", () => {
-  const d = document.documentElement, m = d.scrollHeight - d.clientHeight;
-  document.getElementById("progressBar").style.width = `${m > 0 ? (d.scrollTop / m) * 100 : 0}%`;
-}, { passive: true });
-
-renderTasks();
-</script>
-</body>
-</html>
+    S0 --&gt; W1
+    S0 --&gt; W2
+    S0 --&gt; W3
+    S0 --&gt; W4
+    W1 --&gt; W5
+    W2 --&gt; W5
+    W3 --&gt; W5
+    W4 --&gt; W5
+    W5 --&gt; C1
+    C1 --&gt; C2
+    C2 --&gt; C3
+    C1 --&gt; C4
+    C3 --&gt; G3
+    C4 --&gt; G3</code></pre>
+<ul><li><strong>Work `T₁`:</strong> 11 workstream nodes (4 parallelizable in Phase 1 under disjoint file leases: <code>W1</code> hooks/templates, <code>W2</code> transport/profiler/ceiling, <code>W3</code> runner/precommit/citations, <code>W4</code> dream/docs-graph/evals — careful seam on <code>dispatch.py</code> &amp; <code>pack-apply.py</code>, serialized at <code>W5</code> sync/bump!).</li><li><strong>Span `T∞`:</strong> 6 sequential stages (<code>S0 → max(W1..W4) → W5 → C1 → C2 → C3 → G3</code>). <em>Inferred</em> speedup from parallelizing <code>W1..W4</code> (max width 3, keeping <code>dispatch.py</code>/<code>pack-apply.py</code> owned by <code>W1</code> with <code>W2</code> adding <code>context-ceiling-guard.py</code> via scoped seam): ~2× over serial execution without relaxing any gate.</li><li><strong>Hard-veto floors (immovable):</strong> Every control observed RED before GREEN (CI6), <code>verify-bundle.ps1</code> (all 23 gates), live AGY 1.6.7 <code>harness-eval.py</code> verification (never mocked-only), and independent non-Gemini cross-review on both Phase 1 (<code>ai-forward</code> rev 127) and Phase 2 (<code>CFD-Workbench</code>) merges.</li></ul></main></body></html>

@@ -43,7 +43,7 @@ def oracle_hooks() -> int:
 
 def oracle_arch_citations() -> int:
     proc = _run_py("tools/check-architecture-docs.py", "--self-test")
-    print("cases: 14")
+    print("cases: 16")
     if proc.returncode != 0:
         msg = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["check-architecture-docs self-test failed"]
         print(f"FAIL: {msg[0]}")
@@ -61,18 +61,54 @@ def oracle_agents_budget() -> int:
     return 0
 
 
+REQUIRED_LOAD_BEARING = (
+    "src/**",
+    "tests/**",
+    "CFDWorkbench.slnx",
+    "global.json",
+    ".python-version",
+    "**/*.csproj",
+    ".github/workflows/**",
+    "docs/specs/**",
+    "docs/adr/**",
+    "docs/architecture.md",
+    "docs/architecture/**",
+    "tools/**",
+    "docs/coordination/join.json",
+    "docs/ai-forward-pack/scripts/conductor-join.py",
+)
+
+
+def _repo_tracked_files(root: Path) -> set[str]:
+    if (root / ".git").exists():
+        listed = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"],
+            capture_output=True,
+            timeout=60,
+        )
+        if listed.returncode == 0:
+            files = {name for name in listed.stdout.decode("utf-8", errors="replace").split("\0") if name}
+            if files:
+                return files
+    return {
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file() and ".git" not in path.parts
+    }
+
+
 def oracle_join_load_bearing() -> int:
     contract_path = ROOT / "docs/coordination/join.json"
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
     patterns = contract.get("load_bearing") or []
-    print("cases: 2")
+    print("cases: 6")
     if not isinstance(patterns, list) or not patterns:
         print("FAIL: docs/coordination/join.json has no load_bearing patterns")
         return 1
-    for required in ("src/**", "tools/**"):
-        if required not in patterns:
-            print(f"FAIL: docs/coordination/join.json load_bearing omits {required}")
-            return 1
+    missing = [required for required in REQUIRED_LOAD_BEARING if required not in patterns]
+    if missing:
+        print(f"FAIL: docs/coordination/join.json load_bearing omits {', '.join(missing)}")
+        return 1
 
     spec = importlib.util.spec_from_file_location(
         "cj_oracle", str(ROOT / "docs/ai-forward-pack/scripts/conductor-join.py")
@@ -84,38 +120,66 @@ def oracle_join_load_bearing() -> int:
     sys.modules[spec.name] = cj
     spec.loader.exec_module(cj)
 
-    class _FakeJoin:
+    tracked = _repo_tracked_files(ROOT)
+    unmatched = [glob for glob in patterns if not any(cj._bearing_rx(glob).fullmatch(p) for p in tracked)]
+    if unmatched:
+        print(f"FAIL: load_bearing pattern(s) match no tracked file today: {', '.join(unmatched)}")
+        return 1
+
+    for sample_changed in (
+        "src/CfdWorkbench.Core/Program.cs",
+        "docs/architecture.md",
+        "tests/test_wave3_repo_gates.py",
+        "docs/coordination/join.json",
+    ):
+        class _FakeJoin:
+            def __init__(self, changed_path: str) -> None:
+                self._changed = changed_path
+
+            def paths(self, *cmd: str) -> set[str]:
+                if cmd[:1] == ("diff",):
+                    return {self._changed}
+                return tracked
+
+        fake = _FakeJoin(sample_changed)
+        same_args = types.SimpleNamespace(
+            cont=False, branch="test-branch", author_model="google/gemini-4-neon", review_model="google/gemini-4-neon"
+        )
+        try:
+            cj.review_fence(fake, same_args, contract, lambda _m: None)
+        except SystemExit as stop:
+            if stop.code != 15:
+                print(f"FAIL: same-model review on {sample_changed} exited {stop.code}, expected 15")
+                return 1
+        else:
+            print(f"FAIL: same-model review on {sample_changed} was not refused by review_fence")
+            return 1
+
+    # Missing reviewer model MUST fail with literal exit 15
+    class _JoinAll:
         def paths(self, *cmd: str) -> set[str]:
             if cmd[:1] == ("diff",):
                 return {"src/CfdWorkbench.Core/Program.cs"}
-            return {
-                "src/CfdWorkbench.Core/Program.cs",
-                "docs/specs/foildsl.md",
-                "docs/adr/0003-application-stack.md",
-                "docs/architecture/application.md",
-                "tools/check-docs.py",
-            }
+            return tracked
 
-    fake = _FakeJoin()
-    # Case 1: same author and review model MUST fail with EXIT_REVIEW (15)
-    same_args = types.SimpleNamespace(
-        cont=False, branch="test-branch", author_model="google/gemini-4-neon", review_model="google/gemini-4-neon"
+    missing_args = types.SimpleNamespace(
+        cont=False, branch="test-branch", author_model="google/gemini-4-neon", review_model=""
     )
     try:
-        cj.review_fence(fake, same_args, contract, lambda _m: None)
+        cj.review_fence(_JoinAll(), missing_args, contract, lambda _m: None)
     except SystemExit as stop:
-        if stop.code != cj.EXIT_REVIEW:
-            print(f"FAIL: same-model review exited {stop.code}, expected {cj.EXIT_REVIEW}")
+        if stop.code != 15:
+            print(f"FAIL: missing review_model exited {stop.code}, expected 15")
             return 1
     else:
-        print("FAIL: same-model review was not refused by review_fence")
+        print("FAIL: missing review_model was not refused by review_fence")
         return 1
 
-    # Case 2: distinct vendor models MUST pass
+    # Distinct vendor models MUST pass
     diff_args = types.SimpleNamespace(
         cont=False, branch="test-branch", author_model="google/gemini-4-neon", review_model="openai/codex"
     )
-    note = cj.review_fence(fake, diff_args, contract, lambda _m: None)
+    note = cj.review_fence(_JoinAll(), diff_args, contract, lambda _m: None)
     if "google/gemini-4-neon" not in note or "openai/codex" not in note:
         print(f"FAIL: review_fence returned unexpected note: {note!r}")
         return 1
