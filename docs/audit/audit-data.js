@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T07:54:11Z",
+  "generated": "2027-01-02T08:14:00Z",
   "audit": [
     {
       "actor": null,
@@ -63624,6 +63624,29 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-02T07:49:36Z",
       "duration_seconds": 275.0
+    },
+    {
+      "id": "al-01MBAQCXE6Q01H1E2JZYATJQBP",
+      "shortname": "m2-slice1-mesher-in-core",
+      "datetime": "2027-01-02T08:14:00Z",
+      "session": "m2b-closing",
+      "prompt": "M2 round 2, slice 1: the closing-tip mesher as product code in Core that nothing calls; the five files of the solved mesh hash for hash on ARM64, a coordinate reference for x64, exact connectivity, Bell ends in CFD-MESH-TIP, cancel and memory measured; the shape leaves one place each for the two mends of the M6 look.",
+      "summary": "The mesher is in Core and nothing calls it. 15 mesh files of three wings equal the solved mesh or the proof program by hash on ARM64; 7 s and 1.7 GB for the solved wing. The solved input is the tracked ellipse with another name. 112 cases end in a mesh or CFD-MESH-TIP. Five plants seen red. x64 not run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs",
+        "tests/CfdWorkbench.Core.Tests/ClosingTipMeshTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Slice 1: the mesher in Core makes the solved mesh, hash for hash",
+      "done_when": "ClosingTipMeshTests green on ARM64, plants red, committed head that compiles",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [

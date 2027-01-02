@@ -34,11 +34,18 @@ summary: >-
 - **The input:** the solved file and the wing in the repository differ in one line, the wing's name. The test writes the solved name into the tracked wing, holds the SHA-256 of the solved
   input (`6ee42e64...`), and meshes that. So no second wing is needed.
 - **x64:** the last digits may differ, as they do for today's mesher. There the connectivity is held exactly (faces, owner, neighbour, boundary: their SHA-256), and the coordinates against a
-  reference in the repository: for each run of 4,096 points, their sums of x, y and z. `assume:` they agree within the tolerance; the first run on x64 shows it, and the reference is never made there.
-- Also red first: the outline of Bell ends in `CFD-MESH-TIP`, never in a mesh with inverted cells; a cancel ends it within seconds.
-- Plants: one node moved by 0.01 mm; two layers exchanged.
-- Cost: half a minute and 3 to 6 GB. One whole mesh in the suite, in a part of its own; the rest on the surface alone.
-- **Files:** new `ClosingTipWing.cs`, `ClosingTipSurface.cs`, `ClosingTipLayers.cs`, `ClosingTipVolume.cs`, `ClosingTipMesh.cs`; `StructuredWingMesh.cs` only where its record requires columns.
+  reference in the repository: the sums of x, y and z over each 16,384 nodes, made by [sums.py](../proof/closing-tip-mesh/first-solve/sums.py) from the solved file and not by the mesher.
+  `assume:` on x64 they agree within 1e-8 m a sum; the first hosted run shows it. If they do not, the difference is read before the tolerance is touched.
+- Also red first: the outline of Bell ends in `CFD-MESH-TIP`, never in a mesh with inverted cells; a cancel ends every stage.
+- Plants: one node moved by 0.01 mm; two layers exchanged; no look for inverted cells; a stage that does not look for a cancel.
+- **Built and measured** (ARM64, 20 processors): the five files are the solved ones, hash for hash, in 7 seconds and 1.7 GB with the writing. So are those of the 5 % gull at 1.15 um and
+  -4 degrees, and of the edited Swept at 1.25 um and 10 degrees, against the proof program. That program takes 20 s and 3.2 GB for the mesh.
+- All 100 family wings and 12 odd sizes and angles of the ellipse end in a mesh or in `CFD-MESH-TIP`, none in another error. **A mesh is no pass:** three recipe wings come out without a
+  folded cell, and the gate has still to judge them. The class keeps such wings away from this mesher.
+- The proof program stays as it is: the three grids need a ratio that the product has no use for.
+- **Two mends may follow as one slice of their own** (the look at the cut tips, M6): shorter cells round the tip where a wall quad is bent, and layers that end earlier over a hollow. Each has
+  one place: the two cell lengths are read in `RimSpacing.Of` alone, and the volume takes as many fronts as `ClosingTipLayers.March` gives it.
+- **Files:** new `ClosingTipWing.cs`, `ClosingTipSurface.cs`, `ClosingTipLayers.cs`, `ClosingTipVolume.cs`, `ClosingTipMesh.cs`. `StructuredWingMesh.cs` is untouched: the columns of its record stay empty.
 
 ## 2. Distance and rounding
 

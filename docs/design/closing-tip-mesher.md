@@ -109,7 +109,7 @@ limit stays where it is: 1.1994 and 1.2000 pass, 1.2001 is refused ([MeshGateEva
 | | Closing tip | Source |
 |---|---|---|
 | Time | "about 5 hours or more on 16 cores; measured once, beside other work" | First solve: 5.0 h of process time, 10 h 24 min by the clock with pauses. Alone: not measured |
-| Mesh | half a minute, 3 to 6 GB of memory | The meshes above, this computer |
+| Mesh | about 10 seconds, 2 GB of memory | The product's mesher on this computer, 1.15 to 1.40 um |
 | Solver memory | "not recorded" | The start did not measure it. The next solve must |
 | Disk | 5.1 GB a run | The folder. Today's sweep check allows 3.8 or 4.8 |
 | First cell, growth | as above | The 16 meshes |
