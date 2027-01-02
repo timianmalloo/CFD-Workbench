@@ -104,10 +104,22 @@ internal static class TrialJudge
         DefaultIgnoreCondition = JsonIgnoreCondition.Never
     };
 
-    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(string repoRoot, string workDir, int? trial = null)
+    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(
+        string repoRoot, string workDir, int? trial = null, string? rowFilter = null)
     {
         int resolvedTrial = trial ?? DetectTrial(workDir);
-        string[] rowIds = CasePreparer.RowIdsForTrial(resolvedTrial);
+        string[] allRowIds = CasePreparer.RowIdsForTrial(resolvedTrial);
+        string[] rowIds;
+        if (rowFilter is not null)
+        {
+            if (!allRowIds.Contains(rowFilter, StringComparer.Ordinal))
+                throw new ArgumentException($"Unknown row '{rowFilter}' for trial {resolvedTrial}; expected one of: {string.Join(", ", allRowIds)}.");
+            rowIds = [rowFilter];
+        }
+        else
+        {
+            rowIds = allRowIds;
+        }
 
         var blunt = BluntSurface.Build(repoRoot);
         var drawnTree = new TriangleBvh(blunt.WettedTrianglesMetres);
@@ -120,14 +132,18 @@ internal static class TrialJudge
         foreach (string id in rowIds)
         {
             string caseDir = Path.Combine(workDir, id);
-            rows.Add(EvaluateRow(id, caseDir, resolvedTrial, blunt, drawnTree, drawnSamples, baseSamples));
+            var eval = EvaluateRow(id, caseDir, resolvedTrial, blunt, drawnTree, drawnSamples, baseSamples);
+            rows.Add(eval);
+
+            if (Directory.Exists(caseDir))
+            {
+                string rowJson = JsonSerializer.Serialize(eval, JsonOptions);
+                CasePreparer.EnsureNoNonFiniteJson(rowJson);
+                File.WriteAllBytes(Path.Combine(caseDir, "row-eval.json"), Encoding.UTF8.GetBytes(rowJson + "\n"));
+            }
         }
 
-        string trialWord = rows.Any(r => r.Word == "passed")
-            ? "passed"
-            : rows.Any(r => r.Word == "failed")
-                ? "failed"
-                : "incomplete";
+        var (trialWord, trialNote) = ComputeTrialOutcome(rows);
 
         var payload = new
         {
@@ -135,7 +151,9 @@ internal static class TrialJudge
             trial = resolvedTrial,
             trialName = resolvedTrial == CasePreparer.CfMeshTrial ? "cfmesh" : resolvedTrial.ToString(CultureInfo.InvariantCulture),
             evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
+            rowFilter,
             trialWord,
+            trialNote,
             rows
         };
 
@@ -143,11 +161,104 @@ internal static class TrialJudge
         CasePreparer.EnsureNoNonFiniteJson(json);
         File.WriteAllBytes(Path.Combine(workDir, "rows.json"), Encoding.UTF8.GetBytes(json + "\n"));
 
-        string table = BuildMarkdownTable(resolvedTrial, trialWord, rows);
+        string table = BuildMarkdownTable(resolvedTrial, trialWord, trialNote, rows);
         File.WriteAllBytes(Path.Combine(workDir, "table.md"), Encoding.UTF8.GetBytes(table));
 
         Console.WriteLine(table);
         return (trialWord, rows);
+    }
+
+    public static (string TrialWord, string? TrialNote, IReadOnlyList<RowEvaluation> Rows) CombineRowVerdicts(
+        string workDir, int trial = CasePreparer.CfMeshTrial)
+    {
+        string[] rowIds = CasePreparer.RowIdsForTrial(trial);
+        var rows = new List<RowEvaluation>(rowIds.Length);
+
+        string? expectedCommit = ReadTrimmedOrNull(Path.Combine(workDir, "commit.txt"));
+        string? expectedPrepHashes = ReadTextOrNull(Path.Combine(workDir, "preparer-hashes.sha256"))?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+
+        string? seenCommit = expectedCommit;
+        string? seenPrepHashes = expectedPrepHashes;
+
+        foreach (string id in rowIds)
+        {
+            string rowDir = Path.Combine(workDir, id);
+            string rowCommit = ReadTrimmedOrNull(Path.Combine(rowDir, "commit.txt"))
+                ?? throw new InvalidOperationException($"Split row artifact '{id}' is missing commit.txt.");
+            string rowPrepHashes = ReadTextOrNull(Path.Combine(rowDir, "preparer-hashes.sha256"))?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim()
+                ?? throw new InvalidOperationException($"Split row artifact '{id}' is missing preparer-hashes.sha256.");
+
+            if (seenCommit is null) seenCommit = rowCommit;
+            else if (!string.Equals(seenCommit, rowCommit, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Commit mismatch in joint verdict: expected '{seenCommit}', row '{id}' has '{rowCommit}'.");
+
+            if (seenPrepHashes is null) seenPrepHashes = rowPrepHashes;
+            else if (!string.Equals(seenPrepHashes, rowPrepHashes, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Preparer hash mismatch in joint verdict: row '{id}' preparer-hashes.sha256 differs from peer/expected.");
+
+            string evalPath = Path.Combine(rowDir, "row-eval.json");
+            if (!File.Exists(evalPath))
+                throw new InvalidOperationException($"Split row artifact '{id}' is missing row-eval.json.");
+
+            var eval = JsonSerializer.Deserialize<RowEvaluation>(BluntSurface.ReadAllTextShared(evalPath), JsonOptions)
+                ?? throw new InvalidOperationException($"Could not deserialize '{evalPath}'.");
+            if (!string.Equals(eval.Id, id, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Row artifact '{evalPath}' has id '{eval.Id}', expected '{id}'.");
+            if (!ValidRowWords.Contains(eval.Word))
+                throw new InvalidOperationException($"Row artifact '{evalPath}' has illegal word '{eval.Word}'.");
+            rows.Add(eval);
+        }
+
+        var (trialWord, trialNote) = ComputeTrialOutcome(rows);
+        string prepHashesDigest = CasePreparer.Sha256Hex(Encoding.UTF8.GetBytes((seenPrepHashes ?? "") + "\n"));
+
+        var payload = new
+        {
+            schemaVersion = 1,
+            trial,
+            trialName = trial == CasePreparer.CfMeshTrial ? "cfmesh" : trial.ToString(CultureInfo.InvariantCulture),
+            evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
+            commit = seenCommit,
+            preparerHashesSha256 = prepHashesDigest,
+            trialWord,
+            trialNote,
+            rows
+        };
+
+        string json = JsonSerializer.Serialize(payload, JsonOptions);
+        CasePreparer.EnsureNoNonFiniteJson(json);
+        File.WriteAllBytes(Path.Combine(workDir, "rows.json"), Encoding.UTF8.GetBytes(json + "\n"));
+
+        string table = BuildMarkdownTable(trial, trialWord, trialNote, rows);
+        File.WriteAllBytes(Path.Combine(workDir, "table.md"), Encoding.UTF8.GetBytes(table));
+
+        Console.WriteLine(table);
+        return (trialWord, trialNote, rows);
+    }
+
+    internal static (string TrialWord, string? TrialNote) ComputeTrialOutcome(IReadOnlyList<RowEvaluation> rows)
+    {
+        if (rows.Any(r => r.Word == "passed"))
+        {
+            var nonPass = rows.Where(r => r.Word != "passed").ToList();
+            string? note = nonPass.Count == 0
+                ? null
+                : $"Trial word 'passed' reflects passing row(s) {string.Join(", ", rows.Where(r => r.Word == "passed").Select(r => r.Id))}; other row(s): {string.Join(", ", nonPass.Select(r => $"{r.Id}={r.Word}"))}.";
+            return ("passed", note);
+        }
+
+        if (rows.Any(r => r.Word == "failed"))
+        {
+            var failedIds = rows.Where(r => r.Word == "failed").Select(r => r.Id).ToList();
+            var otherRows = rows.Where(r => r.Word != "failed").ToList();
+            string? note = otherRows.Count == 0
+                ? null
+                : $"Trial word 'failed' says only what the measured failed row(s) ({string.Join(", ", failedIds)}) show; non-judged row(s): {string.Join(", ", otherRows.Select(r => $"{r.Id} ({r.Word})"))}.";
+            return ("failed", note);
+        }
+
+        string incompleteNote = $"No row produced a judged pass or failure ({string.Join(", ", rows.Select(r => $"{r.Id}={r.Word}"))}).";
+        return ("incomplete", incompleteNote);
     }
 
     private static int DetectTrial(string workDir)
@@ -276,22 +387,24 @@ internal static class TrialJudge
         if (capBeforeMesh is not null && !meshPresent)
             return Result("unmeshed", detail: $"Cap ({capBeforeMesh}) ended run before {(isCfMesh ? "cartesianMesh" : "snappyHexMesh")} produced a mesh.");
 
-        // 2. Process crash in meshing steps.
+        // 2. Process crash (or missing mesher exit metadata) in meshing steps.
         if (isCfMesh)
         {
+            if (exits["surfaceFeatureEdges"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "surfaceFeatureEdges exit metadata is missing; cannot verify meshing completed.");
             if (exits["surfaceFeatureEdges"] is { } sfeExit && sfeExit != 0)
                 return Result("crashed", detail: $"surfaceFeatureEdges exited {sfeExit}.");
+            if (exits["cartesianMesh"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "cartesianMesh exit metadata is missing; cannot verify meshing completed.");
             if (exits["cartesianMesh"] is { } cmExit && cmExit != 0)
                 return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"cartesianMesh exited {cmExit}.");
-            if (exits["cartesianMesh"] == 0)
-            {
-                // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (ICfdRunSubstrate.cs:255-258).
-                string? cmLog = ReadTextOrNull(Path.Combine(caseDir, "log.cartesianMesh"));
-                if (string.IsNullOrWhiteSpace(cmLog))
-                    return Result("crashed", detail: "cartesianMesh exited 0 with missing or empty log.cartesianMesh; cannot verify mesh completed.");
-                if (cmLog.Contains(CfMeshTerminated, StringComparison.Ordinal))
-                    return Result("crashed", detail: $"cartesianMesh stopped early (\"{CfMeshTerminated}\") at exit 0 and wrote an intermediate mesh.");
-            }
+
+            // exits["cartesianMesh"] == 0 here: cartesianMesh can stop early, write an intermediate mesh and still exit 0 (ICfdRunSubstrate.cs:255-258).
+            string? cmLog = ReadTextOrNull(Path.Combine(caseDir, "log.cartesianMesh"));
+            if (string.IsNullOrWhiteSpace(cmLog))
+                return Result("crashed", detail: "cartesianMesh exited 0 with missing or empty log.cartesianMesh; cannot verify mesh completed.");
+            if (cmLog.Contains(CfMeshTerminated, StringComparison.Ordinal))
+                return Result("crashed", detail: $"cartesianMesh stopped early (\"{CfMeshTerminated}\") at exit 0 and wrote an intermediate mesh.");
             if (!meshPresent)
                 return Result("unmeshed", detail: "No completed cartesianMesh polyMesh present.");
         }
@@ -1002,13 +1115,15 @@ internal static class TrialJudge
         return 0.5 * Math.Sqrt(ax * ax + ay * ay + az * az);
     }
 
-    private static string BuildMarkdownTable(int trial, string trialWord, IReadOnlyList<RowEvaluation> rows)
+    private static string BuildMarkdownTable(int trial, string trialWord, string? trialNote, IReadOnlyList<RowEvaluation> rows)
     {
         var sb = new StringBuilder();
         string heading = trial == CasePreparer.CfMeshTrial
             ? $"# W9 M4 cfMesh Trial Results — `{trialWord}`\n\n"
             : $"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n";
         sb.Append(heading);
+        if (!string.IsNullOrWhiteSpace(trialNote))
+            sb.Append(trialNote).Append("\n\n");
         sb.Append("| Row | Word | Cells | MaxNonOrtho | MaxSkew | MinFaceWt | Cov20+ | Cov10+ | ExpP95 | AreaDev% | DistMax(mm) | BaseDist(mm) | Wall(s) | PeakRSS(GB) | CPU / Arch |\n");
         sb.Append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n");
         foreach (var r in rows)
@@ -1076,8 +1191,18 @@ internal static class TrialJudge
             }
         }
 
-        static string? GetProp(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj)?.ToString();
-        static double? GetDouble(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj) as double?;
+        static string? GetProp(object? obj, string name)
+        {
+            if (obj is JsonElement je && je.ValueKind == JsonValueKind.Object && je.TryGetProperty(name, out var prop))
+                return prop.ValueKind == JsonValueKind.Null ? null : prop.ToString();
+            return obj?.GetType().GetProperty(name)?.GetValue(obj)?.ToString();
+        }
+        static double? GetDouble(object? obj, string name)
+        {
+            if (obj is JsonElement je && je.ValueKind == JsonValueKind.Object && je.TryGetProperty(name, out var prop))
+                return prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double d) ? d : null;
+            return obj?.GetType().GetProperty(name)?.GetValue(obj) as double?;
+        }
         static string Fmt(double? v, string fmt) => v is { } x && double.IsFinite(x) ? x.ToString(fmt, CultureInfo.InvariantCulture) : "-";
         static string FmtPct(double? v) => v is { } x && double.IsFinite(x) ? x.ToString("0.0%", CultureInfo.InvariantCulture) : "-";
     }

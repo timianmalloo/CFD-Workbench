@@ -19,16 +19,23 @@ internal static class Program
             string cmd = args[0];
             if (cmd is "prepare" or "--prepare")
             {
-                var (trial, targetDir) = ParseTrialAndDir(args[1..], defaultTrial: 1);
-                if (targetDir is null) { PrintUsage(); return 2; }
+                var (trial, row, targetDir) = ParseArgs(args[1..], defaultTrial: 1);
+                if (targetDir is null || row is not null) { PrintUsage(); return 2; }
                 CasePreparer.Run(repoRoot, Path.GetFullPath(targetDir), trial ?? 1);
                 return 0;
             }
             if (cmd is "judge" or "--judge")
             {
-                var (trial, targetDir) = ParseTrialAndDir(args[1..], defaultTrial: null);
+                var (trial, row, targetDir) = ParseArgs(args[1..], defaultTrial: null);
                 if (targetDir is null) { PrintUsage(); return 2; }
-                TrialJudge.Judge(repoRoot, Path.GetFullPath(targetDir), trial);
+                TrialJudge.Judge(repoRoot, Path.GetFullPath(targetDir), trial, row);
+                return 0;
+            }
+            if (cmd is "verdict" or "--verdict")
+            {
+                var (trial, row, targetDir) = ParseArgs(args[1..], defaultTrial: CasePreparer.CfMeshTrial);
+                if (targetDir is null || row is not null) { PrintUsage(); return 2; }
+                TrialJudge.CombineRowVerdicts(Path.GetFullPath(targetDir), trial ?? CasePreparer.CfMeshTrial);
                 return 0;
             }
             if (cmd is "self-test" or "--self-test")
@@ -38,8 +45,8 @@ internal static class Program
             }
 
             // Default shorthand: `prepare [--trial 1|2|cfmesh] <out-dir>`
-            var (shorthandTrial, shorthandDir) = ParseTrialAndDir(args, defaultTrial: 1);
-            if (shorthandDir is not null)
+            var (shorthandTrial, shorthandRow, shorthandDir) = ParseArgs(args, defaultTrial: 1);
+            if (shorthandDir is not null && shorthandRow is null)
             {
                 CasePreparer.Run(repoRoot, Path.GetFullPath(shorthandDir), shorthandTrial ?? 1);
                 return 0;
@@ -55,9 +62,10 @@ internal static class Program
         }
     }
 
-    private static (int? Trial, string? Dir) ParseTrialAndDir(string[] rest, int? defaultTrial)
+    private static (int? Trial, string? Row, string? Dir) ParseArgs(string[] rest, int? defaultTrial)
     {
         int? trial = defaultTrial;
+        string? row = null;
         string? dir = null;
         for (int i = 0; i < rest.Length; i++)
         {
@@ -74,6 +82,17 @@ internal static class Program
                     throw new ArgumentException($"Invalid option '{a}'; expected --trial=1, --trial=2, or --trial=cfmesh.");
                 trial = t;
             }
+            else if (a is "--row" or "-r")
+            {
+                if (i + 1 >= rest.Length || string.IsNullOrWhiteSpace(rest[i + 1]))
+                    throw new ArgumentException("Expected row id after --row.");
+                row = rest[++i].Trim();
+            }
+            else if (a.StartsWith("--row=", StringComparison.Ordinal))
+            {
+                row = a["--row=".Length..].Trim();
+                if (row.Length == 0) throw new ArgumentException("Expected row id after --row=.");
+            }
             else if (a.StartsWith('-'))
             {
                 throw new ArgumentException($"Unknown option '{a}'.");
@@ -87,7 +106,7 @@ internal static class Program
                 throw new ArgumentException($"Unexpected extra argument '{a}'.");
             }
         }
-        return (trial, dir);
+        return (trial, row, dir);
     }
 
     private static bool TryParseTrial(string token, out int trial)
@@ -124,8 +143,9 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage:");
-        Console.Error.WriteLine("  prepare prepare [--trial 1|2|cfmesh] <out-dir>   Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (1), T1 (2), or C1/C2 (cfmesh)");
-        Console.Error.WriteLine("  prepare judge [--trial 1|2|cfmesh] <work-dir>    Evaluate trial rows with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + surface distance -> rows.json & table.md");
-        Console.Error.WriteLine("  prepare self-test                                Verify prepare diff guards (T1, C1/C2) and judge red words + low-layer localization");
+        Console.Error.WriteLine("  prepare prepare [--trial 1|2|cfmesh] <out-dir>            Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (1), T1 (2), or C1/C2 (cfmesh)");
+        Console.Error.WriteLine("  prepare judge [--trial 1|2|cfmesh] [--row <id>] <dir>     Evaluate trial row(s) with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + surface distance -> rows.json & table.md");
+        Console.Error.WriteLine("  prepare verdict [--trial cfmesh] <work-dir>               Verify same commit & preparer hashes across split row artifacts and write joint rows.json & table.md");
+        Console.Error.WriteLine("  prepare self-test                                         Verify prepare guards (T1, C1/C2, keywords, closure/winding, gate limits) and judge/verdict rules");
     }
 }

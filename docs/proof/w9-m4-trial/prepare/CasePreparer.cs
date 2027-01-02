@@ -19,6 +19,7 @@ internal sealed record PreparedRowSummary(
 
 internal sealed record TeBoxSpec(
     string Name,
+    int AdditionalRefinementLevels,
     double CellSizeMeters,
     double CentreX,
     double CentreY,
@@ -303,10 +304,54 @@ internal static class CasePreparer
         Console.WriteLine($"Prepared {string.Join(", ", activeRowIds)} (trial {trial}) in '{outDir}' with hashes.sha256 and trial-meta.json.");
     }
 
+    private const int CfMeshTeBoxAdditionalRefinementLevels = 8; // 0.05 / 2^8 = 0.0001953125 m = 0.1953 mm (avoids objectRefinement::calculateAdditionalRefLevels +1 level quirk)
     private const double CfMeshTeBoxCellSizeMeters = 0.05 / 256.0; // 0.0001953125 m = 0.1953 mm (2.05 cells across 0.40 mm base)
     private const double CfMeshC2WingCellSizeMeters = 0.05 / 64.0; // 0.00078125 m = 0.78125 mm
-    private const double CfMeshC2RefinementThicknessMeters = 0.002; // 2.0 mm (> 2.5x 0.733 mm 20-layer stack)
+    private const double CfMeshC2RefinementThicknessMeters = 0.002; // 2.0 mm (2 parent rings at 1.5625 mm = 3.125 mm shell)
     private const int CfMeshTeBoxCount = 5;
+
+    // Keywords actually read by OpenFOAM v2512 cfMesh (plugins/cfmesh @ 66409e8686), by sub-dictionary.
+    private static readonly HashSet<string> AllowedMeshDictRootKeys = new(StringComparer.Ordinal)
+    {
+        "FoamFile", "surfaceFile", "maxCellSize",
+        "localRefinement", "objectRefinements", "boundaryLayers", "renameBoundary"
+    };
+    private static readonly HashSet<string> AllowedFoamFileKeys = new(StringComparer.Ordinal)
+    {
+        "version", "format", "class", "object"
+    };
+    private static readonly HashSet<string> AllowedLocalRefinementPatchKeys = new(StringComparer.Ordinal)
+    {
+        "cellSize", "additionalRefinementLevels", "refinementThickness"
+    };
+    private static readonly HashSet<string> AllowedBoxObjectRefinementKeys = new(StringComparer.Ordinal)
+    {
+        "type", "cellSize", "additionalRefinementLevels", "refinementThickness",
+        "centre", "lengthX", "lengthY", "lengthZ"
+    };
+    private static readonly HashSet<string> AllowedBoundaryLayersKeys = new(StringComparer.Ordinal)
+    {
+        "nLayers", "thicknessRatio", "maxFirstLayerThickness", "excludedPatches",
+        "patchBoundaryLayers", "optimiseLayer", "untangleLayers", "optimisationParameters"
+    };
+    private static readonly HashSet<string> AllowedPatchBoundaryLayerKeys = new(StringComparer.Ordinal)
+    {
+        "nLayers", "thicknessRatio", "maxFirstLayerThickness", "allowDiscontinuity"
+    };
+    // boundaryLayerOptimisation.C:198 reads "recalculateNormals" (lowercase c), not "reCalculateNormals".
+    private static readonly HashSet<string> AllowedOptimisationParameterKeys = new(StringComparer.Ordinal)
+    {
+        "recalculateNormals", "nSmoothNormals", "featureSizeFactor",
+        "relThicknessTol", "maxNumIterations", "relFlatnessTol"
+    };
+    private static readonly HashSet<string> AllowedRenameBoundaryKeys = new(StringComparer.Ordinal)
+    {
+        "newPatchNames", "defaultName", "defaultType"
+    };
+    private static readonly HashSet<string> AllowedRenamePatchKeys = new(StringComparer.Ordinal)
+    {
+        "newName", "type"
+    };
 
     private static void RunCfMesh(
         AuthoringSession session,
@@ -341,11 +386,20 @@ internal static class CasePreparer
 
         var box = OpenFoamCaseEmitter.DomainBox(model);
         string domainStlText = CfMeshSurface.Build(blunt.StlMmBytes, box.XMin, box.XMax, box.YMax, box.ZMin, box.ZMax);
-        VerifyCfMeshDomainSurface(domainStlText);
+        double expectedFluidVolM3 =
+            (box.XMax - box.XMin) * box.YMax * (box.ZMax - box.ZMin) - blunt.CheckMm.VolumeMm3 * 1e-9;
+        VerifyCfMeshDomainSurface(domainStlText, expectedFluidVolM3);
         byte[] domainStlBytes = Encoding.UTF8.GetBytes(domainStlText);
 
         var c1Files = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (k, v) in OpenFoamCaseEmitter.EmitCaseFiles(model)) c1Files[k] = v;
+        // Source correction (OpenFOAM v2512 boundaryLayerOptimisation.C:198): optimiser reads "recalculateNormals" (lowercase c),
+        // whereas product emitter OpenFoamCaseEmitter.cs:238 emits "reCalculateNormals" (ignored by optimiser).
+        c1Files[OpenFoamCaseEmitter.CfMeshDictPath] = ReplaceExactlyOnce(
+            c1Files[OpenFoamCaseEmitter.CfMeshDictPath],
+            "reCalculateNormals 1;",
+            "recalculateNormals 1;",
+            "C1 reCalculateNormals -> recalculateNormals");
         VerifyCfMeshBaseCase(c1Files, model, bluntBounds, blunt.RootChordMeters);
 
         var teBoxes = BuildTrailingEdgeBoxes(blunt.TrailingEdgeBaseTrianglesMetres);
@@ -459,6 +513,7 @@ internal static class CasePreparer
             teBoxes = teBoxes.Select(b => new
             {
                 name = b.Name,
+                additionalRefinementLevels = b.AdditionalRefinementLevels,
                 cellSizeMeters = b.CellSizeMeters,
                 centre = new[] { b.CentreX, b.CentreY, b.CentreZ },
                 lengthX = b.LengthX,
@@ -486,7 +541,7 @@ internal static class CasePreparer
         Console.WriteLine($"Prepared {string.Join(", ", CfMeshRowIds)} (trial cfmesh) in '{outDir}' with hashes.sha256 and trial-meta.json.");
     }
 
-    private static void VerifyCfMeshDomainSurface(string domainStlText)
+    private static void VerifyCfMeshDomainSurface(string domainStlText, double expectedFluidVolumeM3)
     {
         foreach (string patch in new[] { "wing", "symmetry", "farfield" })
         {
@@ -496,6 +551,357 @@ internal static class CasePreparer
                 throw new InvalidOperationException($"domain.stl missing named patch solid '{patch}'.");
             }
         }
+        VerifyDomainStlClosureAndWinding(domainStlText, expectedFluidVolumeM3);
+    }
+
+    internal static (int Triangles, double SignedVolumeM3) VerifyDomainStlClosureAndWinding(
+        string domainStlText, double expectedFluidVolumeM3)
+    {
+        var solidCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var directedEdges = new Dictionary<((double, double, double) A, (double, double, double) B), int>();
+        var undirectedEdges = new Dictionary<((double, double, double) Lo, (double, double, double) Hi), int>();
+
+        static double NormZero(double x) => x == 0.0 ? 0.0 : x;
+        static int CmpPt((double X, double Y, double Z) a, (double X, double Y, double Z) b)
+        {
+            int c = a.X.CompareTo(b.X);
+            if (c != 0) return c;
+            c = a.Y.CompareTo(b.Y);
+            return c != 0 ? c : a.Z.CompareTo(b.Z);
+        }
+
+        string? currentSolid = null;
+        var verts = new (double X, double Y, double Z)[3];
+        int vIdx = 0;
+        int totalTris = 0;
+        double signedVol6 = 0.0;
+
+        foreach (string raw in domainStlText.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith("solid ", StringComparison.Ordinal))
+            {
+                currentSolid = line["solid ".Length..].Trim();
+                solidCounts.TryAdd(currentSolid, 0);
+            }
+            else if (line.StartsWith("endsolid ", StringComparison.Ordinal))
+            {
+                currentSolid = null;
+            }
+            else if (line.StartsWith("vertex ", StringComparison.Ordinal))
+            {
+                string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 4)
+                    throw new InvalidOperationException($"Malformed vertex line in domain.stl: '{line}'.");
+                double x = NormZero(double.Parse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture));
+                double y = NormZero(double.Parse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture));
+                double z = NormZero(double.Parse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture));
+                if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
+                    throw new InvalidOperationException($"Non-finite vertex in domain.stl: '{line}'.");
+                verts[vIdx++] = (x, y, z);
+                if (vIdx == 3)
+                {
+                    vIdx = 0;
+                    var a = verts[0];
+                    var b = verts[1];
+                    var c = verts[2];
+                    double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
+                    double wx = c.X - a.X, wy = c.Y - a.Y, wz = c.Z - a.Z;
+                    double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
+                    double area2 = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+                    if (!(area2 > 0.0))
+                        throw new InvalidOperationException("Degenerate zero-area triangle in domain.stl.");
+
+                    signedVol6 += a.X * (b.Y * c.Z - b.Z * c.Y)
+                                + a.Y * (b.Z * c.X - b.X * c.Z)
+                                + a.Z * (b.X * c.Y - b.Y * c.X);
+
+                    foreach (var (p, q) in new[] { (a, b), (b, c), (c, a) })
+                    {
+                        directedEdges[(p, q)] = directedEdges.GetValueOrDefault((p, q)) + 1;
+                        var key = CmpPt(p, q) <= 0 ? (p, q) : (q, p);
+                        undirectedEdges[key] = undirectedEdges.GetValueOrDefault(key) + 1;
+                    }
+
+                    totalTris++;
+                    if (currentSolid is not null) solidCounts[currentSolid]++;
+                }
+            }
+        }
+
+        if (vIdx != 0 || totalTris == 0)
+            throw new InvalidOperationException($"domain.stl triangle stream incomplete (triangles={totalTris}, trailingVerts={vIdx}).");
+        foreach (string patch in new[] { "wing", "symmetry", "farfield" })
+        {
+            if (solidCounts.GetValueOrDefault(patch) <= 0)
+                throw new InvalidOperationException($"domain.stl solid '{patch}' has no triangles.");
+        }
+
+        int openEdges = 0, nonManifoldEdges = 0, inconsistentWindingEdges = 0;
+        foreach (var ((lo, hi), count) in undirectedEdges)
+        {
+            if (count == 1) { openEdges++; continue; }
+            if (count != 2) { nonManifoldEdges++; continue; }
+            int fwd = directedEdges.GetValueOrDefault((lo, hi));
+            int rev = directedEdges.GetValueOrDefault((hi, lo));
+            if (fwd != 1 || rev != 1) inconsistentWindingEdges++;
+        }
+
+        if (openEdges != 0 || nonManifoldEdges != 0 || inconsistentWindingEdges != 0)
+            throw new InvalidOperationException(
+                $"domain.stl is not a closed consistently-wound manifold (openEdges={openEdges}, nonManifold={nonManifoldEdges}, inconsistentWinding={inconsistentWindingEdges}).");
+
+        double signedVolumeM3 = signedVol6 / 6.0;
+        if (!double.IsFinite(signedVolumeM3) || signedVolumeM3 <= 0.0)
+            throw new InvalidOperationException(
+                $"domain.stl signed volume is {signedVolumeM3:G12} m^3; expected positive outward-from-fluid volume {expectedFluidVolumeM3:G12} m^3.");
+
+        double relErr = Math.Abs(signedVolumeM3 - expectedFluidVolumeM3) / expectedFluidVolumeM3;
+        if (relErr > 1e-6)
+            throw new InvalidOperationException(
+                $"domain.stl signed volume {signedVolumeM3:G12} m^3 differs from expected fluid volume {expectedFluidVolumeM3:G12} m^3 (relErr={relErr:G6}).");
+
+        return (totalTris, signedVolumeM3);
+    }
+
+    internal static void ValidateCfMeshDictKeywords(string meshDict, string label)
+    {
+        var tokens = TokenizeFoamDict(meshDict);
+        int pos = 0;
+        var root = ParseFoamDictEntries(tokens, ref pos, isRoot: true, label);
+        if (pos != tokens.Count)
+            throw new InvalidOperationException($"{label}: unexpected trailing token '{tokens[pos]}'.");
+
+        foreach (var (key, entry) in root)
+        {
+            if (!AllowedMeshDictRootKeys.Contains(key))
+                throw new InvalidOperationException($"{label}: unknown root keyword '{key}' (not in v2512 cfMesh allow-list).");
+        }
+
+        ValidateSubDictKeys(root, "FoamFile", AllowedFoamFileKeys, label, required: true);
+        RequireScalarOrValue(root, "surfaceFile", label);
+        RequireScalarOrValue(root, "maxCellSize", label);
+
+        if (root.TryGetValue("localRefinement", out var localRef))
+        {
+            var localDict = RequireDict(localRef, "localRefinement", label);
+            foreach (var (patchName, patchEntry) in localDict)
+            {
+                var pDict = RequireDict(patchEntry, $"localRefinement.{patchName}", label);
+                CheckAllowedKeys(pDict, AllowedLocalRefinementPatchKeys, $"localRefinement.{patchName}", label);
+                if (!pDict.ContainsKey("cellSize") && !pDict.ContainsKey("additionalRefinementLevels"))
+                    throw new InvalidOperationException($"{label}: localRefinement.{patchName} must set cellSize or additionalRefinementLevels.");
+            }
+        }
+
+        if (root.TryGetValue("objectRefinements", out var objRef))
+        {
+            var objDict = RequireDict(objRef, "objectRefinements", label);
+            foreach (var (objName, objEntry) in objDict)
+            {
+                string path = $"objectRefinements.{objName}";
+                var oDict = RequireDict(objEntry, path, label);
+                CheckAllowedKeys(oDict, AllowedBoxObjectRefinementKeys, path, label);
+                string? typeVal = GetSingleValueToken(oDict, "type");
+                if (!string.Equals(typeVal, "box", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"{label}: {path}.type must be 'box', got '{typeVal ?? "<missing>"}'.");
+                foreach (string req in new[] { "centre", "lengthX", "lengthY", "lengthZ" })
+                {
+                    if (!oDict.ContainsKey(req))
+                        throw new InvalidOperationException($"{label}: {path} missing required boxRefinement keyword '{req}'.");
+                }
+                if (!oDict.ContainsKey("cellSize") && !oDict.ContainsKey("additionalRefinementLevels"))
+                    throw new InvalidOperationException($"{label}: {path} must set cellSize or additionalRefinementLevels.");
+            }
+        }
+
+        if (root.TryGetValue("boundaryLayers", out var blEntry))
+        {
+            var blDict = RequireDict(blEntry, "boundaryLayers", label);
+            CheckAllowedKeys(blDict, AllowedBoundaryLayersKeys, "boundaryLayers", label);
+            if (blDict.TryGetValue("patchBoundaryLayers", out var pblEntry))
+            {
+                var pblDict = RequireDict(pblEntry, "boundaryLayers.patchBoundaryLayers", label);
+                foreach (var (patchName, pEntry) in pblDict)
+                {
+                    var pDict = RequireDict(pEntry, $"boundaryLayers.patchBoundaryLayers.{patchName}", label);
+                    CheckAllowedKeys(pDict, AllowedPatchBoundaryLayerKeys, $"boundaryLayers.patchBoundaryLayers.{patchName}", label);
+                }
+            }
+            if (blDict.TryGetValue("optimisationParameters", out var optEntry))
+            {
+                var optDict = RequireDict(optEntry, "boundaryLayers.optimisationParameters", label);
+                CheckAllowedKeys(optDict, AllowedOptimisationParameterKeys, "boundaryLayers.optimisationParameters", label);
+            }
+        }
+
+        if (root.TryGetValue("renameBoundary", out var rbEntry))
+        {
+            var rbDict = RequireDict(rbEntry, "renameBoundary", label);
+            CheckAllowedKeys(rbDict, AllowedRenameBoundaryKeys, "renameBoundary", label);
+            if (rbDict.TryGetValue("newPatchNames", out var npnEntry))
+            {
+                var npnDict = RequireDict(npnEntry, "renameBoundary.newPatchNames", label);
+                foreach (var (patchName, pEntry) in npnDict)
+                {
+                    var pDict = RequireDict(pEntry, $"renameBoundary.newPatchNames.{patchName}", label);
+                    CheckAllowedKeys(pDict, AllowedRenamePatchKeys, $"renameBoundary.newPatchNames.{patchName}", label);
+                    if (!pDict.ContainsKey("newName"))
+                        throw new InvalidOperationException($"{label}: renameBoundary.newPatchNames.{patchName} missing required keyword 'newName'.");
+                }
+            }
+        }
+
+        static void ValidateSubDictKeys(
+            Dictionary<string, FoamDictEntry> parent, string name, HashSet<string> allowed, string lbl, bool required)
+        {
+            if (!parent.TryGetValue(name, out var e))
+            {
+                if (required) throw new InvalidOperationException($"{lbl}: missing required sub-dictionary '{name}'.");
+                return;
+            }
+            CheckAllowedKeys(RequireDict(e, name, lbl), allowed, name, lbl);
+        }
+
+        static void RequireScalarOrValue(Dictionary<string, FoamDictEntry> parent, string name, string lbl)
+        {
+            if (!parent.TryGetValue(name, out var e) || e.SubDict is not null || e.ValueTokens is not { Count: > 0 })
+                throw new InvalidOperationException($"{lbl}: missing required value entry '{name}'.");
+        }
+
+        static Dictionary<string, FoamDictEntry> RequireDict(FoamDictEntry entry, string path, string lbl) =>
+            entry.SubDict ?? throw new InvalidOperationException($"{lbl}: '{path}' must be a sub-dictionary.");
+
+        static void CheckAllowedKeys(
+            Dictionary<string, FoamDictEntry> dict, HashSet<string> allowed, string path, string lbl)
+        {
+            foreach (var (k, v) in dict)
+            {
+                if (!allowed.Contains(k))
+                    throw new InvalidOperationException($"{lbl}: unknown keyword '{k}' in '{path}' (not read by OpenFOAM v2512 cfMesh).");
+                if (v.SubDict is not null && k is not ("patchBoundaryLayers" or "optimisationParameters" or "newPatchNames"))
+                    throw new InvalidOperationException($"{lbl}: unexpected sub-dictionary '{k}' in '{path}'.");
+            }
+        }
+
+        static string? GetSingleValueToken(Dictionary<string, FoamDictEntry> dict, string key) =>
+            dict.TryGetValue(key, out var e) && e.SubDict is null && e.ValueTokens is { Count: 1 } ? e.ValueTokens[0] : null;
+    }
+
+    private sealed record FoamDictEntry(Dictionary<string, FoamDictEntry>? SubDict, List<string>? ValueTokens);
+
+    private static List<string> TokenizeFoamDict(string text)
+    {
+        var tokens = new List<string>();
+        int i = 0, n = text.Length;
+        while (i < n)
+        {
+            char c = text[i];
+            if (char.IsWhiteSpace(c)) { i++; continue; }
+            if (c == '/' && i + 1 < n && text[i + 1] == '/')
+            {
+                i += 2;
+                while (i < n && text[i] != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && text[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < n && !(text[i] == '*' && text[i + 1] == '/')) i++;
+                i = Math.Min(n, i + 2);
+                continue;
+            }
+            if (c is '{' or '}' or ';' or '(' or ')')
+            {
+                tokens.Add(c.ToString());
+                i++;
+                continue;
+            }
+            if (c == '"')
+            {
+                int start = i++;
+                while (i < n && text[i] != '"')
+                {
+                    if (text[i] == '\\' && i + 1 < n) i += 2;
+                    else i++;
+                }
+                if (i >= n) throw new InvalidOperationException("Unterminated string literal in meshDict.");
+                i++;
+                tokens.Add(text[start..i]);
+                continue;
+            }
+            int tokStart = i;
+            while (i < n && !char.IsWhiteSpace(text[i]) && text[i] is not ('{' or '}' or ';' or '(' or ')' or '"'))
+            {
+                if (text[i] == '/' && i + 1 < n && (text[i + 1] == '/' || text[i + 1] == '*')) break;
+                i++;
+            }
+            tokens.Add(text[tokStart..i]);
+        }
+        return tokens;
+    }
+
+    private static Dictionary<string, FoamDictEntry> ParseFoamDictEntries(
+        List<string> tokens, ref int pos, bool isRoot, string label)
+    {
+        var map = new Dictionary<string, FoamDictEntry>(StringComparer.Ordinal);
+        while (pos < tokens.Count)
+        {
+            string tok = tokens[pos];
+            if (tok == "}")
+            {
+                if (isRoot) throw new InvalidOperationException($"{label}: unexpected '}}' at root.");
+                pos++;
+                return map;
+            }
+            if (tok is "{" or ";" or "(" or ")")
+                throw new InvalidOperationException($"{label}: unexpected delimiter '{tok}' where keyword was expected.");
+
+            string key = tok;
+            pos++;
+            if (pos >= tokens.Count)
+                throw new InvalidOperationException($"{label}: unexpected EOF after keyword '{key}'.");
+
+            if (tokens[pos] == "{")
+            {
+                pos++;
+                var sub = ParseFoamDictEntries(tokens, ref pos, isRoot: false, label);
+                if (!map.TryAdd(key, new FoamDictEntry(sub, null)))
+                    throw new InvalidOperationException($"{label}: duplicate sub-dictionary '{key}'.");
+            }
+            else
+            {
+                var vals = new List<string>();
+                int parenDepth = 0;
+                while (pos < tokens.Count)
+                {
+                    string v = tokens[pos++];
+                    if (v == "(") parenDepth++;
+                    else if (v == ")")
+                    {
+                        parenDepth--;
+                        if (parenDepth < 0) throw new InvalidOperationException($"{label}: unmatched ')' in entry '{key}'.");
+                    }
+                    else if (v == ";" && parenDepth == 0)
+                    {
+                        break;
+                    }
+                    else if (v is "{" or "}" && parenDepth == 0)
+                    {
+                        throw new InvalidOperationException($"{label}: missing ';' before '{v}' in entry '{key}'.");
+                    }
+                    vals.Add(v);
+                }
+                if (parenDepth != 0 || vals.Count == 0)
+                    throw new InvalidOperationException($"{label}: malformed value for keyword '{key}'.");
+                if (!map.TryAdd(key, new FoamDictEntry(null, vals)))
+                    throw new InvalidOperationException($"{label}: duplicate keyword '{key}'.");
+            }
+        }
+        if (!isRoot)
+            throw new InvalidOperationException($"{label}: unclosed '{{' in meshDict.");
+        return map;
     }
 
     private static void VerifyCfMeshBaseCase(
@@ -513,6 +919,7 @@ internal static class CasePreparer
             throw new InvalidOperationException($"Domain box chords ({upstreamChords:0.##}, {downstreamChords:0.##}) below gate floor (10, 20).");
 
         string meshDict = files[OpenFoamCaseEmitter.CfMeshDictPath];
+        ValidateCfMeshDictKeywords(meshDict, "C1 system/meshDict");
         string[] requiredLines =
         [
             $"surfaceFile \"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\";",
@@ -523,7 +930,7 @@ internal static class CasePreparer
             "nSmoothNormals 5;",
             "maxNumIterations 10;",
             "featureSizeFactor 0.3;",
-            "reCalculateNormals 1;",
+            "recalculateNormals 1;",
             "relThicknessTol 0.1;",
             "newName wing;",
             "newName symmetry;",
@@ -585,6 +992,7 @@ internal static class CasePreparer
             double bz0 = minZ - padXZ, bz1 = maxZ + padXZ;
             boxes.Add(new TeBoxSpec(
                 Name: $"te_{k}",
+                AdditionalRefinementLevels: CfMeshTeBoxAdditionalRefinementLevels,
                 CellSizeMeters: CfMeshTeBoxCellSizeMeters,
                 CentreX: 0.5 * (bx0 + bx1),
                 CentreY: 0.5 * (by0 + by1),
@@ -612,13 +1020,15 @@ internal static class CasePreparer
         dict = ReplaceExactlyOnce(dict, oldLocalWing, newLocalWing, "C1 localRefinement wing");
 
         // Append the 5 stepped TE boxes inside objectRefinements right before its closing brace.
+        // Use additionalRefinementLevels 8 (exact 0.05 / 2^8 = 0.1953 mm) rather than cellSize 0.0001953125,
+        // because objectRefinement::calculateAdditionalRefLevels (objectRefinement.C:123) over-refines exact powers of 2 by +1 level.
         const string objectRefEndAnchor = "\n}\n\nboundaryLayers\n";
         var teSb = new StringBuilder();
         foreach (var b in teBoxes)
         {
             teSb.Append("\n    ").Append(b.Name).Append("\n    {\n")
                 .Append("        type box;\n")
-                .Append("        cellSize ").Append(F(b.CellSizeMeters)).Append(";\n")
+                .Append("        additionalRefinementLevels ").Append(b.AdditionalRefinementLevels.ToString(CultureInfo.InvariantCulture)).Append(";\n")
                 .Append("        centre (").Append(F(b.CentreX)).Append(' ').Append(F(b.CentreY)).Append(' ').Append(F(b.CentreZ)).Append(");\n")
                 .Append("        lengthX ").Append(F(b.LengthX)).Append(";\n")
                 .Append("        lengthY ").Append(F(b.LengthY)).Append(";\n")
@@ -632,6 +1042,7 @@ internal static class CasePreparer
         dict = ReplaceExactlyOnce(dict, "featureSizeFactor 0.3;", "featureSizeFactor 0.8;", "C1 featureSizeFactor");
         dict = ReplaceExactlyOnce(dict, "relThicknessTol 0.1;", "relThicknessTol 0.25;", "C1 relThicknessTol");
 
+        ValidateCfMeshDictKeywords(dict, "C2 system/meshDict");
         c2[OpenFoamCaseEmitter.CfMeshDictPath] = dict;
         return c2;
     }
@@ -647,6 +1058,8 @@ internal static class CasePreparer
 
         string d1 = c1[OpenFoamCaseEmitter.CfMeshDictPath];
         string d2 = c2[OpenFoamCaseEmitter.CfMeshDictPath];
+        ValidateCfMeshDictKeywords(d1, "C1 system/meshDict");
+        ValidateCfMeshDictKeywords(d2, "C2 system/meshDict");
 
         string[] sharedMustStay =
         [
@@ -655,7 +1068,7 @@ internal static class CasePreparer
             "untangleLayers 1;",
             "optimiseLayer 1;",
             "nSmoothNormals 5;",
-            "reCalculateNormals 1;",
+            "recalculateNormals 1;",
             "newName wing;",
             "newName symmetry;",
             "newName farfield;"
@@ -684,11 +1097,11 @@ internal static class CasePreparer
 
         VerifyLocalWingCellSize(d2, CfMeshC2WingCellSizeMeters, "C2 system/meshDict");
         VerifyDictDouble(d2, "refinementThickness", CfMeshC2RefinementThicknessMeters, 1e-12, "C2 system/meshDict");
-        string teCellToken = $"cellSize {CfMeshTeBoxCellSizeMeters.ToString("G17", CultureInfo.InvariantCulture)};";
+        string teLevelToken = $"additionalRefinementLevels {CfMeshTeBoxAdditionalRefinementLevels.ToString(CultureInfo.InvariantCulture)};";
         string[] c2MustHave =
         [
             "te_0", "te_1", "te_2", "te_3", "te_4",
-            teCellToken,
+            teLevelToken,
             "allowDiscontinuity 1;",
             "maxNumIterations 15;",
             "featureSizeFactor 0.8;",

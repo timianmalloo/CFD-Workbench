@@ -32043,7 +32043,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "Before any cfMesh run: the same 0.40 mm blunt piece, the same unchanged gate and judge, the same 20 layers from 5.0 um at 1.18, and two settings rows (C1 baseline, C2 blunt-edge refinement and layer-optimiser tuning) chosen from cfMesh documentation. No mesh has been run.",
+      "summary": "Before any cfMesh run: the same 0.40 mm blunt piece, the same unchanged gate and judge, every C1/C2 meshDict keyword verified against the shipped OpenFOAM v2512 cfMesh source (with source contradictions corrected pre-run and enforced by a preparer keyword allow-list), split per-row CI jobs with 12.0 GiB RSS watch on every step and one joint verdict job.",
       "tags": [
         "w9",
         "m4",
@@ -32084,7 +32084,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d7728a96a498872f3206546a682f564d389b0aa6df13dd14ce492e45df22f046"
+      "sourceSha256": "439c531c59851e75af693c7569ae667a6040a905af8b271d00ceac38ac66f6b4"
     },
     {
       "id": "proof-w9-m4-result",
@@ -40000,5 +40000,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f61c7b9deed5fe135d03f59eb01e0ab6ffa840ca359693017e72b03a98c4b769"
+  "graphSha256": "647c4325b0638b3a9a26f7584cab172e8dc06b4340d3a5f43b3c652a19f276e5"
 };

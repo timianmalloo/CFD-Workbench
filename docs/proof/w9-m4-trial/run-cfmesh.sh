@@ -1,20 +1,161 @@
 #!/usr/bin/env bash
-# Wave 9 M4 second-engine (cfMesh) trial runner: serial OpenFOAM ESI v2512 meshing for rows C1 and C2.
-# Verifies surfaceFeatureEdges and cartesianMesh are present before running; caps cartesianMesh at 14 GB RSS
-# and 8,000 s wall time with a watchdog kill; catches exit-0 early termination ("Meshing process terminated!");
-# records /usr/bin/time -v, every exit status, processor model, and uname -m.
+# Wave 9 M4 second-engine (cfMesh) trial runner: serial OpenFOAM ESI v2512 meshing for rows C1 and C2
+# (or a single row via --row C1|C2), plus an optional memory/time-watched judge pass (--watch-gate).
+# Verifies surfaceFeatureEdges, cartesianMesh, and checkMesh are present before running; watches EVERY
+# step with a 12.0 GiB RSS cap (12,582,912 KiB, leaving ~3.6 GiB headroom on a 15.6 GiB usable ubuntu-24.04
+# runner) and per-step wall caps (600 s surfaceFeatureEdges, 8,000 s cartesianMesh, 1,800 s checkMesh,
+# 600 s gate); catches exit-0 early termination ("Meshing process terminated!"); records /usr/bin/time -v,
+# every exit status, processor model, and uname -m.
 set -u
 
 usage() {
-    echo "Usage: $0 <work-dir>" >&2
+    echo "Usage:" >&2
+    echo "  $0 [--row C1|C2] <work-dir>" >&2
+    echo "  $0 --watch-gate <work-dir> <C1|C2> <prepare-bin>" >&2
     exit 2
 }
 
+# Memory cap on EVERY step: 12.0 GiB = 12,582,912 KiB (~12.88 GB), leaving ~3.6 GiB for kernel,
+# page cache, GitHub Actions runner agent, bash, and 0.5 s watchdog on a 15.6 GiB usable (16 GiB nominal) runner.
+MEM_CAP_KB="${M4_MEM_CAP_KB:-12582912}"
+SFE_TIME_CAP_S="${M4_SFE_TIME_CAP_S:-600}"
+TIME_CAP_S="${M4_TIME_CAP_S:-8000}"
+CHECK_TIME_CAP_S="${M4_CHECK_TIME_CAP_S:-1800}"
+GATE_TIME_CAP_S="${M4_GATE_TIME_CAP_S:-600}"
+POLL_S="${M4_POLL_S:-0.5}"
+
+descendant_pids() {
+    local queue=("$1")
+    local idx=0
+    local pid child children
+    while [ "$idx" -lt "${#queue[@]}" ]; do
+        pid="${queue[$idx]}"
+        idx=$((idx + 1))
+        children="$(ps -o pid= --ppid "$pid" 2>/dev/null || true)"
+        for child in $children; do
+            queue+=("$child")
+        done
+    done
+    local i
+    for ((i = 1; i < ${#queue[@]}; i++)); do
+        printf '%s\n' "${queue[$i]}"
+    done
+}
+
+tree_rss_kb() {
+    local root="$1"
+    local total=0 pid rss
+    if [ -r "/proc/$root/status" ]; then
+        rss="$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$root/status" 2>/dev/null || echo 0)"
+        total=$((total + ${rss:-0}))
+    fi
+    while read -r pid; do
+        [ -n "$pid" ] || continue
+        if [ -r "/proc/$pid/status" ]; then
+            rss="$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$pid/status" 2>/dev/null || echo 0)"
+            total=$((total + ${rss:-0}))
+        fi
+    done < <(descendant_pids "$root")
+    printf '%s\n' "$total"
+}
+
+kill_descendants() {
+    local root="$1"
+    local pids
+    pids="$(descendant_pids "$root" | tr '\n' ' ')"
+    if [ -n "${pids// /}" ]; then
+        # shellcheck disable=SC2086
+        kill -TERM $pids 2>/dev/null || true
+    fi
+    sleep 3
+    pids="$(descendant_pids "$root" | tr '\n' ' ')"
+    if [ -n "${pids// /}" ]; then
+        # shellcheck disable=SC2086
+        kill -KILL $pids 2>/dev/null || true
+    fi
+}
+
+# Watch mode for the judging/gate step: enforces the exact same MEM_CAP_KB and GATE_TIME_CAP_S
+# watchdog on `prepare judge --trial cfmesh --row <row> <work-dir>` and records meta/cap.gate.
+if [ "${1:-}" = "--watch-gate" ]; then
+    [ $# -eq 4 ] || usage
+    WORK_DIR="$(cd "$2" 2>/dev/null && pwd)" || { echo "run-cfmesh: work directory '$2' not found" >&2; exit 2; }
+    ROW="$3"
+    PREP_BIN="$4"
+    case "$ROW" in C1|C2) ;; *) echo "run-cfmesh: invalid row '$ROW' (expected C1 or C2)" >&2; exit 2;; esac
+
+    TIME_BIN="$(command -v /usr/bin/time || command -v gtime || true)"
+    [ -n "$TIME_BIN" ] || { echo "run-cfmesh: GNU /usr/bin/time is required." >&2; exit 1; }
+
+    case_dir="$WORK_DIR/$ROW"
+    meta="$case_dir/meta"
+    mkdir -p "$meta"
+    log_file="$WORK_DIR/judge.log"
+    time_file="$meta/time.gate"
+    exit_file="$meta/exit.gate"
+    wall_file="$meta/wall_s.gate"
+    cap_file="$meta/cap.gate"
+
+    t0="$(date +%s)"
+    cap_reason="none"
+    (
+        exec "$TIME_BIN" -v -o "$time_file" "$PREP_BIN" judge --trial cfmesh --row "$ROW" "$WORK_DIR"
+    ) > "$log_file" 2>&1 &
+    wrapper_pid=$!
+
+    while kill -0 "$wrapper_pid" 2>/dev/null; do
+        now="$(date +%s)"
+        elapsed=$((now - t0))
+        rss_kb="$(tree_rss_kb "$wrapper_pid")"
+        if [ "$MEM_CAP_KB" -gt 0 ] && [ "$rss_kb" -gt "$MEM_CAP_KB" ]; then
+            cap_reason="memory"
+            printf 'cap-kill: gate exceeded RSS cap (%s KiB > %s KiB)\n' "$rss_kb" "$MEM_CAP_KB" >> "$log_file"
+            kill_descendants "$wrapper_pid"
+            break
+        fi
+        if [ "$GATE_TIME_CAP_S" -gt 0 ] && [ "$elapsed" -ge "$GATE_TIME_CAP_S" ]; then
+            cap_reason="time"
+            printf 'cap-kill: gate exceeded wall time cap (%ss >= %ss)\n' "$elapsed" "$GATE_TIME_CAP_S" >> "$log_file"
+            kill_descendants "$wrapper_pid"
+            break
+        fi
+        sleep "$POLL_S"
+    done
+
+    wait "$wrapper_pid"
+    rc=$?
+    t1="$(date +%s)"
+    wall=$((t1 - t0))
+
+    printf '%s\n' "$rc" > "$exit_file"
+    printf '%s\n' "$wall" > "$wall_file"
+    printf '%s\n' "$cap_reason" > "$cap_file"
+    cat "$log_file"
+    echo "  [gate] exit=$rc wall=${wall}s cap=$cap_reason"
+
+    if [ "$cap_reason" != "none" ]; then
+        # Cap-killed during judging: re-run judge so it immediately records 'ungated' from meta/cap.gate without reading polyMesh.
+        "$PREP_BIN" judge --trial cfmesh --row "$ROW" "$WORK_DIR" | tee -a "$log_file"
+        exit 0
+    fi
+    exit "$rc"
+fi
+
 WORK_ARG=""
+ROW_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help)
             usage
+            ;;
+        --row|-r)
+            [ $# -ge 2 ] || usage
+            ROW_ARG="$2"
+            shift 2
+            ;;
+        --row=*)
+            ROW_ARG="${1#--row=}"
+            shift
             ;;
         -*)
             echo "run-cfmesh: unknown option '$1'" >&2
@@ -35,12 +176,14 @@ done
 [ -n "$WORK_ARG" ] || usage
 WORK_DIR="$(cd "$WORK_ARG" 2>/dev/null && pwd)" || { echo "run-cfmesh: work directory '$WORK_ARG' not found" >&2; exit 2; }
 
-ROWS=(C1 C2)
-
-# Protocol caps for cartesianMesh: 14 GB RSS (14,000,000 KiB) and 8,000 s wall time.
-MEM_CAP_KB="${M4_MEM_CAP_KB:-14000000}"
-TIME_CAP_S="${M4_TIME_CAP_S:-8000}"
-POLL_S="${M4_POLL_S:-0.5}"
+if [ -n "$ROW_ARG" ]; then
+    case "$ROW_ARG" in
+        C1|C2) ROWS=("$ROW_ARG") ;;
+        *) echo "run-cfmesh: invalid --row '$ROW_ARG' (expected C1 or C2)" >&2; exit 2 ;;
+    esac
+else
+    ROWS=(C1 C2)
+fi
 
 # Locate OpenFOAM v2512 launcher (/usr/bin/openfoam2512 from dl.openfoam.com Debian package).
 OF_MODE=""
@@ -117,55 +260,8 @@ write_home_control_dict() {
         '}' > "$of_dir/controlDict"
 }
 
-descendant_pids() {
-    local queue=("$1")
-    local idx=0
-    local pid child children
-    while [ "$idx" -lt "${#queue[@]}" ]; do
-        pid="${queue[$idx]}"
-        idx=$((idx + 1))
-        children="$(ps -o pid= --ppid "$pid" 2>/dev/null || true)"
-        for child in $children; do
-            queue+=("$child")
-        done
-    done
-    local i
-    for ((i = 1; i < ${#queue[@]}; i++)); do
-        printf '%s\n' "${queue[$i]}"
-    done
-}
-
-tree_rss_kb() {
-    local root="$1"
-    local total=0 pid rss
-    while read -r pid; do
-        [ -n "$pid" ] || continue
-        if [ -r "/proc/$pid/status" ]; then
-            rss="$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$pid/status" 2>/dev/null || echo 0)"
-            total=$((total + ${rss:-0}))
-        fi
-    done < <(descendant_pids "$root")
-    printf '%s\n' "$total"
-}
-
-kill_descendants() {
-    local root="$1"
-    local pids
-    pids="$(descendant_pids "$root" | tr '\n' ' ')"
-    if [ -n "${pids// /}" ]; then
-        # shellcheck disable=SC2086
-        kill -TERM $pids 2>/dev/null || true
-    fi
-    sleep 3
-    pids="$(descendant_pids "$root" | tr '\n' ' ')"
-    if [ -n "${pids// /}" ]; then
-        # shellcheck disable=SC2086
-        kill -KILL $pids 2>/dev/null || true
-    fi
-}
-
-# Run one OpenFOAM step serially with GNU time -v, optional RSS & wall caps.
-# Args: <case_dir> <step_name> <mem_cap_kb_or_0> <time_cap_s_or_0> <app> [args...]
+# Run one OpenFOAM step serially with GNU time -v, mandatory RSS & wall caps.
+# Args: <case_dir> <step_name> <mem_cap_kb> <time_cap_s> <app> [args...]
 run_step() {
     local case_dir="$1" step="$2" mem_cap="$3" time_cap="$4" app="$5"
     shift 5
@@ -242,7 +338,7 @@ CPU_MODEL="$(detect_processor)"
 ARCH_NAME="$(uname -m)"
 
 echo "=== W9 M4 run-cfmesh.sh (rows=${ROWS[*]}) ==="
-echo "Host: cpu='$CPU_MODEL' arch='$ARCH_NAME' mem_cap_kb=$MEM_CAP_KB time_cap_s=$TIME_CAP_S"
+echo "Host: cpu='$CPU_MODEL' arch='$ARCH_NAME' mem_cap_kb=$MEM_CAP_KB sfe_cap_s=$SFE_TIME_CAP_S cm_cap_s=$TIME_CAP_S check_cap_s=$CHECK_TIME_CAP_S"
 
 for row in "${ROWS[@]}"; do
     case_dir="$WORK_DIR/$row"
@@ -260,7 +356,7 @@ for row in "${ROWS[@]}"; do
 
     echo "--- Row $row ---"
 
-    if ! run_step "$case_dir" surfaceFeatureEdges 0 600 surfaceFeatureEdges -angle 30 constant/triSurface/domain.stl constant/triSurface/domain.fms; then
+    if ! run_step "$case_dir" surfaceFeatureEdges "$MEM_CAP_KB" "$SFE_TIME_CAP_S" surfaceFeatureEdges -angle 30 constant/triSurface/domain.stl constant/triSurface/domain.fms; then
         echo "Row $row stopped after surfaceFeatureEdges."
         continue
     fi
@@ -297,7 +393,7 @@ for row in "${ROWS[@]}"; do
         continue
     fi
 
-    run_step "$case_dir" checkMesh 0 1800 checkMesh -allGeometry -allTopology -writeFields "(cellDeterminant)" -case "$case_dir" || true
+    run_step "$case_dir" checkMesh "$MEM_CAP_KB" "$CHECK_TIME_CAP_S" checkMesh -allGeometry -allTopology -writeFields "(cellDeterminant)" -case "$case_dir" || true
 done
 
 echo "=== W9 M4 run-cfmesh.sh finished ==="
