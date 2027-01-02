@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:20:33Z",
+  "generated": "2027-01-02T17:37:36Z",
   "audit": [
     {
       "actor": null,
@@ -64517,6 +64517,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T12:04:14Z",
       "duration_seconds": 976.0
+    },
+    {
+      "id": "al-01MBBQMX6REBX6VE3Z39MSNSVE",
+      "shortname": "join-short",
+      "datetime": "2027-01-02T17:37:36Z",
+      "session": "join-short",
+      "prompt": "Make joins hold the laptop for minutes: take by name what the hosted run of the exact tree has shown (Ruling 480); hosted Desktop suites get 240 s.",
+      "summary": "Ten commands of join.json are taken by name from the job docs of the hosted run of the same tree, with the text the tool holds; a daily run on the laptop is asked for first, and a red there runs in the join. Measured on joint 28: 21 min 11 s of checks, of which about 880 s are these ten. Open: the ten steps and the mutants on Linux, a hosted run with a planted fault, the first daily record.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/join-hosted.json",
+        "tools/join_hosted.py"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "A join on a hosted run holds the laptop for minutes, and nothing is dropped",
+      "done_when": "Each accepted thing is named in a list, each has a planted fault that is red, and without a hosted run everything runs here",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false
+      },
+      "started_at": "2027-01-02T15:51:21Z",
+      "duration_seconds": 6375.0
     }
   ],
   "changes": [
@@ -71359,6 +71389,159 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBAS1VVVGRGCSDRQ80TFE5X0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M5ZQ0H045S1EZY295D2D",
+      "ts": "2027-01-02T12:22:38Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5M93WF9SJ0E8YKVSJP574",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M9HT651S07Q48PJE6B15",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M9H7VYMH0XV7BK8ARJMP",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PQN7C65THBW1MK23Q3SQ",
+      "ts": "2027-01-02T12:24:01Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PTYGYSBDYPFYJ1CZP4R9",
+      "ts": "2027-01-02T12:24:05Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5PVMMXMCZJ9NDGWF3FFWX",
+      "ts": "2027-01-02T12:24:06Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PYTNSAX1ZHTRQF45NGT0",
+      "ts": "2027-01-02T12:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5Q09DFRJZ1MX68GGHN2NJ",
+      "ts": "2027-01-02T12:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5Q9ZBY5E0T46QP5MJNTQ8",
+      "ts": "2027-01-02T12:24:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QACY26E15BAA6CTPS4TE",
+      "ts": "2027-01-02T12:24:21Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QD8NTRDTXHEYQJWG61RF",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QE3SJHCZ0P7PQQ3YN4TQ",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QH3YAPHZD45QFGCKEJZD",
+      "ts": "2027-01-02T12:24:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDX8054D3GKGTYQ9QDKTDY",
+      "ts": "2027-01-02T14:47:23Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXCC9QCAT1DNT4W4NSAW2",
+      "ts": "2027-01-02T14:47:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDX7ZTCC94CC9K6Z68CX5X",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBBDXDQA0PDMQ1ACQ7Y4T9PK",
+      "ts": "2027-01-02T14:47:29Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBBDXQ25EJJ8Y6DPH6WBA362",
+      "ts": "2027-01-02T14:47:39Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBBDXDPSDCWVD7X6TM8C0RZY",
       "session": "fable-owner-0102"
     }
   ]
