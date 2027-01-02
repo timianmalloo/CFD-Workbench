@@ -5,7 +5,7 @@ namespace CfdWorkbench.Core.CfdRun;
 /// ways: every wall node to the drawn surface, and dense points of the drawn surface to the faces of the wall. The gate's R5 compares area and
 /// extents only, so a tip squared off by millimetres inside the wing's box passes it.
 /// </summary>
-public static class WingShapeDeviation
+public static partial class WingShapeDeviation
 {
     public const string Nose = "nose", Surface = "surface", TrailingEdge = "trailing-edge", Cap = "cap", Inboard = "inboard";
 
@@ -47,8 +47,11 @@ public static class WingShapeDeviation
         internal double Along(int axis) => axis == 0 ? X : axis == 1 ? Y : Z;
     }
 
-    /// <summary>A surface as a net of points: rows across the span, or round the cap.</summary>
-    private sealed record Net(Vec[][] Rows, double[] Eta, double[] Chord, bool IsCap);
+    /// <summary>A surface as a net of points: rows across the span, or round the cap. <paramref name="Places"/>: where each point stands, for a net whose rows are no stations.</summary>
+    private sealed record Net(Vec[][] Rows, double[] Eta, double[] Chord, bool IsCap, (double Eta, double Chord)[][]? Places = null)
+    {
+        internal (double Eta, double Chord) PlaceOf(int row, int column) => Places is { } places ? places[row][column] : (Eta[row], Chord[column]);
+    }
 
     // What was measured, by all that a wall is made of: the foil's bytes, the first cell and the mesher's options. A view, the run and the Results area ask
     // for the same one, and each measure takes seconds. One measure runs at a time across the process; a cancelled one leaves nothing here.
@@ -63,7 +66,9 @@ public static class WingShapeDeviation
     /// Background tip measurement always takes at most a quarter of the processors (at least one), solve or not,
     /// so a measurement that began before a solve cannot starve a CFD solve that starts beside it (FR-366).
     /// </summary>
-    private const int MaxParallelismDivisor = 4;
+    private static int MostProcessors => ShareOf(Environment.ProcessorCount);
+
+    internal static int ShareOf(int processors) => Math.Max(1, processors / 4);
 
     /// <summary>
     /// Runs another measure that holds much memory in turn with those of <see cref="Measure"/>, as a whole mesh in memory is (FR-366, FR-374). It must
@@ -116,6 +121,14 @@ public static class WingShapeDeviation
         CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true, int peaksInARegion = PeaksInARegion, bool betweenSamples = true)
     {
         var (_, half) = Placement.TipOf(source);
+        Net[] nets = [.. Skins(wall, [.. wallY.Select(v => v / half)]), CapNet(wall[^1], Fractions(wall[^1]), null)];
+        return Between(source, nets, new CfdShapeDeviation(StructuredMesher, StructuredWingMesh.Revision, adapted, null, [], MeasureVersion), cancellation, fromWall, fromDrawing, peaksInARegion, betweenSamples);
+    }
+
+    /// <summary>The measure for a wall given as nets. <paramref name="made"/>: what is known of the wall; the regions and the drawn cap are filled in here.</summary>
+    private static CfdShapeDeviation Between(byte[] source, Net[] wallNets, CfdShapeDeviation made,
+        CancellationToken cancellation, bool fromWall, bool fromDrawing, int peaksInARegion = PeaksInARegion, bool betweenSamples = true)
+    {
         var placer = new Placement.SectionPlacer(source, cancellation);
         // Even steps over the span, and steps that shrink to the tip, where a closing outline turns within a millimetre.
         double[] etas = [.. Enumerable.Range(0, 230).Select(i => i / 250.0), .. Enumerable.Range(0, 501).Select(i => 1 - 0.08 * Math.Pow(1 - i / 500.0, 3))];
@@ -126,8 +139,6 @@ public static class WingShapeDeviation
         var thickness = drawn.Select(s => Enumerable.Range(0, chord.Length).Max(i => s.Upper[i].Z - s.Lower[i].Z)).ToArray();
 
         Net[] drawnNets = [.. Skins(drawn, etas), CapNet(drawn[^1], chord, capRatio)];
-        double[] wallEta = [.. wallY.Select(v => v / half)];
-        Net[] wallNets = [.. Skins(wall, wallEta), CapNet(wall[^1], Fractions(wall[^1]), null)];
 
         var worst = new Dictionary<string, CfdShapeRegion>(StringComparer.Ordinal);
         var toWall = new Tree(wallNets);
@@ -142,11 +153,11 @@ public static class WingShapeDeviation
         // A search reads nothing of another one, so some go side by side, and what they found is taken in their order: the same answer as one by one.
         bool Matters((int Net, int Row, int Column, double Distance) p, bool first) =>
             first || WingShapeRule.CouldPass(worst.Values.Max(r => r.MaxMeters), p.Distance + Reach(drawnNets[p.Net].Rows, p.Row, p.Column));
-        foreach (var some in ordered.Chunk(4 * Environment.ProcessorCount))
+        foreach (var some in ordered.Chunk(4 * MostProcessors))
         {
             var found = new List<CfdShapeRegion>?[some.Length];
             bool[] asked = [.. some.Select(p => Matters(p.Peak, p.First))];
-            Parallel.For(0, some.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / MaxParallelismDivisor) }, n => found[n] = asked[n] ? Search(some[n].Peak) : null);
+            Parallel.For(0, some.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = MostProcessors }, n => found[n] = asked[n] ? Search(some[n].Peak) : null);
             for (int n = 0; n < some.Length; n++)
                 if (found[n] is { } regions && Matters(some[n].Peak, some[n].First))
                     foreach (var region in regions)
@@ -155,7 +166,7 @@ public static class WingShapeDeviation
         if (fromWall) Farthest(wallNets, new Tree(drawnNets), null);
         Volatile.Write(ref lastPlacerStations, placer.StationCacheEntries);
         Volatile.Write(ref lastPlacerSamples, placer.SampleCacheEntries);
-        return new CfdShapeDeviation(StructuredMesher, StructuredWingMesh.Revision, adapted, capRatio, [.. worst.Values.OrderByDescending(r => r.MaxMeters).ThenBy(r => r.Region, StringComparer.Ordinal)], MeasureVersion);
+        return made with { CapRatio = capRatio, Regions = [.. worst.Values.OrderByDescending(r => r.MaxMeters).ThenBy(r => r.Region, StringComparer.Ordinal)] };
 
         // The largest distance of each region on the way from one sample to the top beside it.
         List<CfdShapeRegion> Search((int Net, int Row, int Column, double Distance) peak)
@@ -215,7 +226,7 @@ public static class WingShapeDeviation
             {
                 var net = from[n];
                 var row = new (double Distance, int At)[net.Rows.Length][];
-                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / MaxParallelismDivisor) }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
+                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = MostProcessors }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
                 // A gap under the resolution is the facets' own. Of a level place its first sample stands for all.
                 bool Peak(int r, int i)
                 {
@@ -229,7 +240,7 @@ public static class WingShapeDeviation
                     foreach (var (distance, at) in row[r])
                     {
                         if (peaks is not null && Peak(r, at)) peaks.Add((n, r, at, distance));
-                        double eta = net.Eta[r], u = net.Chord[at];
+                        var (eta, u) = net.PlaceOf(r, at);
                         // The flat face that closes the wall under a drawn cap misses it by the cap's height at most; what is farther out is outline.
                         string region = RegionOf(net.IsCap && (peaks is not null || distance <= capHeight + ResolutionMeters), eta, u);
                         if (worst.TryGetValue(region, out var held) && held.MaxMeters >= distance) continue;

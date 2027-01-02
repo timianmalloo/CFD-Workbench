@@ -55,7 +55,7 @@ statement on accuracy, transition or cavitation, for the bare word "Converged", 
 | | |
 |---|---|
 | Solver, by the clock | **10 h 24 min** (37,446 s by its log; 20:49:38 to 07:13:59 UTC). An earlier note said 9 h 24 min |
-| Standing still in that | 5 h 4 min at iteration 35 and 18 min at iteration 445. One start, iterations 1 to 1057 without a gap, so the pauses did not touch the result |
+| Standing still in that | 5 h 4 min at iteration 35 and 18 min at iteration 445. The numbering, 1 to 1057 without a gap, shows one start. It does not show that the pauses had no effect on the result; that was not tested |
 | Solver, process time | 18,052 s, 5.0 h, **beside other work** on the computer. How long it takes alone was not measured |
 | Peak memory | Not recorded |
 | Case folder after the run | 5.1 GB |
@@ -68,7 +68,7 @@ statement on accuracy, transition or cavitation, for the bare word "Converged", 
 
 ## Not known
 
-- **The grid error.** There is one mesh. The next three solves are three grids, first the same point with every spacing 1.5 times larger.
+- **The grid error.** There is one mesh. The next solves are [three grids](../three-grids.md), named before they are made.
 - **The influence of the rounded edges.** A pair of radii, 0.03 and 0.04 mm, would show it.
 - **Any other angle, speed or wing**, the gull among them.
 - **How it compares with the present mesher.** No wing was found that both keep as drawn.

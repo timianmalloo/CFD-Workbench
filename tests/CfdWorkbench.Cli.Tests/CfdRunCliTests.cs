@@ -252,6 +252,14 @@ internal static class CfdRunCliTests
                 if (doc.RootElement.GetProperty("code").GetString() != code) throw new Exception(text);
             }
 
+            // The closing-tip mesher is offered to nobody before its last slice, also not as an experiment (FR-376).
+            foreach (string[] asked in new string[][] { [], ["--experiment"], ["--backend", "su2"], ["--beyond-checked-limit"] })
+            {
+                string folder = Path.Combine(TestTemp.Root, "cfdrun-closing-" + Guid.NewGuid().ToString("N"));
+                await Refused("CFD-MESHER-UNKNOWN", ["--mesher", "closing-tip", "--out", folder, "--runs", folder + "-runs", .. asked]);
+                if (Directory.Exists(folder) || Directory.Exists(folder + "-runs") || File.Exists(folder)) throw new Exception($"{verb} {string.Join(' ', asked)} wrote something");
+            }
+            if (CfdRunVerb.Usage.Contains("closing", StringComparison.OrdinalIgnoreCase)) throw new Exception("the usage names a mesher that nobody may choose");
             await Refused("CFD-FIRST-CELL-OVERRIDE", "--first-cell", "1.15um");
             await Refused("CFD-FIRST-CELL-INVALID", "--experiment", "--first-cell");
             foreach (string value in new[] { "0", "nan", "Infinity", "5mm", "0.499um", "100.001µm", "1,15um", "--json" })
