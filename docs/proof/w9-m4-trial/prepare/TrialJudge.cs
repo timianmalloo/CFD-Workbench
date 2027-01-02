@@ -89,8 +89,25 @@ internal static class TrialJudge
         "unmeshed", "unchecked", "ungated", "crashed", "unreadable", "unmeasured", "failed", "passed"
     };
 
-    private static readonly string[] StepNames = ["blockMesh", "surfaceFeatureExtract", "snappyHexMesh", "checkMesh"];
+    private static readonly string[] SnappyStepNames = ["blockMesh", "surfaceFeatureExtract", "snappyHexMesh", "checkMesh"];
+    private static readonly string[] CfMeshStepNames = ["surfaceFeatureEdges", "cartesianMesh", "checkMesh"];
+    private static readonly string[] GmshStepNames = ["gmsh", "gmshToFoam", "checkMesh"];
+    private const string CfMeshTerminated = "Meshing process terminated!";
     private static readonly string[] PolyMeshFiles = ["points", "faces", "owner", "neighbour", "boundary"];
+
+    private static string[] StepNamesForTrial(int trial) => trial switch
+    {
+        CasePreparer.CfMeshTrial => CfMeshStepNames,
+        CasePreparer.GmshTrial => GmshStepNames,
+        _ => SnappyStepNames
+    };
+
+    private static string TrialNameFor(int trial) => trial switch
+    {
+        CasePreparer.CfMeshTrial => "cfmesh",
+        CasePreparer.GmshTrial => "gmsh",
+        _ => trial.ToString(CultureInfo.InvariantCulture)
+    };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -99,10 +116,22 @@ internal static class TrialJudge
         DefaultIgnoreCondition = JsonIgnoreCondition.Never
     };
 
-    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(string repoRoot, string workDir, int? trial = null)
+    public static (string TrialWord, IReadOnlyList<RowEvaluation> Rows) Judge(
+        string repoRoot, string workDir, int? trial = null, string? rowFilter = null)
     {
         int resolvedTrial = trial ?? DetectTrial(workDir);
-        string[] rowIds = CasePreparer.RowIdsForTrial(resolvedTrial);
+        string[] allRowIds = CasePreparer.RowIdsForTrial(resolvedTrial);
+        string[] rowIds;
+        if (rowFilter is not null)
+        {
+            if (!allRowIds.Contains(rowFilter, StringComparer.Ordinal))
+                throw new ArgumentException($"Unknown row '{rowFilter}' for trial {resolvedTrial}; expected one of: {string.Join(", ", allRowIds)}.");
+            rowIds = [rowFilter];
+        }
+        else
+        {
+            rowIds = allRowIds;
+        }
 
         var blunt = BluntSurface.Build(repoRoot);
         var drawnTree = new TriangleBvh(blunt.WettedTrianglesMetres);
@@ -115,21 +144,28 @@ internal static class TrialJudge
         foreach (string id in rowIds)
         {
             string caseDir = Path.Combine(workDir, id);
-            rows.Add(EvaluateRow(id, caseDir, blunt, drawnTree, drawnSamples, baseSamples));
+            var eval = EvaluateRow(id, caseDir, resolvedTrial, blunt, drawnTree, drawnSamples, baseSamples);
+            rows.Add(eval);
+
+            if (Directory.Exists(caseDir))
+            {
+                string rowJson = JsonSerializer.Serialize(eval, JsonOptions);
+                CasePreparer.EnsureNoNonFiniteJson(rowJson);
+                File.WriteAllBytes(Path.Combine(caseDir, "row-eval.json"), Encoding.UTF8.GetBytes(rowJson + "\n"));
+            }
         }
 
-        string trialWord = rows.Any(r => r.Word == "passed")
-            ? "passed"
-            : rows.Any(r => r.Word == "failed")
-                ? "failed"
-                : "incomplete";
+        var (trialWord, trialNote) = ComputeTrialOutcome(rows);
 
         var payload = new
         {
             schemaVersion = 1,
             trial = resolvedTrial,
+            trialName = TrialNameFor(resolvedTrial),
             evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
+            rowFilter,
             trialWord,
+            trialNote,
             rows
         };
 
@@ -137,11 +173,104 @@ internal static class TrialJudge
         CasePreparer.EnsureNoNonFiniteJson(json);
         File.WriteAllBytes(Path.Combine(workDir, "rows.json"), Encoding.UTF8.GetBytes(json + "\n"));
 
-        string table = BuildMarkdownTable(resolvedTrial, trialWord, rows);
+        string table = BuildMarkdownTable(resolvedTrial, trialWord, trialNote, rows);
         File.WriteAllBytes(Path.Combine(workDir, "table.md"), Encoding.UTF8.GetBytes(table));
 
         Console.WriteLine(table);
         return (trialWord, rows);
+    }
+
+    public static (string TrialWord, string? TrialNote, IReadOnlyList<RowEvaluation> Rows) CombineRowVerdicts(
+        string workDir, int trial = CasePreparer.CfMeshTrial)
+    {
+        string[] rowIds = CasePreparer.RowIdsForTrial(trial);
+        var rows = new List<RowEvaluation>(rowIds.Length);
+
+        string? expectedCommit = ReadTrimmedOrNull(Path.Combine(workDir, "commit.txt"));
+        string? expectedPrepHashes = ReadTextOrNull(Path.Combine(workDir, "preparer-hashes.sha256"))?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+
+        string? seenCommit = expectedCommit;
+        string? seenPrepHashes = expectedPrepHashes;
+
+        foreach (string id in rowIds)
+        {
+            string rowDir = Path.Combine(workDir, id);
+            string rowCommit = ReadTrimmedOrNull(Path.Combine(rowDir, "commit.txt"))
+                ?? throw new InvalidOperationException($"Split row artifact '{id}' is missing commit.txt.");
+            string rowPrepHashes = ReadTextOrNull(Path.Combine(rowDir, "preparer-hashes.sha256"))?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim()
+                ?? throw new InvalidOperationException($"Split row artifact '{id}' is missing preparer-hashes.sha256.");
+
+            if (seenCommit is null) seenCommit = rowCommit;
+            else if (!string.Equals(seenCommit, rowCommit, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Commit mismatch in joint verdict: expected '{seenCommit}', row '{id}' has '{rowCommit}'.");
+
+            if (seenPrepHashes is null) seenPrepHashes = rowPrepHashes;
+            else if (!string.Equals(seenPrepHashes, rowPrepHashes, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Preparer hash mismatch in joint verdict: row '{id}' preparer-hashes.sha256 differs from peer/expected.");
+
+            string evalPath = Path.Combine(rowDir, "row-eval.json");
+            if (!File.Exists(evalPath))
+                throw new InvalidOperationException($"Split row artifact '{id}' is missing row-eval.json.");
+
+            var eval = JsonSerializer.Deserialize<RowEvaluation>(BluntSurface.ReadAllTextShared(evalPath), JsonOptions)
+                ?? throw new InvalidOperationException($"Could not deserialize '{evalPath}'.");
+            if (!string.Equals(eval.Id, id, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Row artifact '{evalPath}' has id '{eval.Id}', expected '{id}'.");
+            if (!ValidRowWords.Contains(eval.Word))
+                throw new InvalidOperationException($"Row artifact '{evalPath}' has illegal word '{eval.Word}'.");
+            rows.Add(eval);
+        }
+
+        var (trialWord, trialNote) = ComputeTrialOutcome(rows);
+        string prepHashesDigest = CasePreparer.Sha256Hex(Encoding.UTF8.GetBytes((seenPrepHashes ?? "") + "\n"));
+
+        var payload = new
+        {
+            schemaVersion = 1,
+            trial,
+            trialName = TrialNameFor(trial),
+            evaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion,
+            commit = seenCommit,
+            preparerHashesSha256 = prepHashesDigest,
+            trialWord,
+            trialNote,
+            rows
+        };
+
+        string json = JsonSerializer.Serialize(payload, JsonOptions);
+        CasePreparer.EnsureNoNonFiniteJson(json);
+        File.WriteAllBytes(Path.Combine(workDir, "rows.json"), Encoding.UTF8.GetBytes(json + "\n"));
+
+        string table = BuildMarkdownTable(trial, trialWord, trialNote, rows);
+        File.WriteAllBytes(Path.Combine(workDir, "table.md"), Encoding.UTF8.GetBytes(table));
+
+        Console.WriteLine(table);
+        return (trialWord, trialNote, rows);
+    }
+
+    internal static (string TrialWord, string? TrialNote) ComputeTrialOutcome(IReadOnlyList<RowEvaluation> rows)
+    {
+        if (rows.Any(r => r.Word == "passed"))
+        {
+            var nonPass = rows.Where(r => r.Word != "passed").ToList();
+            string? note = nonPass.Count == 0
+                ? null
+                : $"Trial word 'passed' reflects passing row(s) {string.Join(", ", rows.Where(r => r.Word == "passed").Select(r => r.Id))}; other row(s): {string.Join(", ", nonPass.Select(r => $"{r.Id}={r.Word}"))}.";
+            return ("passed", note);
+        }
+
+        if (rows.Any(r => r.Word == "failed"))
+        {
+            var failedIds = rows.Where(r => r.Word == "failed").Select(r => r.Id).ToList();
+            var otherRows = rows.Where(r => r.Word != "failed").ToList();
+            string? note = otherRows.Count == 0
+                ? null
+                : $"Trial word 'failed' says only what the measured failed row(s) ({string.Join(", ", failedIds)}) show; non-judged row(s): {string.Join(", ", otherRows.Select(r => $"{r.Id} ({r.Word})"))}.";
+            return ("failed", note);
+        }
+
+        string incompleteNote = $"No row produced a judged pass or failure ({string.Join(", ", rows.Select(r => $"{r.Id}={r.Word}"))}).";
+        return ("incomplete", incompleteNote);
     }
 
     private static int DetectTrial(string workDir)
@@ -152,7 +281,13 @@ internal static class TrialJudge
             try
             {
                 using var doc = JsonDocument.Parse(BluntSurface.ReadAllTextShared(metaPath));
-                if (doc.RootElement.TryGetProperty("trial", out var tProp) && tProp.TryGetInt32(out int t) && t is 1 or 2)
+                if (doc.RootElement.TryGetProperty("trialName", out var nameProp))
+                {
+                    string? tn = nameProp.GetString();
+                    if (string.Equals(tn, "cfmesh", StringComparison.OrdinalIgnoreCase)) return CasePreparer.CfMeshTrial;
+                    if (string.Equals(tn, "gmsh", StringComparison.OrdinalIgnoreCase)) return CasePreparer.GmshTrial;
+                }
+                if (doc.RootElement.TryGetProperty("trial", out var tProp) && tProp.TryGetInt32(out int t) && t is 1 or 2 or CasePreparer.CfMeshTrial or CasePreparer.GmshTrial)
                     return t;
             }
             catch (JsonException)
@@ -160,17 +295,25 @@ internal static class TrialJudge
                 // Fall back to directory presence if trial-meta.json is unreadable.
             }
         }
+        if (Directory.Exists(Path.Combine(workDir, "G1")) && !Directory.Exists(Path.Combine(workDir, "C1")) && !Directory.Exists(Path.Combine(workDir, "S1")) && !Directory.Exists(Path.Combine(workDir, "T1")))
+            return CasePreparer.GmshTrial;
+        if (Directory.Exists(Path.Combine(workDir, "C1")) && !Directory.Exists(Path.Combine(workDir, "S1")) && !Directory.Exists(Path.Combine(workDir, "T1")))
+            return CasePreparer.CfMeshTrial;
         return Directory.Exists(Path.Combine(workDir, "T1")) && !Directory.Exists(Path.Combine(workDir, "S1")) ? 2 : 1;
     }
 
     private static RowEvaluation EvaluateRow(
         string id,
         string caseDir,
+        int trial,
         BluntSurfaceArtifact blunt,
         TriangleBvh drawnTree,
         Vec3D[] drawnSamples,
         Vec3D[] baseSamples)
     {
+        bool isCfMesh = trial == CasePreparer.CfMeshTrial;
+        bool isGmsh = trial == CasePreparer.GmshTrial;
+        string[] stepNames = StepNamesForTrial(trial);
         string metaDir = Path.Combine(caseDir, "meta");
         string? processor = ReadTrimmedOrNull(Path.Combine(metaDir, "processor.txt"));
         string? arch = ReadTrimmedOrNull(Path.Combine(metaDir, "uname-m.txt"));
@@ -184,7 +327,7 @@ internal static class TrialJudge
         bool hasAnyWall = false;
         long? maxRss = null;
 
-        foreach (string step in StepNames)
+        foreach (string step in stepNames)
         {
             exits[step] = ReadIntOrNull(Path.Combine(metaDir, "exit." + step));
             double? w = ReadFiniteDoubleOrNull(Path.Combine(metaDir, "wall_s." + step));
@@ -215,7 +358,11 @@ internal static class TrialJudge
         string? checkLogRel = File.Exists(checkLogPath) ? $"{id}/log.checkMesh" : null;
         string? meshRel = meshPresent ? $"{id}/constant/polyMesh" : null;
 
-        string? capBeforeMesh = caps["blockMesh"] ?? caps["surfaceFeatureExtract"] ?? caps["snappyHexMesh"];
+        string? capBeforeMesh = isCfMesh
+            ? caps["surfaceFeatureEdges"] ?? caps["cartesianMesh"]
+            : isGmsh
+                ? caps["gmsh"] ?? caps["gmshToFoam"] ?? ReadCapReason(Path.Combine(metaDir, "cap.fixPatches"))
+                : caps["blockMesh"] ?? caps["surfaceFeatureExtract"] ?? caps["snappyHexMesh"];
         string? capCheckMesh = caps["checkMesh"];
         string? capBeforeGate = ReadCapReason(Path.Combine(metaDir, "cap.gate"));
         string? capKilled = capBeforeMesh ?? capCheckMesh ?? capBeforeGate;
@@ -258,18 +405,58 @@ internal static class TrialJudge
 
         // 1. Cap killed before a mesh exists.
         if (capBeforeMesh is not null && !meshPresent)
-            return Result("unmeshed", detail: $"Cap ({capBeforeMesh}) ended run before snappyHexMesh produced a mesh.");
+            return Result("unmeshed", detail: $"Cap ({capBeforeMesh}) ended run before {(isCfMesh ? "cartesianMesh" : isGmsh ? "gmsh/gmshToFoam" : "snappyHexMesh")} produced a mesh.");
 
-        // 2. Process crash in blockMesh, surfaceFeatureExtract, or snappyHexMesh.
-        if (exits["blockMesh"] is { } bmExit && bmExit != 0)
-            return Result("crashed", detail: $"blockMesh exited {bmExit}.");
-        if (exits["surfaceFeatureExtract"] is { } sfeExit && sfeExit != 0)
-            return Result("crashed", detail: $"surfaceFeatureExtract exited {sfeExit}.");
-        if (exits["snappyHexMesh"] is { } shmExit && shmExit != 0)
-            return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"snappyHexMesh exited {shmExit}.");
+        // 2. Process crash (or missing mesher exit metadata) in meshing steps.
+        if (isCfMesh)
+        {
+            if (exits["surfaceFeatureEdges"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "surfaceFeatureEdges exit metadata is missing; cannot verify meshing completed.");
+            if (exits["surfaceFeatureEdges"] is { } sfeExit && sfeExit != 0)
+                return Result("crashed", detail: $"surfaceFeatureEdges exited {sfeExit}.");
+            if (exits["cartesianMesh"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "cartesianMesh exit metadata is missing; cannot verify meshing completed.");
+            if (exits["cartesianMesh"] is { } cmExit && cmExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"cartesianMesh exited {cmExit}.");
 
-        if (!meshPresent)
-            return Result("unmeshed", detail: "No completed snappyHexMesh polyMesh present.");
+            // exits["cartesianMesh"] == 0 here: cartesianMesh can stop early, write an intermediate mesh and still exit 0 (ICfdRunSubstrate.cs:255-258).
+            string? cmLog = ReadTextOrNull(Path.Combine(caseDir, "log.cartesianMesh"));
+            if (string.IsNullOrWhiteSpace(cmLog))
+                return Result("crashed", detail: "cartesianMesh exited 0 with missing or empty log.cartesianMesh; cannot verify mesh completed.");
+            if (cmLog.Contains(CfMeshTerminated, StringComparison.Ordinal))
+                return Result("crashed", detail: $"cartesianMesh stopped early (\"{CfMeshTerminated}\") at exit 0 and wrote an intermediate mesh.");
+            if (!meshPresent)
+                return Result("unmeshed", detail: "No completed cartesianMesh polyMesh present.");
+        }
+        else if (isGmsh)
+        {
+            if (exits["gmsh"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "gmsh exit metadata is missing; cannot verify meshing completed.");
+            if (exits["gmsh"] is { } gmshExit && gmshExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"gmsh exited {gmshExit}.");
+            string? gmshLog = ReadTextOrNull(Path.Combine(caseDir, "log.gmsh"));
+            if (string.IsNullOrWhiteSpace(gmshLog))
+                return Result("crashed", detail: "gmsh exited 0 with missing or empty log.gmsh; cannot verify mesh completed.");
+            if (exits["gmshToFoam"] is null)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: "gmshToFoam exit metadata is missing; cannot verify conversion completed.");
+            if (exits["gmshToFoam"] is { } gtfExit && gtfExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"gmshToFoam exited {gtfExit}.");
+            if (ReadIntOrNull(Path.Combine(metaDir, "exit.fixPatches")) is { } fpExit && fpExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"fix-gmsh-patches exited {fpExit}.");
+            if (!meshPresent)
+                return Result("unmeshed", detail: "No completed gmshToFoam polyMesh present.");
+        }
+        else
+        {
+            if (exits["blockMesh"] is { } bmExit && bmExit != 0)
+                return Result("crashed", detail: $"blockMesh exited {bmExit}.");
+            if (exits["surfaceFeatureExtract"] is { } sfeExit && sfeExit != 0)
+                return Result("crashed", detail: $"surfaceFeatureExtract exited {sfeExit}.");
+            if (exits["snappyHexMesh"] is { } shmExit && shmExit != 0)
+                return Result(capBeforeMesh is not null ? "unmeshed" : "crashed", detail: $"snappyHexMesh exited {shmExit}.");
+            if (!meshPresent)
+                return Result("unmeshed", detail: "No completed snappyHexMesh polyMesh present.");
+        }
 
         // 3. Cap killed after mesh exists and before checkMesh finishes.
         if (capCheckMesh is not null)
@@ -299,6 +486,11 @@ internal static class TrialJudge
         PolyMeshData? poly = ReadPolyMesh(polyDir);
         if (poly is null)
             return Result("unreadable", detail: "constant/polyMesh files could not be parsed by PolyMeshProbe.");
+
+        // Always keep boundary.txt and checkMesh defect-set worst places in meta/ even if the mesh tarball is omitted.
+        Directory.CreateDirectory(metaDir);
+        File.WriteAllBytes(Path.Combine(metaDir, "boundary.txt"), Encoding.UTF8.GetBytes(poly.Boundary));
+        WriteDefectSetWorstPlaces(polyDir, metaDir, poly);
 
         string? cellDetText = ReadTextOrNull(Path.Combine(caseDir, "0", "cellDeterminant"));
         WallLayerReport? layers = PolyMeshProbe.MeasureWallLayers(poly, cellDetText, "wing");
@@ -966,10 +1158,18 @@ internal static class TrialJudge
         return 0.5 * Math.Sqrt(ax * ax + ay * ay + az * az);
     }
 
-    private static string BuildMarkdownTable(int trial, string trialWord, IReadOnlyList<RowEvaluation> rows)
+    private static string BuildMarkdownTable(int trial, string trialWord, string? trialNote, IReadOnlyList<RowEvaluation> rows)
     {
         var sb = new StringBuilder();
-        sb.Append($"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n");
+        string heading = trial switch
+        {
+            CasePreparer.CfMeshTrial => $"# W9 M4 cfMesh Trial Results — `{trialWord}`\n\n",
+            CasePreparer.GmshTrial => $"# W9 M4 Gmsh Trial Results — `{trialWord}`\n\n",
+            _ => $"# W9 M4 Trial {trial} Results — `{trialWord}`\n\n"
+        };
+        sb.Append(heading);
+        if (!string.IsNullOrWhiteSpace(trialNote))
+            sb.Append(trialNote).Append("\n\n");
         sb.Append("| Row | Word | Cells | MaxNonOrtho | MaxSkew | MinFaceWt | Cov20+ | Cov10+ | ExpP95 | AreaDev% | DistMax(mm) | BaseDist(mm) | Wall(s) | PeakRSS(GB) | CPU / Arch |\n");
         sb.Append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n");
         foreach (var r in rows)
@@ -1037,10 +1237,182 @@ internal static class TrialJudge
             }
         }
 
-        static string? GetProp(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj)?.ToString();
-        static double? GetDouble(object? obj, string name) => obj?.GetType().GetProperty(name)?.GetValue(obj) as double?;
+        static string? GetProp(object? obj, string name)
+        {
+            if (obj is JsonElement je && je.ValueKind == JsonValueKind.Object && je.TryGetProperty(name, out var prop))
+                return prop.ValueKind == JsonValueKind.Null ? null : prop.ToString();
+            return obj?.GetType().GetProperty(name)?.GetValue(obj)?.ToString();
+        }
+        static double? GetDouble(object? obj, string name)
+        {
+            if (obj is JsonElement je && je.ValueKind == JsonValueKind.Object && je.TryGetProperty(name, out var prop))
+                return prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double d) ? d : null;
+            return obj?.GetType().GetProperty(name)?.GetValue(obj) as double?;
+        }
         static string Fmt(double? v, string fmt) => v is { } x && double.IsFinite(x) ? x.ToString(fmt, CultureInfo.InvariantCulture) : "-";
         static string FmtPct(double? v) => v is { } x && double.IsFinite(x) ? x.ToString("0.0%", CultureInfo.InvariantCulture) : "-";
+    }
+
+    private static void WriteDefectSetWorstPlaces(string polyDir, string metaDir, PolyMeshData poly)
+    {
+        string setsDir = Path.Combine(polyDir, "sets");
+        string[] setNames = ["wrongOrientedFaces", "skewFaces", "lowWeightFaces", "nonOrthoFaces", "invalidFaces"];
+        var parsedPatches = TryParseBoundaryPatches(poly.Boundary);
+        int nInternal = parsedPatches.Count > 0 ? parsedPatches.Min(p => p.StartFace) : poly.Neighbour.Length;
+
+        var reportEntries = new List<object>();
+        var txt = new StringBuilder();
+        txt.Append("=== checkMesh defect-set worst places (mm) ===\n");
+
+        foreach (string name in setNames)
+        {
+            string setPath = Path.Combine(setsDir, name);
+            if (!File.Exists(setPath)) continue;
+            var ids = ReadFoamIntSet(BluntSurface.ReadAllTextShared(setPath));
+            if (ids.Count == 0) continue;
+
+            var byPatch = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var byRegion = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var samples = new List<(double YMm, double XMm, double ZMm, double ChordPct, double SpanPct, string Patch, string Region, int FaceId)>(ids.Count);
+            double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+            double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+
+            foreach (int fi in ids)
+            {
+                if (fi < 0 || fi >= poly.Faces.Length) continue;
+                var c = FaceCentroid(poly.Faces[fi], poly.Points);
+                double xmm = c.X * 1000.0, ymm = c.Y * 1000.0, zmm = c.Z * 1000.0;
+                minX = Math.Min(minX, xmm); maxX = Math.Max(maxX, xmm);
+                minY = Math.Min(minY, ymm); maxY = Math.Max(maxY, ymm);
+                minZ = Math.Min(minZ, zmm); maxZ = Math.Max(maxZ, zmm);
+
+                string patch = PatchOfFace(fi, nInternal, parsedPatches);
+                byPatch[patch] = byPatch.GetValueOrDefault(patch) + 1;
+
+                var (chordPct, spanPct, region) = ClassifyBaseWingMm(xmm, ymm);
+                byRegion[region] = byRegion.GetValueOrDefault(region) + 1;
+                samples.Add((ymm, xmm, zmm, chordPct, spanPct, patch, region, fi));
+            }
+
+            if (samples.Count == 0) continue;
+            samples.Sort((a, b) =>
+            {
+                int cmp = a.YMm.CompareTo(b.YMm);
+                if (cmp != 0) return cmp;
+                cmp = a.XMm.CompareTo(b.XMm);
+                return cmp != 0 ? cmp : a.FaceId.CompareTo(b.FaceId);
+            });
+
+            int step = Math.Max(1, samples.Count / 10);
+            var picked = new List<(double YMm, double XMm, double ZMm, double ChordPct, double SpanPct, string Patch, string Region, int FaceId)>(10);
+            for (int i = 0; i < samples.Count && picked.Count < 10; i += step)
+                picked.Add(samples[i]);
+
+            reportEntries.Add(new
+            {
+                set = name,
+                count = samples.Count,
+                byPatch,
+                byRegion,
+                boundsMm = new { minX, maxX, minY, maxY, minZ, maxZ },
+                samples = picked.Select(s => new
+                {
+                    faceIndex = s.FaceId,
+                    xMm = s.XMm,
+                    yMm = s.YMm,
+                    zMm = s.ZMm,
+                    chordPercent = s.ChordPct,
+                    spanPercent = s.SpanPct,
+                    patch = s.Patch,
+                    region = s.Region
+                }).ToArray()
+            });
+
+            txt.Append(string.Create(CultureInfo.InvariantCulture,
+                $"\n{name}: {samples.Count} faces\n" +
+                $"  byPatch: {string.Join(", ", byPatch.Select(kv => $"{kv.Key}={kv.Value}"))}\n" +
+                $"  byRegion: {string.Join(", ", byRegion.Select(kv => $"{kv.Key}={kv.Value}"))}\n" +
+                $"  bounds (mm): X=[{minX:0.00}, {maxX:0.00}], Y=[{minY:0.00}, {maxY:0.00}], Z=[{minZ:0.00}, {maxZ:0.00}]\n"));
+            foreach (var s in picked)
+            {
+                txt.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"    face {s.FaceId}: X={s.XMm:0.00} Y={s.YMm:0.00} Z={s.ZMm:0.00} mm | chord={s.ChordPct:0.1}% span={s.SpanPct:0.1}% | {s.Patch} | {s.Region}\n"));
+            }
+        }
+
+        if (reportEntries.Count == 0)
+            txt.Append("No non-empty checkMesh defect sets found under constant/polyMesh/sets.\n");
+
+        string json = JsonSerializer.Serialize(new { schemaVersion = 1, sets = reportEntries }, JsonOptions);
+        CasePreparer.EnsureNoNonFiniteJson(json);
+        File.WriteAllBytes(Path.Combine(metaDir, "worst-places.json"), Encoding.UTF8.GetBytes(json + "\n"));
+        File.WriteAllBytes(Path.Combine(metaDir, "worst-places.txt"), Encoding.UTF8.GetBytes(txt.ToString()));
+
+        static IReadOnlyList<OpenFoamBoundaryPatch> TryParseBoundaryPatches(string boundary)
+        {
+            try { return GmshPreparer.ParseOpenFoamBoundary(boundary, "boundary"); }
+            catch { return []; }
+        }
+
+        static string PatchOfFace(int fi, int nInt, IReadOnlyList<OpenFoamBoundaryPatch> patches)
+        {
+            if (fi < nInt) return "internal";
+            foreach (var p in patches)
+                if (fi >= p.StartFace && fi < p.StartFace + p.NFaces) return p.Name;
+            return "unknown";
+        }
+
+        static (double ChordPct, double SpanPct, string Region) ClassifyBaseWingMm(double xmm, double ymm)
+        {
+            double e = Math.Clamp(ymm / BluntSurface.HalfSpanMm, 0.0, 1.0);
+            double share = Math.Max(0.0, (e - 0.1) / 0.9);
+            double xLe = 40.0 * share;
+            double xTe = 120.0 + (40.0 + 72.0 - 120.0) * share;
+            double xi = (xmm - xLe) / Math.Max(1e-6, xTe - xLe);
+            double eta = ymm / BluntSurface.HalfSpanMm;
+            var regs = new List<string>(4);
+            if (xi <= 0.05) regs.Add("LE");
+            if (xi >= 0.95) regs.Add("TE");
+            if (eta >= 0.95) regs.Add("tip");
+            if (eta <= 0.05) regs.Add("root");
+            if (regs.Count == 0) regs.Add("interior");
+            return (xi * 100.0, eta * 100.0, string.Join("+", regs));
+        }
+
+        static List<int> ReadFoamIntSet(string text)
+        {
+            var res = new List<int>();
+            int i = 0, n = text.Length;
+            // Skip comments and FoamFile { ... } header, then read N ( id0 id1 ... ).
+            bool inParen = false;
+            int braceDepth = 0;
+            while (i < n)
+            {
+                char c = text[i];
+                if (c == '/' && i + 1 < n && text[i + 1] == '/') { i += 2; while (i < n && text[i] != '\n') i++; continue; }
+                if (c == '/' && i + 1 < n && text[i + 1] == '*') { i += 2; while (i + 1 < n && !(text[i] == '*' && text[i + 1] == '/')) i++; i = Math.Min(n, i + 2); continue; }
+                if (!inParen)
+                {
+                    if (c == '{') braceDepth++;
+                    else if (c == '}' && braceDepth > 0) braceDepth--;
+                    else if (c == '(' && braceDepth == 0) inParen = true;
+                    i++;
+                    continue;
+                }
+                if (c == ')') break;
+                if (char.IsDigit(c))
+                {
+                    int st = i;
+                    while (i < n && char.IsDigit(text[i])) i++;
+                    if (int.TryParse(text.AsSpan(st, i - st), NumberStyles.None, CultureInfo.InvariantCulture, out int v))
+                        res.Add(v);
+                    continue;
+                }
+                i++;
+            }
+            return res;
+        }
     }
 
     private static PolyMeshData? ReadPolyMesh(string polyDir)
@@ -1180,6 +1552,8 @@ internal static class TrialJudge
             AssertEq("CaseD.trialWord", "incomplete", trialD);
 
             Console.WriteLine("SELF-TEST PASSED: trial 1 (S1/S2/S3) and trial 2 (T1 diff guard + under-20/under-10 region, chord/span histograms & 10 worst places in mm + word rules) verified.");
+            CfMeshSelfTests.Run(repoRoot);
+            GmshSelfTests.Run(repoRoot);
         }
         finally
         {
