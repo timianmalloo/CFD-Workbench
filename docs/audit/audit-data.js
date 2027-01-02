@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T05:02:12Z",
+  "generated": "2027-01-02T07:32:41Z",
   "audit": [
     {
       "actor": null,
@@ -63327,6 +63327,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T03:54:12Z",
       "duration_seconds": 4080.0
+    },
+    {
+      "id": "al-01MBAN195HCATWAVKXFM128GRN",
+      "shortname": "m1-seven-points",
+      "datetime": "2027-01-02T07:32:41Z",
+      "session": "m1c-classes",
+      "prompt": "Take over the code of wave 9 M1 (foil classes, the card after a failed mesh) as session m1c-classes. Mend the seven points of the read, each red first: no run without a class; a y+ that fails after the solve; an edit offered only when the edited wing, classified whole, has a mesher; the words of Ruling 460; one qualification beside every figure; no number where none was measured; the quality of the mesh in blocks, goal under 200 MB at 12 million cells, memory and time measured before and after. Also five mesh hashes as on main (all 57 by hand) and the command line against the window. Then the planted faults, one per check. A committed head that compiles; no push.",
+      "summary": "Seven points of the read mended in M1. The measure of the mesh takes 167 MB beside it at 12.2 million cells (2812 before) and 4.1 to 8.6 s (2.3 to 4.3 before), same numbers. 57 kept meshes hash as on main. Five rounds of planted faults red.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The seven points of the read of M1 are mended",
+      "done_when": "Each has a check that was red with the old behaviour put back; four test projects compile",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2027-01-02T05:03:01Z",
+      "duration_seconds": 8980.0,
+      "git": {
+        "sha": "03d0d28e2e15422d41d525c794da9048231230b6",
+        "short": "03d0d28e2",
+        "branch": "w9/m1-classes",
+        "pushed": null
+      }
     }
   ],
   "changes": [
