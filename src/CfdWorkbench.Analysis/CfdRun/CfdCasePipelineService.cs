@@ -487,7 +487,7 @@ public sealed class CfdCasePipelineService
         }
 
         string caseRecordPath = Path.Combine(stage.CaseDirectory, CfdCaseIdentity.FileName);
-        if (Directory.Exists(stage.CaseDirectory) && !File.Exists(caseRecordPath))
+        if (LocalCfdRunSubstrate.HasMadePolyMesh(stage.CaseDirectory) && !File.Exists(caseRecordPath))
         {
             await File.WriteAllTextAsync(caseRecordPath,
                 CfdCaseIdentity.Of(capability.Backend, model, CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher)).Text(),
@@ -963,7 +963,8 @@ public sealed class CfdCasePipelineService
         var record = CfdRunRecords.Seal(new CfdRunRecord(
             runId, priorRunId, experimentId, caseIndex, runKey, "", caseModelHash, meshHash,
             model.BackendPin, model.Inputs, model.Water, model.Op, model.Reference,
-            meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary, shapeDeviation));
+            meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary, shapeDeviation,
+            CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher)));
 
         sealedRun = record;
         session.RecordCfdRun(record);

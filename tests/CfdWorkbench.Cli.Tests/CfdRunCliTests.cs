@@ -950,6 +950,27 @@ internal static class CfdRunCliTests
                         if (File.Exists(Path.Combine(stagedDir, otherFile.Replace('/', Path.DirectorySeparatorChar))))
                             throw new Exception($"run --experiment --mesher {mesher} unexpectedly staged {otherFile}");
                 }
+
+                // 4. Retry of a CLI run with --first-cell override persists its mesher in the project record so CfdCaseRun.Model names that mesher instead of missing the override.
+                string fcRuns = Path.Combine(root, $"fc-runs-{mesher}");
+                string fcOut = Path.Combine(root, $"fc-out-{mesher}.cfdw.json");
+                var fcRunOut = new StringWriter();
+                int fcExit = await Cli.RunAsync(["cfd-run", "run", "example", "--experiment", "--mesher", mesher, "--first-cell", "1.15um",
+                    "--out", fcOut, "--runs", fcRuns, "--distro", "cfdw-nosuch-distro-test", "--json"], fcRunOut);
+                if (fcExit != 6) throw new Exception($"run --experiment --mesher {mesher} --first-cell 1.15um expected 6, got {fcExit}: {fcRunOut}");
+                using (var reopened = await Cli.OpenAsync(fcOut, CancellationToken.None))
+                {
+                    var stored = reopened.ReadCfdLedger().Runs.Single();
+                    if (stored.Integrity != CfdRecordIntegrity.Intact)
+                        throw new Exception($"reopened {mesher} --first-cell run not Intact: {stored.Integrity}");
+                    ContractError? retryErr = null;
+                    try { CfdCaseRun.Model(reopened, CfdCaseKind.Wing, stored.Run.Op, stored.Run.Water, priorRun: stored.Run); }
+                    catch (ContractError err) { retryErr = err; }
+                    if (retryErr is null || retryErr.Code != CfdCaseRun.RetryChanged
+                        || retryErr.Reason is not { } retryReason
+                        || !retryReason.Contains($"--experiment --mesher {mesher}", StringComparison.Ordinal))
+                        throw new Exception($"Retry of CLI {mesher} --first-cell run missed recorded mesher: {retryErr?.Code}: {retryErr?.Reason}");
+                }
             }
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }

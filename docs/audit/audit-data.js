@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T05:57:32Z",
+  "generated": "2027-01-02T07:20:55Z",
   "audit": [
     {
       "actor": null,
@@ -63391,6 +63391,42 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "e937c91e4d68a0f32721610b3de04dfa823ea024",
         "short": "e937c91e4",
+        "branch": "w9/m3-slice1",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBAMBPND5K077FBVTHCHWGWA",
+      "shortname": "w9-m3-slice1-last-two-points",
+      "datetime": "2027-01-02T07:20:54Z",
+      "session": "m3-slice1c",
+      "prompt": "# Wave 9 M3, slice 1: the last two points\n\nYou work in the current folder, branch `w9/m3-slice1`, head f3b1ca779 (yours). Read `AGENTS.md` first. Smallest correct change, red first; no heredocs; never `git push`, no sub-agents. Studio, sweeps and the harvest are closed.\n1. The route label (ICfdRunSubstrate.cs:260): written after a successful exit of cfMesh or snappy without a look whether a mesh is there. Write it only when the mesh's files are there (constant/polyMesh with points, faces, owner, neighbour, boundary, not empty), by ONE test for every route. The check at CfdRunPipelineTests.cs:126 writes no mesh and expects a label: it must expect none, and a second one with a mesh expects it.\n2. Retry of an old Gmsh run with a `--first-cell` override (CfdRunVerb.cs:529, CfdCaseRun.cs:40): you recognise the old run by comparing default hashes, so an override is missed. Recognise it by what the RECORD says of its mesher, never by a hash of today's defaults; where the record does not say it, the sentence says that it is not known and what to do. Cases: default, override, a record without the field.\nSingle checks through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh $AGENT_SESSION ...` (waits are normal); `py -3.15 tools/check-docs.py`. Commit `fix(cfd): W9 M3 slice 1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 80 words.",
+      "summary": "Gated Route in cfdw-case.json on one shared check (LocalCfdRunSubstrate.HasMadePolyMesh requiring non-empty constant/polyMesh points, faces, owner, neighbour, boundary) across every route and updated CfdRunPipelineTests so exit-0 without polyMesh writes no label while whole polyMesh writes it; persisted optional DOC-SCHEMA-checked Mesher on CfdRunRecord (omitted when null so legacy files stay byte-identical) and updated CfdCaseRun.Model to recognise a prior wing run's mesher solely from the record across default, --first-cell override, and unrecorded legacy records (COPY-2083) (Planned 4 nodes / Actual 4 nodes, 0 rework passes).",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Fix the two remaining W9 M3 slice 1 points on w9/m3-slice1 (f3b1ca779): write Route only when non-empty constant/polyMesh files exist via one test across every route, and recognise a retried wing run's mesher from CfdRunRecord (never default hashes) across default, --first-cell override, and records without the field.",
+      "done_when": "Red-then-green single checks pass via heavy.sh for Point 1 (no-mesh expects no Route, whole polyMesh expects Route, missing/empty file expects none) and Point 2 (default, --first-cell override, and record without Mesher), py -3.15 tools/check-docs.py passes, and fix(cfd): W9 M3 slice 1 - ... is committed on a clean tree.",
+      "tier": "T0",
+      "main_calls": 35,
+      "main_budget": 45,
+      "main_over_budget": false,
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2027-01-02T06:06:29Z",
+      "duration_seconds": 4465.0,
+      "git": {
+        "sha": "f3b1ca779134561820d812dd3194e06b3d3c3f29",
+        "short": "f3b1ca779",
         "branch": "w9/m3-slice1",
         "pushed": null
       }

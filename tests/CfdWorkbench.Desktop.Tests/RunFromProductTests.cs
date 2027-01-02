@@ -1040,7 +1040,7 @@ public static class RunFromProductTests
         try
         {
             // A wing run whose case is not today's wing case of this foil: another mesh, other stop limits, or an edited foil.
-            var record = CfdRunRecords.Seal(SectionRecord(controller, new string('7', 64), cl: 0.19, cd: 0.0134, wallMs: 1000) with { Section = null });
+            var record = CfdRunRecords.Seal(SectionRecord(controller, new string('7', 64), cl: 0.19, cd: 0.0134, wallMs: 1000) with { Section = null, Mesher = "structured" });
             controller.RecordCfdRun(record);
             var substrate = new StagingStubSubstrate();
             view.SubstrateFactory = new StubSubstrateFactory(substrate);

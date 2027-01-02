@@ -675,11 +675,44 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return copy.ToArray();
     }
 
+    private static readonly string[] PolyMeshFiles = ["points", "faces", "owner", "neighbour", "boundary"];
+
+    /// <summary>True when <c>constant/polyMesh</c> holds <c>points</c>, <c>faces</c>, <c>owner</c>, <c>neighbour</c>, and <c>boundary</c>, and none is empty.</summary>
+    internal static bool HasMadePolyMesh(string caseDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(caseDirectory)) return false;
+        string polyMeshDirectory = Path.Combine(caseDirectory, "constant", "polyMesh");
+        if (!Directory.Exists(polyMeshDirectory)) return false;
+        Span<byte> buffer = stackalloc byte[256];
+        try
+        {
+            foreach (string name in PolyMeshFiles)
+            {
+                string path = Path.Combine(polyMeshDirectory, name);
+                if (!File.Exists(path)) return false;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (stream.Length <= 0) return false;
+                bool hasContent = false;
+                int read;
+                while (!hasContent && (read = stream.Read(buffer)) > 0)
+                {
+                    for (int i = 0; i < read; i++)
+                    {
+                        if (buffer[i] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')) { hasContent = true; break; }
+                    }
+                }
+                if (!hasContent) return false;
+            }
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>A case's constant/polyMesh, each file streamed through the probe's parser; null when one is absent or unreadable.</summary>
     private static PolyMeshData? ReadPolyMesh(string polyMeshDirectory)
     {
-        string[] names = ["points", "faces", "owner", "neighbour", "boundary"];
-        if (names.Any(n => !File.Exists(Path.Combine(polyMeshDirectory, n)))) return null;
+        if (PolyMeshFiles.Any(n => !File.Exists(Path.Combine(polyMeshDirectory, n)))) return null;
         StreamReader Open(string name) => new(new FileStream(Path.Combine(polyMeshDirectory, name), FileMode.Open, FileAccess.Read,
             FileShare.Read | FileShare.Delete, 1 << 16), Encoding.UTF8);
         using var points = Open("points");
@@ -702,6 +735,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     private void WriteMadeRoute(string caseDirectory, CfdBackendKind backend, string routeMade)
     {
+        if (!HasMadePolyMesh(caseDirectory)) return;
         string recordPath = Path.Combine(caseDirectory, CfdCaseIdentity.FileName);
         CfdCaseIdentity? identity = stagedModels.TryGetValue(Path.GetFullPath(caseDirectory), out var model)
             ? CfdCaseIdentity.Of(backend, model, routeMade)

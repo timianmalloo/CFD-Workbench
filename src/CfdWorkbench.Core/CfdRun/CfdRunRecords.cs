@@ -152,7 +152,8 @@ public sealed record CfdRunRecord(
     CfdCheckpointRecord? Checkpoint,
     IReadOnlyList<CfdRunStateEvent> Events,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdShapeDeviation? ShapeDeviation = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdShapeDeviation? ShapeDeviation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mesher = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
@@ -261,6 +262,8 @@ public static class CfdRunRecords
         { "surrogate-candidate", "vlm-checked", "cfd-checked", "experimentally-compared" };
     private static readonly HashSet<string> ValidBackends = new(StringComparer.Ordinal)
         { "openfoam-esi", "su2" };
+    private static readonly HashSet<string> ValidMeshers = new(StringComparer.Ordinal)
+        { "structured", "gmsh", "cfmesh", "snappy", "section-cgrid" };
 
     /// <summary>Deterministic 64-hex BLAKE3(JCS) run key from inputs, water, operating point, backend pin, and case model hash.</summary>
     public static string ComputeRunKey(RunInputs inputs, WaterRecord water, OperatingPoint op, CfdBackendPin backendPin, string caseModelHash)
@@ -393,6 +396,8 @@ public static class CfdRunRecords
 
         Guard.Require(Present(run.BackendPin.Backend, run.BackendPin.Version, run.BackendPin.Substrate, run.BackendPin.BuildId), "DOC-SCHEMA");
         Guard.Require(ValidBackends.Contains(run.BackendPin.Backend), "DOC-SCHEMA");
+        if (run.Mesher is not null)
+            Guard.Require(ValidMeshers.Contains(run.Mesher), "DOC-SCHEMA");
         RequireHash(run.BackendPin.PinDigest);
 
         NativeProject.Uuid(run.Inputs.AcceptedId);

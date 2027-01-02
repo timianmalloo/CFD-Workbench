@@ -207,6 +207,21 @@ internal static class CfdRunEnvelopeTests
 
         // Duplicate runId refused with DOC-CFD-ID.
         Refuses("DOC-CFD-ID", () => session.RecordCfdRun(run));
+
+        // Optional Mesher field round-trips intact when valid and fails closed with DOC-SCHEMA when invalid.
+        var gmshRun = CfdRunRecords.Seal(MakeCompletedCfdRun(session) with { Mesher = "gmsh" });
+        session.RecordCfdRun(gmshRun);
+        byte[] withMesher = session.SaveImage();
+        using (var reopened = new AuthoringSession())
+        {
+            reopened.Reopen(withMesher);
+            var stored = reopened.ReadCfdLedger().Runs.Single(r => r.Run.RunId == gmshRun.RunId);
+            Equal(CfdRecordIntegrity.Intact, stored.Integrity);
+            Equal("gmsh", stored.Run.Mesher);
+            Equal(true, reopened.SaveImage().AsSpan().SequenceEqual(withMesher));
+        }
+        var badMesher = CfdRunRecords.Seal(MakeCompletedCfdRun(session) with { Mesher = "/bin/sh" });
+        Refuses("DOC-SCHEMA", () => session.RecordCfdRun(badMesher));
     }
 
     private static void CadCommitPreflight_AccountsForCfd()
