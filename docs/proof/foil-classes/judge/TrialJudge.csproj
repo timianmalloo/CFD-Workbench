@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Judges the trial meshes of section 13 of docs/design/foil-classes.md from their files. The reading of the drawn wing and the nearest distance are the
+       closing-tip program's own sources, from the worktree of its branch (trials.sh names it); the verdict on the distance is the product's WingShapeRule. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" />
+    <Compile Include="$(ClosingTip)/*.cs" Exclude="$(ClosingTip)/Program.cs" />
+  </ItemGroup>
+</Project>

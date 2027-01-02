@@ -21,7 +21,8 @@ summary: >-
 
 # The class of a foil, and the card after a failed mesh
 
-**Status: proposed.** Round 1 of M1 (FR-374, FR-375, and the corner of FR-369), second version after a reader blocked the first on four points. No product code exists. The Owner has answered (Ruling 457, section 10). Round 2 starts when the reader has passed this page and the three meshes of section 13 are judged.
+**Status: proposed.** Round 1 of M1 (FR-374, FR-375, and the corner of FR-369), third version after the second read. No product code exists. The Owner has answered (Rulings 457 and 458,
+section 10). Round 2 starts when the reader has passed this page and the three meshes of section 13 are judged.
 
 **Result.** Ten classes cover every foil. The 88 family wings fall into eight of them, each wing into one. The 57 wings that are meshed as drawn today are all in the two
 classes that keep today's mesher. The rules and the table are reproduced by `docs/proof/foil-classes/run.sh`, which makes no mesh.
@@ -57,14 +58,14 @@ The rules are asked from the top. **The first one that holds is the class.** The
 |---|---|---|---|---|---|
 | 1 | **Not a loft** | The shape is no set of placed sections: an import whose distance from the loft fitted to it is flagged by `WingShapeRule` | None | none in the family | None. The app imports sections only, so no foil can get this class today. M4 tries one mesher |
 | 2 | **Corner in the front view** (gull with a kink, polyhedral) | Front corner > 0.0261 degrees | None | none in the family | None. The polyhedral curve of the gull proposal measures 9.1 degrees and lands here; its smooth gull measures 0.001 and is a plain tip |
-| 3 | **Closing tip** | Slope > 0.55, tip face share <= 0.043731, and tightest turn >= 3.2014 mm | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of **one** outline meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
+| 3 | **Closing tip** | Slope > 0.55, and for at least **one** wing of the list in section 3: tip face share no larger, and tightest turn no shorter, than that wing's | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of **one** outline meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
 | 4 | **Cornered tip** | Slope > 0.55, and not closing | None | 16 / 10 / 0 | Today's mesher squares all 16 off by 0.7 to 6.5 mm. The closing-tip blocks fail on Bell, Tapered and Elliptical |
 | 5 | **Rounded cap** | The tip is `rounded` | None | 3 / 3 / 0 | Today's mesher leaves the cap out: 1.1, 4.3 and 8.6 mm |
 | 6 | **Steep winglet** | Front angle > 45.0000 degrees | None | 2 / 0 / 0 | 70 degrees: over 3,600 faces that cannot be used |
 | 7 | **Thin section** | Least thickness < 0.090000; or tip chord < 48 mm and tip thickness < 5.2800 mm | None | 3 / 0 / 0 | 7 % fails; tips of 3.60 and 4.31 mm fail |
 | 8 | **Thick section** | Greatest thickness > 0.150000 | None | 1 / 0 / 0 | 18 % fails |
 | 9 | **Winglet** | 19.2438 < front angle <= 45.0000 degrees | Today's | 2 / 2 / 2 | Meshed as drawn. Its cells lean by 47 and 63 degrees, warnings at 35 and 30. Not solved |
-| 10 | **Plain open tip** | None of the above | Today's | 59 / 55 / 55 | Meshed as drawn. The solved wings are of this kind (FR-057, FR-077, FR-086) |
+| 10 | **Plain open tip** | None of the above | Today's | 59 / 55 / 55 | Meshed as drawn: 55 meshes, no solves. Solved is the example wing of the app, which is of this kind (FR-057, FR-077). None of the ten in section 7 that lean is known to be solved |
 | | | | **Sum** | **88 / 70 / 57** | |
 
 "Wings" is the count in the family at 1.40 um: all / pass the gate / meshed as drawn.
@@ -102,8 +103,7 @@ attempt came, too: section 8.
 |---|---|---|---|---|
 | Outline slope | 0.55, unrounded | 0.55 | The mesher's own constant, `SteepTipSlopeThreshold` | 0.555 (`slope-le0.555`, `slope-te0.555`) |
 | Tip chord that counts as narrow | 48 mm, unrounded | 48 mm | The mesher's own constant, `NarrowTipChordMeters` | It is no limit alone: 43.97 mm passes |
-| Tip face share | 0.043731 | 4.4 % | `closing-sheared-ellipse`, 5.0521 of 115.5261 mm | 0.159587 (Bell) in the closing-tip mesher |
-| Tightest turn | 3.2014 mm | 3.2 mm | `closing-sheared-ellipse` | 1.6786 mm (Tapered) in the closing-tip mesher |
+| Closing tip | The list below, wing by wing | The numbers of the one wing | The wings that the closing-tip mesher has meshed as drawn | Tapered, Bell and Elliptical as drawn |
 | Front corner | 0.0261 degrees | 0.03 degrees | The largest reading on the 88 wings, which have no corner: the noise of the measure | Not tried |
 | Front angle without a winglet | 19.2438 degrees | 19.2 degrees | `crest8` | None failed. Above it nothing was measured up to the 45-degree winglets |
 | Front angle of a winglet | 45.0000 degrees | 45 degrees | `winglet-45`, `winglet45` | 70 degrees |
@@ -112,9 +112,23 @@ attempt came, too: section 8.
 | Least tip thickness of a narrow tip | 5.2800 mm | 5.28 mm | `tip44` | 4.3110 mm (`chord47.9-t9`) |
 | Fit of an import | `WingShapeRule.Flagged`, called and not copied | 0.3 mm | The one rule of the product. The classifier holds no second number. The product calls that size a default without a source. **How a whole shape is fitted is not specified**; it comes with the import | Not tried |
 
+**The closing-tip mesher has no limits. It has a list of wings that it was shown on:**
+
+| Shown wing | Tip face share, at most | Tightest turn, at least | Slope, at most | Thickness | Tip thickness, at least | Front angle, at most | Cap |
+|---|---|---|---|---|---|---|---|
+| `closing-sheared-ellipse` | 0.043731 | 3.2014 mm | 5.5461 | 0.084000 to 0.118000 | 0.4244 mm | 12.9246 degrees | None |
+| `closing-sheared-ellipse-gull5` | 0.043731 | 3.2014 mm | 5.5461 | 0.084000 to 0.118000 | 0.4244 mm | 14.8922 degrees | None |
+| Each trial wing of section 13 that holds | Its own row, added by `classify.py` from `trials/verdicts.tsv` | | | | | | |
+
+- **A foil is compared with one row at a time.** It has the class when its share and its turn are both inside one row. The mesher is recommended only when **all** measures are inside one
+  row. The share of one wing never goes with the turn of another. So no new row raises a limit for a mixture that nobody tried.
+- **Inside a row means "no harder in any measure", and that is still an assumption**, not a proof: between two outlines something else may matter. The mesh gate judges each such mesh, and the
+  run says "not proven" where the card does.
+- **A wing that did not hold cuts the list.** When its share and turn lie inside a row, that row is left out: there the measures do not order the foils.
+
 - **Slope and narrow tip follow the mesher's own comparison** (`StructuredWingMesh.cs:435-436`), on unrounded numbers. Round 2 calls that code and does not copy it. 0.54999 is a plain
   tip and 0.55001 a cornered one; the measuring program stops when the mesher would decide otherwise.
-- **Every other measure is rounded first and then compared**: share and thickness to 6 places, the rest to 4, half away from zero. So the wing that sets a limit is inside it on both
+- **Every other measure is rounded first and then compared**: share and thickness to 6 places, the rest to 4, half away from zero. So is the slope, where it is compared with the list. So the wing that sets a limit is inside it on both
   processors. A narrow tip of 5.2800 mm is plain and one of 5.2704 mm is thin.
 - **When the shown value and the shown limit look equal and the rule still holds**, the screen adds places until they differ.
 - **A limit stands at the last wing that was meshed as drawn, never in the middle of a gap.** What lies between it and the first failure was not tried, so it is not called proven.
@@ -138,12 +152,12 @@ is thin by today's mesher's limit.
 
 **The other rules that hold are kept beside the class** ("also thin"). They do not change the class. They go on the card, and they can take the recommendation away:
 
-> **A mesher is recommended only when every rule in "also" is covered by a wing that this mesher has meshed as drawn.** Otherwise the card names the trouble that nobody tried and
-> recommends no mesher.
+> **A mesher is recommended only when every rule in "also" is covered by a wing that this mesher has meshed as drawn**, and by one and the same wing. Otherwise the card names the trouble
+> that nobody tried and recommends no mesher.
 
 | Mesher | What its own wings cover |
 |---|---|
-| Closing-tip blocks | Thin, down to a least thickness of 0.084000 and a tip of 0.4244 mm. Nothing else: no cap, no winglet (its steepest front angle is 14.9 degrees), no thick section |
+| Closing-tip blocks | What is inside one row of the list in section 3, in every measure: so a thin section down to that wing's. No cap, no winglet, no thick section |
 | Today's | Nothing. Its two classes are last, so nothing else holds there |
 
 So the sheared ellipse keeps its recommendation (with Round tip it just loses it: 0.4200 mm of tip, not tried). The same outline with a winglet of 70 degrees is still a closing tip, also a steep winglet and thin, and gets **no** recommendation.
@@ -168,16 +182,17 @@ In the family two rules met on 13 wings:
 ## 6. The record
 
 **Grain: one row of `cfd.runs` is one attempt to mesh and solve one accepted revision of a foil at one operating point.** The class is a fact of that attempt: by which rules this
-foil was judged, then. Two additive fields on `CfdRunRecord`, omitted when absent, as `ShapeDeviation` is:
+foil was judged, then. Three additive fields on `CfdRunRecord`, omitted when absent, as `ShapeDeviation` is:
 
 | Field | Holds | Why it is stored |
 |---|---|---|
-| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force), `firstCellMeters` | It can be derived from the foil, but the rules will change. What was applied is history |
+| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force), `shownWing` (the row that covered a closing tip), `firstCellMeters` | It can be derived from the foil, but the rules will change. What was applied is history |
 | `meshChoice` | `mesher` (its id), `chosenBy` (`class` or `person`), `provenForClass` | Who chose is not derivable. Today the mesher's id is stored only inside `shapeDeviation`, which a failed step may lack |
+| `cellLean` | For the outer cells and for the front corner: degrees, and how many faces were looked at; no number where none was | The mesh is thrown away after the run. It is written after meshing, before the solve, with the verdict of the gate |
 
 - **Facts are versioned and never rewritten.** `ruleVersion` names the whole rule set: order, limits, rounding, and what covers what. The product keeps the words for the class names of
   every version it ever wrote, so an old class can always be shown. It does not need the old limits: they stand in the row.
-- **Written once, before meshing, and sealed by the content hash.** Nothing updates it. A new rule set judges new runs. An old run keeps its class.
+- **The class and the choice are written once, before meshing, and sealed by the content hash.** Nothing updates them. A new rule set judges new runs. An old run keeps its class.
 - **A second attempt is a new run** whose `priorRunId` names the first. So the history of a foil that failed and was meshed another way is two rows, not one changed row.
 - **The run key does not change.** The class does not alter the case; the mesher already stands in the case model's hash. No old hash moves.
 - **The card is not stored.** It follows from the class, the gate's failures, the distance and the rule version. Only the person's choice is stored.
@@ -202,7 +217,10 @@ fields, one set for each failure:
 - The place is known only while the mesh is in memory. `StructuredMeshAsync` (`ICfdRunSubstrate.cs:300-331`) drops it after writing, so it is measured there and carried over that border in the
   step's result. `StructuredMeshQuality` can find it; the product does not call it today.
 - The same border flattens a typed error to its text, and the run then says `CFD-MESH-FAILED`. The code (`CFD-MESH-TIP`, `CFD-MESH-DICT`, `CFD-MESH-OPEN`) must cross it, too.
-- Without a place the card says "Place not recorded." A row of today has no `state`; there -1 is read as missing.
+- Without a place the card says "Place not recorded."
+- **An old row has no `state`, so its numbers are read with care.** -1 is missing. **0 in `MinStructuredDeterminant`, `MeanStructuredDeterminant`, `YPlusMin` or `WallFunctionLayerPoints` is
+  "not known"**: the gate wrote 0 where nothing was measured, and nobody can tell it from a measured 0. The card then says "was not measured", never a value. The product has never
+  measured the first two (`ICfdRunSubstrate.cs:503` hands over none), so there a 0 can only be a gap. Every other number in these four is a measured value. The old row is not changed.
 
 ## 7. What a run does with the class
 
@@ -222,16 +240,25 @@ fields, one set for each failure:
 | For whom | A foil for which the rule "winglet" or "steep winglet" holds, as its class or in "also" |
 | When | After the gate has passed the mesh, before the solve |
 | What is read | The lean of the outer cells near the tip, and of the cells at the front corner of the tip (`StructuredMeshQuality.OuterTipTilt`, `CornerTilt`) |
+| What counts as read | Each of the two looks at chosen faces only. **Round 2 counts those faces.** No face, or a lean that is no number: "lean not measured". Today an empty choice gives 0 degrees, which would pass |
 | The warning | The product's own: 35 and 30 degrees. They stand between meshes that were solved and one that stalled at 58 degrees; they have no other source |
-| Past either one | The run stops with a card. There is no "solve anyway" |
-| Under both | It is solved, with the line "No winglet has been solved yet: forces not verified" |
-| Lean not measured | It stops, and the card says that the lean is missing |
+| Exactly at the warning | Not past it. Past means over 35 or over 30, unrounded, as the product's check of its meshes reads it today (`<=` passes) |
+| Past either one | The run stops with a card, also when the other one was not measured. There is no "solve anyway" |
+| Both read, and neither past | It is solved, with the line "No winglet has been solved yet: forces not verified" |
+| Either one not measured | It stops, and the card says which lean is missing |
 | When it ends | One such wing was solved and did not stall. Then the stop becomes the line. That solve is queued as P1 |
 
 **Both winglets of 45 degrees in the family are held**: 46.9 and 62.8 degrees, 47.4 and 64.2. So today no winglet is known that would be solved. Their class and their mesh stay as they are.
 The product does not measure the lean today. Round 2 takes it from the mesh in memory, as the place of a failure.
 
-**Plain wings are not held, and some lean as far.** Ten of the 55 plain wings that are kept as drawn pass the 35 degrees at the outer cells, and `slope-le0.545` (60.8) and `slope-te0.545` (59.6) pass even the 58 degrees of the run that stalled. The human's decision speaks of winglets only. This is told to the Owner and changes nothing here.
+**Plain wings are not held, and some lean as far (Ruling 458).** Ten of the 55 plain wings that are meshed as drawn pass the 35 degrees at the outer cells. Two of them, `slope-le0.545` (60.8)
+and `slope-te0.545` (59.6), pass even the 58 degrees of the run that stalled. **These are measures of meshes. None of the ten is known to have been solved.** They can be solved as today. What
+is added for every wing that is no winglet and whose mesh leans past a warning:
+
+- One line stands on the card of the run and beside each result, in the same places as "not proven for this class": "The cells lean by {v} degrees {place}, warning {limit}. A run that
+  leaned by 58 degrees once stalled."
+- Where the lean was not measured the line is "The lean of the cells was not measured." Nothing stops.
+- It is a remark. It changes neither the class nor the best next step.
 
 ## 8. The card
 
@@ -417,7 +444,7 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 | Change to the foil | Not needed. This class has its own mesher. |
 | Not proven | No solve on a mesh of the closing-tip mesher is known, so its forces, y+ and time are open. Runs of two meshers are not compared. |
 
-## 10. What the Owner decided (Ruling 457)
+## 10. What the Owner decided (Rulings 457 and 458)
 
 | # | Question | Answer | Where |
 |---|---|---|---|
@@ -426,6 +453,7 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 | 3 | Three meshes with the closing-tip mesher? | Yes, no solve. What counts as holding is written first, and no limit widens further than they show | Section 13 |
 | 4 | A card for a mesh that passes and is off the drawing? | Yes, with the bounds of `WingShapeRule` and no second number | Sections 2, 7, 8 |
 | 5 | The winglet's hold: a line or a stop? | **A stop where the mesh leans past the warning, against this page's recommendation of a line.** The line only where it does not lean so | Section 7 |
+| 6 | Ten plain wings lean past the warning too (Ruling 458, D1) | They stay solvable as today. The lean and the run that stalled stand on the card and beside the result. The human is asked whether to hold them too | Section 7 |
 
 ## 11. Round 2 is done when
 
@@ -444,8 +472,11 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 | 11 | A refused mesh never offers Solve, for each class; a run stopped by the tip question says nothing of the checks | A refused cap that offers it |
 | 12 | Values on both sides of each limit: slope 0.54999 and 0.55001, narrow tip 5.2704 and 5.2800 mm, and a half span of 50 mm | A limit rounded to its shown value |
 | 13 | No two classes have the same mesher and the same next step | Two made alike |
-| 14 | A winglet that leans past either warning stops before the solve, also where the lean is missing; one under both is solved with the line | The hold taken out; a missing lean read as 0 |
+| 14 | A winglet that leans past either warning stops before the solve, also where no face was looked at or the lean is no number; one at 35 and 30 exactly is solved with the line | The hold taken out; an empty choice of faces read as 0 |
 | 15 | "Not proven for this class" stands beside the result in the window, on the command line and in a comparison | The line taken out on one surface |
+| 16 | A plain wing that leans past the warning is solved, and its line with the run that stalled stands on the card and beside the result | The line taken out; the hold applied to it |
+| 17 | An old row with 0 in each of the four measures says "was not measured" | The 0 shown as a value |
+| 18 | A closing tip with the share of one shown wing and the turn of another gets no mesher | The rows mixed |
 
 Cost to watch: the time of one classification is recorded with the run, and the window does not wait for it.
 
@@ -463,57 +494,68 @@ Cost to watch: the time of one classification is recorded with the run, and the 
 
 **Not run.** The three files stand in `docs/proof/foil-classes/trials/`; `run.sh` writes them, and the product certifies each.
 
-| File | Tip face share | Tightest turn | If it holds | If it does not |
+| File | Tip face share | Tightest turn | What it asks | If it does not hold |
 |---|---|---|---|---|
-| `recipe-SweptInflectedSurf-tip-chord-10-and-round-tip.foil` | 5.4 % | 5.27 mm | The class widens a little beyond the ellipse, on another outline. Swept gets a real edit on its card | The limit of 4.4 % may be real, or something else of this outline matters |
-| `hard-FOIL1-round-tip.foil` | 5.7 % | 6.79 mm | It holds on a wing that no recipe drew lately, with the longest turn of the three | As above, with a second outline |
-| `recipe-Bell-tip-chord-14-and-round-tip.foil` | 8.3 % | 4.02 mm | It reaches the sizes that Tapered, Bell, Swept and Moustache can be given. Drawn as it is, Bell fails in this mesher | A limit between 5.7 and 8.3 %, if the other two pass |
+| `recipe-SweptInflectedSurf-tip-chord-10-and-round-tip.foil` | 5.4 % | 5.27 mm | Does the mesher work on another outline than the ellipse, a little beyond it? | 4.4 % may be near the real end, or something else of this outline matters |
+| `hard-FOIL1-round-tip.foil` | 5.7 % | 6.79 mm | The same on a wing that is no recipe, with the gentlest turn of the three | As above, with a second outline |
+| `recipe-Bell-tip-chord-14-and-round-tip.foil` | 8.3 % | 4.02 mm | Does it reach the tip sizes that Tapered, Bell, Swept and Moustache can be given? Drawn as it is, Bell fails in this mesher | The end lies somewhere before this wing |
 
 ### What counts as holding, written before any of them was meshed
 
-A trial **holds** when all of these are true, at a first cell of 1.40 um, with no setting changed:
+**One mesh, made once, is judged.** The mesher writes its files at a wake angle of **3 degrees**, and `checkMesh` reads those same files. Nothing is meshed a second time. 3 degrees is the angle of
+the first solve that is prepared for this mesher, so the mesh that is judged is of the kind that will be solved. The angle moves only what lies behind the wing; wall and layers stay as they are.
+Meshes of these wings at another angle, or made before this rule, are not the trial. They are reported and change no verdict.
 
-1. The mesher ends with exit 0 and its last line says `GREEN`. That is no inverted cell, no bad face, largest angle at most 65 degrees (stricter than the gate's 70), skewness at most 4, aspect at
-   most 1000, weight at least 0.05, 20 layers on 95 % of the wall and 10 on all of it.
-2. `SURFACE-DISTANCE` is not flagged by `WingShapeRule`: under 0.25 mm measured, which is its 0.3 mm less the margin of the measure.
-3. `checkMesh` reads the mesh and no check fails but the count of cells with a small determinant, which the gate only reports.
+A trial **holds** when all of these are true, at a first cell of 1.40 um, with no setting changed. `judge/` reads them from the files and writes `trials/verdicts.tsv`; nobody types a verdict.
 
-Anything else does not hold: a refusal, a crash, one red line, a number that is not finite. A run over ten minutes is "not judged", neither one. No trial is run again with another setting.
+1. `mesher.exit` holds 0, and the last line of `mesher.txt` says `GREEN`. That is no inverted cell, no bad face, largest angle at most 65 degrees (stricter than the gate's 70), skewness at most 4,
+   aspect at most 1000, weight at least 0.05, 20 layers on 95 % of the wall and 10 on all of it. `mesher.txt` also names the angle, the first cell and the settings, and they are the ones above.
+2. `WingShapeRule.Flagged` says no to the distance between the written wall and the drawing. The judge measures it again from the files, both ways, and hands it over in metres as it is, unrounded.
+   The rule's own number and margin decide. The mesher's printed 0.0000 is not read.
+3. `checkMesh.exit` holds 0, the product's own reader can read `checkMesh.log`, and no check failed but the count of cells with a small determinant, which the gate only reports.
 
-**What the limit of the tip face share becomes.** It goes up in the order of the shares and stops before the first trial that does not hold. Nothing is taken from beyond it.
+| What happens | Verdict | Then |
+|---|---|---|
+| All three are true | Holds | Its row enters the list of section 3, as the next part says |
+| A refusal, a crash, one red line, a number that is not finite, a log that cannot be read | Does not hold | It is not run again |
+| A time limit is met: 600 s for the mesh, 300 s for the check (exit 124) | Not judged | The same command once more, with nothing changed: time speaks of the computer, not of the mesh. A second time limit is the end of it |
+| It never ran | Not run | |
 
-| Holds | New limit |
-|---|---|
-| Not Swept | 0.043731, as now, whatever the others do |
-| Swept, and not FOIL1 | 0.053991 |
-| Swept and FOIL1, and not Bell | 0.057148 |
-| All three | 0.083493 |
+**Only "holds" admits anything. "Not judged" and "not run" count like "does not hold".**
 
-The limit of the tightest turn stays at 3.2014 mm in every case, since all three turn more gently. Holding proves a mesh, not forces.
+**What a trial that holds admits is its own combination, never a limit.** The wing becomes one more row of the list in section 3, with all its measures:
 
-**Step 1, the mesher alone.** No WSL, so it can run beside a solve. One at a time, from Git bash in the worktree of `8w/ms-r4-closing-tip`, where the program is built:
+| Trial wing | Tip face share, at most | Tightest turn, at least | Slope, at most | Thickness | Tip thickness, at least | Front angle, at most |
+|---|---|---|---|---|---|---|
+| Swept, chord 10 | 0.053991 | 5.2661 mm | 5.6948 | 0.084000 to 0.118000 | 0.5357 mm | 12.9246 degrees |
+| FOIL1, Round tip | 0.057148 | 6.7911 mm | 4.4172 | 0.085138 to 0.117986 | 0.7299 mm | 9.5464 degrees |
+| Bell, chord 14 | 0.083493 | 4.0172 mm | 4.4297 | 0.085000 to 0.115000 | 0.9402 mm | 6.8093 degrees |
+
+Both of the other trials have a smaller tip face and a longer turn than Bell. So if Bell holds and one of them does not, a wing that looks easier has failed, and **Bell's row is left out**
+(the rule of section 3). The eight patterns, as `classify.py` gives them:
+
+| Holds | Rows that are added | What changes for the wings of this page |
+|---|---|---|
+| None, or Bell alone | None | Nothing |
+| Swept, with or without Bell | Swept | The edit "tip chord 10 and Round tip" gives Swept a recommended mesher |
+| FOIL1, with or without Bell | FOIL1 | The same for FOIL1 with Round tip |
+| Swept and FOIL1 | Both | Both edits |
+| All three | All three | Also "tip chord 14 and Round tip" for Bell. Five more edits, and FOIL1 as drawn, get the class without a recommended mesher: they are outside each row in some other measure |
+
+No family wing but FOIL1 changes its class in any pattern, and the 57 keep theirs. Holding proves a mesh, not forces.
+
+**How to run it.** Both steps go through `trials.sh`, which keeps each exit status in a file beside the output:
 
 ```bash
-trials=D:/Projects/CFD-Workbench-w9-m1-classes/docs/proof/foil-classes/trials
-exe=docs/proof/closing-tip-mesh/mesher/bin/Release/net10.0/ClosingTipMesh.exe
-mkdir -p .tmp-cfd/m1
-for f in recipe-SweptInflectedSurf-tip-chord-10-and-round-tip hard-FOIL1-round-tip recipe-Bell-tip-chord-14-and-round-tip; do
-  bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials "$exe" "$trials/$f.foil" --cell 1.40 --volume > ".tmp-cfd/m1/$f.txt" 2>&1
-  echo "$f exit $?"
-done
-```
-
-**Step 2, OpenFOAM's `checkMesh`,** only for those that pass, and only when no solve runs: it waits for `SOLVER-BUSY` and would hold a heavy slot all that time.
-
-```bash
-CFDW_LEASE_DIR=D:/Projects/CFD-Workbench/.tmp-cfd bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials \
-  bash docs/proof/closing-tip-mesh/checkmesh.sh ".tmp-cfd/m1/$f" "$trials/$f.foil" --cell 1.40 --angle 3
+bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials bash docs/proof/foil-classes/trials.sh mesh    # no WSL, can run beside a solve
+SOLVE_PAUSED=1 bash docs/proof/foil-classes/trials.sh check                                             # all three in WSL, only while the solve is paused
+bash D:/Projects/CFD-Workbench-handoff/heavy.sh m1-trials bash docs/proof/foil-classes/trials.sh judge   # writes trials/verdicts.tsv
 ```
 
 | Cost for each wing | Value | Basis |
 |---|---|---|
 | Cells | 6.5 to 7.5 million | Inferred from 6.69 M on the ellipse and 7.37 M on a cut tip with this mesher |
 | Step 1 | 22 to 42 s on a quiet machine, longer beside a solve | Measured on the ellipse wings |
-| Step 2 | about 90 s in all | Measured there |
+| Step 2 | about 90 s for each, so five minutes for the three | Measured there, with the meshing in it |
 | Memory, step 1 | 2 to 4 GB | Inferred from the size of the arrays. The spike recorded none |
 | Memory, step 2 | 5 to 8 GB in WSL | Inferred, about 1 kB a cell. Not recorded, a second reason not to run it beside a solve |

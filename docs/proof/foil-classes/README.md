@@ -39,7 +39,9 @@ summary: >-
 | `geometry.tsv` | Its output: the 88 wings, and edited copies and probes that the cards name. `refused` is an edit that the product does not allow |
 | `classify.py` | The rules. It takes each limit off the measured wing that sets it, and the results from `../wing-family/table.tsv`. `check` is red when `classes.tsv` is not what the rules give |
 | `classes.tsv` | One row for each wing: its class, the other rules that hold, the mesher that may be recommended, the measures |
-| `trials/` | The three wings that the closing-tip mesher is to be tried on (section 13 of the design). Not meshed here |
+| `trials/` | The three wings that the closing-tip mesher is tried on (section 13 of the design), and `verdicts.tsv`: what came of each. `classify.py` lets in only a wing that holds |
+| `trials.sh` | `mesh`, `check` (OpenFOAM's checkMesh, in WSL) and `judge`. It needs the worktree of the closing-tip mesher with its program built |
+| `judge/` | Reads the files of a trial and gives its verdict. The distance goes unrounded to the product's `WingShapeRule` |
 
 **What this does not prove.** Most limits are read off the 57 kept wings, so those limits cannot lose one of them. That the 57 stay is a real finding only for the slope, the cap and the
 order of the rules. The other finding is that no wing outside the 57 had to be let in by a wider limit: four plain survey wings fail the gate, and the rules do not see why.
