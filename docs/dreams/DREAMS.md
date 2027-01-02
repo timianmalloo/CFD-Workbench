@@ -23,3 +23,8 @@ summary: >-
 - proposals: 13 (added 9 - merged 0 - superseded 0 - excluded/tainted 1)
 - highest-leverage: MINER-GRAMMAR-BLIND-SPOT: corpus miner returns 0 classes on 4,444-line defect-classes.md and template drops Export button quote (E2E-H)
 
+## drm-0002 - 2027-01-02 (Light + REM enriched)
+- window: last 30 days · 659 audit · 22 change · 5 mitigations · 79 markers · 394 classes (+71 unread) · 30 overnight agy runs
+- proposals: 14 (9 REM classes incl. Codex Edge Crashpad rem-9 + 2 upgraded deterministic controls + 2 repo-local marker harvests + 5 already-promoted mitigations deduplicated; excluded/tainted 0)
+- highest-leverage: HARN-SILENT-NONBLOCK: non-blocking and lifecycle hooks fail silently on Antigravity 1.6.7 while blocking-hook evals pass 10/10
+- accepted for ai-forward rev 127 plan: rem-1..rem-9, p8 (p9 merged into rem-3; p1..p5 already promoted in drm-0011; p6/p7 deferred to CFD-Workbench hygiene)

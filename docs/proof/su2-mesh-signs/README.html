@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Two signs of SU2 on the converted wing mesh</h1>
+<p><strong>No fault of our conversion was found, and both signs look harmless. The pass rule is not fully met: SU2 could not be run, because another solve held the solver lock.</strong> Everything below is computed offline from the mesh file, read in SU2&#x27;s source, or taken from the logs of <a href="../su2-wing-run/README.md">the first run</a>.</p>
+<p>The mesh is the product&#x27;s example wing: 4,921,918 nodes, 5,036,075 elements, SHA-256 <code>72209c4cd1847f1e6c484f9e12ddb0f513aa62d969df747f8a19a78f155db25e</code>. SU2 is 8.5.0, source pin <code>12eb826f049ef7f67df974dfcb44cf36ee07c0f8</code>.</p>
+<p><strong>Pass rule, fixed before the work:</strong> the offline absolute sum equals the one-rank value to printed precision, and the difference between ranks has a named cause.</p>
+<table><thead><tr><th>Check</th><th>Expected</th><th>Seen</th><th>Verdict</th></tr></thead><tbody><tr><td>A. <code>-nan</code> for the angle</td><td>A cosine a hair above 1 (harmless), or a normal of length zero (a fault)</td><td>787 of 14,865,440 edges have a cosine above 1, by at most 4.4e-16. No normal and no edge has length zero</td><td><strong>Harmless, by elimination.</strong> Not seen in SU2 itself</td></tr><tr><td>B. 0.35 % too much volume</td><td>Folded or warped outer cells</td><td><strong>No folded sub-volume in any element.</strong> Absolute sum 38.1860496, the same as the signed sum and the boundary&#x27;s volume</td><td><strong>Harmless.</strong> The expectation was wrong</td></tr><tr><td>C. The sum changes with the ranks</td><td>Copies at the rank borders</td><td>Each rank adds up its copies too: 97,164 copies on 6 ranks, 127,539 on 8</td><td><strong>Cause named.</strong> The size of the excess was not reproduced</td></tr><tr><td>Pass rule</td><td>Offline sum = one-rank value</td><td>No one-rank run exists</td><td><strong>Open</strong></td></tr></tbody></table>
+<h2>A. The -nan</h2>
+<p><code>ComputeMeshQualityStatistics</code> (<code>Common/src/geometry/CPhysicalGeometry.cpp</code>, line 7382) takes <code>acos</code> of the cosine between an edge and its dual normal, and does not cut the cosine at 1. These are the ways to a nan in that function:</p>
+<table><thead><tr><th>Way</th><th>On this mesh</th></tr></thead><tbody><tr><td>Normal of length zero</td><td>None. SU2 also replaces a zero normal and stops with an error on a zero area</td></tr><tr><td>Edge of length zero</td><td>None, the shortest is 3.1e-7 m</td></tr><tr><td>Cosine below -1</td><td>None, no cosine is 0 or below</td></tr><tr><td>Cosine above 1</td><td>787 edges</td></tr></tbody></table>
+<p>The first such edge is 4630873-4640548 at (-0.0862, 1.0716, -0.0320) m, outside the wing tip. Its cosine is 1 + 2.2e-16, its normal 2.6e-4 m², its length 5.0e-4 m. In exact arithmetic its cosine is 1 - 4.0e-32, so the excess is rounding.</p>
+<p>Small cases, offline: an upright box has no such edge, the same box turned has 140 of 862, the 75,716-node section has none. The box shows that no conversion is needed for the sign.</p>
+<p>The value goes to the printed table and, if asked for, to the output file. A search of the source finds no other reader. The table&#x27;s least and greatest angle are therefore worth nothing on this mesh.</p>
+<p><em>Not shown:</em> which nodes have the nan inside SU2. It adds in another order, so its set of edges can differ from these 787.</p>
+<h2>B. The volume</h2>
+<p>SU2 cuts each element into 12 to 24 pairs of tetrahedra and adds their absolute volumes, so a fold would count twice. <a href="signs.py">signs.py</a> does the same and keeps the sign.</p>
+<table><thead><tr><th>Element</th><th>Count</th><th>Volume (m³)</th><th>Folded</th></tr></thead><tbody><tr><td>Hexahedron (native)</td><td>4,779,268</td><td>38.1270949</td><td>0</td></tr><tr><td>Pyramid (piece of a split cell)</td><td>84,870</td><td>0.0295554</td><td>0</td></tr><tr><td>Tetrahedron (piece of a split cell)</td><td>170,263</td><td>0.0290680</td><td>0</td></tr><tr><td>Prism (native)</td><td>1,674</td><td>0.0003314</td><td>0</td></tr><tr><td><strong>Sum</strong></td><td><strong>5,036,075</strong></td><td><strong>38.1860496</strong></td><td><strong>0</strong></td></tr></tbody></table>
+<p>The boundary alone encloses 38.1860496 m³. &quot;Native&quot; and &quot;piece&quot; follow from the type: the mesher writes no pyramids or tetrahedra.</p>
+<p>The zero is not blindness: in a box with one node pushed through its neighbour the script finds 4 folded elements and an excess of 7.0e-5 m³, while the boundary volume stays the same.</p>
+<p>This corrects the sentence in the <a href="../su2-wing-run/README.md">first run&#x27;s note</a> that folded parts count twice here. It was marked Inferred there.</p>
+<h2>C. The ranks</h2>
+<ul><li><code>DistributeVolumeConnectivity</code> (line 702) sends an element to <strong>every</strong> rank that owns one of its nodes.</li><li><code>LoadVolumeElements</code> (line 2102) sets <code>nElem</code> to all of them, and prints their sum as &quot;interior elements including halo cells&quot;.</li><li><code>SetControlVolume</code> (line 6683) adds the volumes over <code>nElem</code> and then over the ranks. A shared element counts once for each holder.</li></ul>
+<table><thead><tr><th></th><th>6 ranks</th><th>8 ranks</th></tr></thead><tbody><tr><td>Elements with copies, from the log</td><td>5,133,239</td><td>5,163,614</td></tr><tr><td>Copies</td><td>97,164</td><td>127,539</td></tr><tr><td>Volume printed (m³)</td><td>38.3183</td><td>38.3164</td></tr><tr><td>Above the offline sum (m³)</td><td>0.1323</td><td>0.1304</td></tr><tr><td>For each copy (m³)</td><td>1.36e-6</td><td>1.02e-6</td></tr><tr><td>The sum if each copy had the mean volume (m³)</td><td>38.923</td><td>39.153</td></tr></tbody></table>
+<p><strong>The counts alone do not predict the excess.</strong> Eight ranks have more copies and less excess, and copies of mean size would give far more. The volume depends on which elements the borders cut, and the runs did not record that. The excess lies between what the smallest and the largest elements could give, which is a weak test. What carries the verdict is the source together with B: without folds, copies are the only term left in that sum.</p>
+<p><strong>No effect on the flow in our set-up, by reading the source:</strong> the sum is used in the compressible solver&#x27;s vorticity confinement and for coarse multigrid levels. Our runs are incompressible with <code>MGLEVEL= 0</code>. The volume of each owned node is complete and counts every element once.</p>
+<h2>Also found, for M3</h2>
+<ul><li><strong>The converter refused every coarse wing tried</strong>, 22 settings of the same mesher and the example wing, so no small</li></ul>
+<p>converted wing exists. 20 of them gave &quot;no conformal vertex fan: blocked_cells=…&quot;, with 28 to 220 cells: refinement 0.25, 0.3, 0.35, 0.4, 0.43, 0.45 and 0.5 with the product&#x27;s first layer; eight settings from 0.3 to 0.5 with a first layer of 7 to 50 µm; five with fewer coarsened columns (<code>CoarsenAbove</code> 1,920, 4,000, 10,000 and 30,000 at 0.4, and 10,000 at 0.45). Two without coarsened columns (0.35 and 0.4) gave &quot;SU2 type 12 orientation failed&quot;. It refuses cleanly and publishes nothing.</p>
+<ul><li><strong>Some edges near the tip lie almost in their dual face.</strong> The lowest cosine is 0.0017 (89.9° off) at edge 3384297-3395798, at</li></ul>
+<p>the tip plane, (-0.0014, 0.4500, -0.0129) m. That is no error in the file. What it does to SU2&#x27;s accuracy was not studied.</p>
+<h2>What is open</h2>
+<p>SU2 itself must confirm this once. One command does it, when the Coordinator has freed the solver lock (at most 8 ranks; about 31 GiB of memory, as in the first run; roughly 10 minutes, estimated from that run&#x27;s start-up times):</p>
+<pre><code class="language-bash">bash docs/proof/su2-mesh-signs/run.sh /var/tmp/cfdw-xs-r1/wing-pvki6whn /var/tmp/m3-signs wing:1 wing:6 wing:8</code></pre>
+<p>It passes when one rank prints 38.186, and when <code>signs.py measure wing.su2 --points …/ranks-1/points.csv …/ranks-6/points.csv …/ranks-8/points.csv</code> gives 38.3183 and 38.3164 from the ranks of the nodes and finds an edge of cosine 1 at every node without an angle. The partition must come out as in the first run for these two numbers; if it does not, compare with what the new run prints. <strong>run.sh has passed a syntax check only. It has never been run.</strong></p>
+<h2>Repeat it</h2>
+<p>Python 3.15, standard library only. The large mesh took three steps of 138 to 166 s, one process each.</p>
+<pre><code class="language-bash">s=docs/proof/su2-mesh-signs/signs.py
+python -B $s box box.su2; python -B $s box turned.su2 --turn; python -B $s box fold.su2 --fold
+python -B $s measure turned.su2
+for k in 0 1 2; do python -B $s part example.su2 $k 3 parts; done
+python -B $s together parts 6ranks=38.3183,5133239 8ranks=38.3164,5163614
+dotnet run -c Release --project docs/proof/su2-mesh-signs/small/Small.csproj -- example.foil structuredMeshDict polyMesh 960</code></pre>
+<p><code>parts</code> is an existing empty folder. The dictionary is the one of <code>cfd-run emit example</code>, with a line <code>refinement 0.4;</code> added.</p></main></body></html>
