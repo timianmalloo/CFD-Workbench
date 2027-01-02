@@ -8,11 +8,11 @@ from pathlib import Path
 TOOL = Path(__file__).resolve().parent.parent / "tools" / "check-event-subscribers.py"
 
 
-def run_tool(source):
+def run_tool(source, name="A.cs"):
     with tempfile.TemporaryDirectory() as root:
         src = Path(root) / "src"
         src.mkdir()
-        (src / "A.cs").write_text(source, encoding="utf-8")
+        (src / name).write_text(source, encoding="utf-8")
         done = subprocess.run([sys.executable, str(TOOL), root], capture_output=True, text=True)
         # the fixture has none of the allow-listed events, so their stale-entry lines are expected noise
         lines = [l for l in done.stdout.splitlines() if l.startswith("TEST-UNWIRED-EVENT") and "allow-list entry" not in l]
@@ -32,6 +32,10 @@ class CheckEventSubscribers(unittest.TestCase):
         code, out = run_tool("class A { public event System.Action Unwired; }\n")
         self.assertEqual(code, 1, out)
         self.assertIn("Unwired", out)
+
+    def test_a_file_name_with_capitals_is_read_on_each_system(self):
+        code, out = run_tool("class A { public event System.Action Unwired; }\n", "Signal.CS")
+        self.assertEqual(code, 1, out)
 
     def test_wired_event_passes_and_string_slashes_survive(self):
         code, out = run_tool(

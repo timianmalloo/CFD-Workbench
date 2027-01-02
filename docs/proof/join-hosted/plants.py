@@ -1,12 +1,12 @@
 """A fault in what each row of docs/coordination/join-hosted.json checks (Ruling 480 D1, condition 2): is the row red on it?
 
-  plants.py              in a clean checkout: plants each fault alone, runs the row's command, puts the file back. Exit 0 when each
-                         row was red by the words that belong to its fault, and when the last plant did what its line says.
+  plants.py              plants each fault alone, runs the row's command, puts the file back. Exit 0 when each row was red by the
+                         words that belong to its fault, and when the last plant did what its line says.
   plants.py <n>...       these alone
   plants.py named        runs each row while every program that the row does not name in `programs` only says so and fails: exit 0 when
                          each row is green, so no row starts a program that it does not name
-  plants.py apply <n>    leaves fault <n> in the checkout, for a hosted run that the join must refuse
 
+It works on HEAD, in a worktree of its own in the folder for temporary files, and takes that away. Open changes are not seen and not touched.
 The last plant is a join tool that is broken on Windows alone: its row is green on Linux, and red on Windows.
 """
 import json
@@ -14,9 +14,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[3]
+HOME = Path(__file__).resolve().parents[3]
+TREE = Path()   # a worktree of its own, made for one run; nothing is ever written or put back in an author's checkout
 JOIN_TOOL = "docs/ai-forward-pack/scripts/conductor-join.py"
 # word of the row's command, file, old text ("" = added at the end), new text, words of the red
 PLANTS = [
@@ -36,18 +38,18 @@ PLANTS = [
 
 def apply(plant):
     _, name, old, new, _ = plant
-    path = ROOT / name
+    path = TREE / name
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     assert not old or text.count(old) == 1, f"{name} holds the place of the fault {text.count(old)} times"
     path.write_text(text.replace(old, new) if old else text + new, encoding="utf-8", newline="\n")
 
 
 def git(*words):
-    return subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, encoding="utf-8", check=True).stdout
+    return subprocess.run(["git", "-C", str(TREE), *words], capture_output=True, encoding="utf-8", check=True).stdout
 
 
 def named(rows):
-    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(TREE / "tools"))
     import join_hosted
     files, wrong = git("ls-files", "-z", "--", "*.py", "*.sh", "tools/hooks").split(chr(0))[:-1], 0
     for row in rows:
@@ -55,11 +57,11 @@ def named(rows):
         for name in files:
             if name not in mine and not name.startswith("docs/proof/"):
                 said = f"a program that is not named was started: {name}"
-                shell = name.endswith(".sh") or "python" not in (ROOT / name).read_text(encoding="utf-8").partition(chr(10))[0] and not name.endswith(".py")
-                (ROOT / name).write_text(f"#!/usr/bin/env bash{chr(10)}echo {said!r}; exit 99{chr(10)}" if shell else f"#!/usr/bin/env python3{chr(10)}raise SystemExit({said!r}){chr(10)}", encoding="utf-8", newline=chr(10))
+                shell = name.endswith(".sh") or "python" not in (TREE / name).read_text(encoding="utf-8").partition(chr(10))[0] and not name.endswith(".py")
+                (TREE / name).write_text(f"#!/usr/bin/env bash{chr(10)}echo {said!r}; exit 99{chr(10)}" if shell else f"#!/usr/bin/env python3{chr(10)}raise SystemExit({said!r}){chr(10)}", encoding="utf-8", newline=chr(10))
         command = [sys.executable if part == "python3" else part for part in row["command"]]
         try:
-            done = subprocess.run(["bash", *command] if command[0].endswith(".sh") else command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
+            done = subprocess.run(["bash", *command] if command[0].endswith(".sh") else command, cwd=TREE, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
         finally:
             git("checkout", "-q", "--", ".")
         text = (done.stdout + done.stderr).splitlines()
@@ -71,11 +73,18 @@ def named(rows):
 
 
 def main(words):
-    if words[:1] == ["apply"]:
-        apply(PLANTS[int(words[1]) - 1])
-        return 0
-    assert not git("status", "--porcelain", "--", "src", "tools", "docs"), "the checkout has changes"
-    rows, wrong = json.loads((ROOT / "docs/coordination/join-hosted.json").read_text(encoding="utf-8"))["rows"], 0
+    global TREE
+    with tempfile.TemporaryDirectory(prefix="plants-", ignore_cleanup_errors=True) as folder:
+        TREE = Path(folder) / "tree"
+        subprocess.run(["git", "-C", str(HOME), "worktree", "add", "-q", "--detach", str(TREE), "HEAD"], check=True)
+        try:
+            return prove(words)
+        finally:
+            subprocess.run(["git", "-C", str(HOME), "worktree", "remove", "--force", str(TREE)], check=True)
+
+
+def prove(words):
+    rows, wrong = json.loads((TREE / "docs/coordination/join-hosted.json").read_text(encoding="utf-8"))["rows"], 0
     if words == ["named"]:
         return named(rows)
     chosen = [int(word) for word in words] or range(1, len(PLANTS) + 1)
@@ -89,7 +98,7 @@ def main(words):
         began = time.monotonic()
         apply(plant)
         try:
-            done = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
+            done = subprocess.run(command, cwd=TREE, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
         finally:
             git("checkout", "-q", "--", ".")
             git("clean", "-fdq", "--", "src", "docs/notes")

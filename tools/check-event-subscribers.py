@@ -49,7 +49,7 @@ def main(argv):
     if not src.is_dir():
         print("check-event-subscribers: no src/ under {0}".format(root), file=sys.stderr)
         return 2
-    text = {path: strip_comments(path.read_text(encoding="utf-8")) for path in sorted(src.rglob("*.cs"))}
+    text = {path: strip_comments(path.read_text(encoding="utf-8")) for path in sorted(src.rglob("*")) if path.suffix.lower() == ".cs"}   # *.cs would miss A.CS on Linux alone
     declared = {}
     for path, body in text.items():
         for number, line in enumerate(body.splitlines(), 1):

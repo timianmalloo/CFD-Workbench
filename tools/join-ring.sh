@@ -214,6 +214,7 @@ join_ring_wait_for_desktop() {  # repo
 join_ring_figures() { grep -E '^(FIGURES [A-Z]|MEASURE (free-drag|plan held-drag) )' "$1" | sed 's/; canvas .*//'; }
 join_ring_hosted_judge() { "$(bash tools/ensure-python.sh --check)" tools/check-hosted-run.py --run "$1"; }
 join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
+join_ring_build_desktop() { dotnet build tests/CfdWorkbench.Desktop.Tests -c Release -nologo -v q; }
 join_ring_laptop() { bash tools/laptop-checks.sh; }
 join_ring_remind() { bash tools/desktop-daily.sh --remind; }
 join_ring_desktop_owed() { "$(bash tools/ensure-python.sh --check)" tools/join_hosted.py --desktop-owed .; }
@@ -227,6 +228,18 @@ join_ring_desktop_whole() {
   grep '^FAIL ' "$log" | cut -c1-300
   echo "DESKTOP-WHOLE $(grep -c '^PASS ' "$log") passed, $(grep -c '^FAIL ' "$log") failed, exit $rc"
   [ "$rc" -eq 0 ] && grep -q '^PASS ' "$log" && ! grep -q '^FAIL ' "$log"
+}
+
+# command that builds it. The last daily Desktop run was red: no join passes before that harness is green here (Ruling 480).
+join_ring_desktop_debt() {
+  local owed=0
+  join_ring_desktop_owed || owed=$?
+  case "$owed" in
+    0) ;;
+    3) if ! "$1"; then echo "RING-RED build failed"; return 1; fi
+       if ! join_ring_desktop_whole; then echo "RING-RED the whole Desktop harness, which was red in the last daily run"; return 1; fi;;
+    *) echo "RING-RED the daily Desktop record cannot be read"; return 1;;
+  esac
 }
 
 # The rest of the 60 s of quiet before the timed checks.
@@ -254,19 +267,14 @@ join_ring_tell() {
 
 # run id, in the repo. The join that rests on a hosted run.
 join_ring_hosted() {
-  local owed told
+  local told
   if told=$(join_ring_hosted_judge "$1"); then printf '%s\n' "$told"; else printf '%s\n' "$told"; echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
   join_ring_tell "$1" "$told"   # judged: conductor-join.py puts it into the audit entry
   unset CFDW_JOIN_RUN
   if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
   join_ring_settle
   if ! join_ring_laptop; then echo "RING-RED a check of the laptop"; return 1; fi
-  owed=0; join_ring_desktop_owed || owed=$?
-  case "$owed" in
-    0) ;;
-    3) if ! join_ring_desktop_whole; then echo "RING-RED the whole Desktop harness, which was red in the last daily run"; return 1; fi;;
-    *) echo "RING-RED the daily Desktop record cannot be read"; return 1;;
-  esac
+  if ! join_ring_desktop_debt true; then return 1; fi   # it is built already
   echo "RING-GREEN on the hosted run $1 and the checks of the laptop"
 }
 
@@ -281,7 +289,12 @@ join_ring_main() {
     skip*) join_ring_forget "$root"
       # A documents join takes its checks by name too, so its audit entry names them; the run was judged by each of them.
       if [ -n "${CFDW_HOSTED_RUN:-}" ] && grep -q "^$(git -C "$root" rev-parse HEAD) $CFDW_HOSTED_RUN " "$root/.tmp-readiness/hosted-took.txt" 2>/dev/null; then (cd "$root" && join_ring_tell "$CFDW_HOSTED_RUN" "$(join_ring_hosted_judge "$CFDW_HOSTED_RUN")"); fi
-      echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
+      # Documents pass no red of the daily Desktop run either. Nothing is built and nobody waits when there is none.
+      if (cd "$root" && join_ring_desktop_owed > /dev/null); then echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0; fi
+      if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
+      cd "$root"; export CFD_REQUIRE_GPU=1; unset CFD_HOSTED_RUN CFDW_JOIN_RUN
+      if ! join_ring_desktop_debt join_ring_build_desktop; then return 1; fi
+      echo "RING-SKIPPED docs-only, after the whole Desktop harness that was owed: ${verdict#skip }"; return 0;;
   esac
   if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
   cd "$root"
@@ -510,7 +523,8 @@ join_ring_self_test() {
     join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
-    join_ring_desktop_owed() { case "${RED:-}" in owed|whole) return 3;; record) return 1;; esac; }
+    join_ring_build_desktop() { echo build-desktop >> "$said"; [ "$RED" != no-desktop ]; }
+    join_ring_desktop_owed() { case "${RED:-}" in owed|whole|no-desktop) return 3;; record) return 1;; esac; }
     join_ring_desktop_whole() { echo whole >> "$said"; [ "$RED" != whole ]; }
     join_ring_sleep() { echo "sleep $1" >> "$said"; }
     JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo \"tests gpu=[\${CFD_REQUIRE_GPU:-}] hosted=[\${CFD_HOSTED_RUN:-}]\" >> '$said'" \
@@ -529,7 +543,11 @@ a red check of the laptop|run x|77|laptop|1|remind judge 77 build sleep 60 lapto
 a last daily Desktop run that was red: the whole harness here too|run x|77|owed|0|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
 and when it is red here the join stops|run x|77|whole|1|remind judge 77 build sleep 60 laptop join=[] whole figures=[] run=[77]
 a daily record that cannot be read|run x|77|record|1|remind judge 77 build sleep 60 laptop join=[] figures=[] run=[77]
-a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]"
+a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]
+a docs-only join after a red daily Desktop run: the whole harness here|skip docs/a.md|77|owed|0|build-desktop whole figures=[] run=[]
+and when it is red here that join stops too|skip docs/a.md||whole|1|build-desktop whole figures=[] run=[]
+a docs-only join, and its build is red|skip docs/a.md||no-desktop|1|build-desktop figures=[] run=[]
+a docs-only join, and the daily record cannot be read|skip docs/a.md||record|1|figures=[] run=[]"
     # What the join took by name goes into its audit entry: of this commit and this run alone, each thing once.
     local head; git -C "$repo" symbolic-ref HEAD "$(git -C "$repo" for-each-ref --count=1 --format='%(refname)' refs/heads)"   # a branch of the planted histories
     head=$(git -C "$repo" rev-parse HEAD)
@@ -554,7 +572,7 @@ a time to come: the whole minute|$(($(date +%s) + 900))|sleep 60
 nobody said since when: no wait||"
   }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:17"
+  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:21"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)
