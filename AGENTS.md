@@ -19,8 +19,8 @@ the managed block below.
   `windows-11-arm` (ARM64) runners; its job `whole` proves that the parts were everything (`tools/ci_whole_run.py`). The timed
   checks and the real GPU stay on the laptop: `tests/laptop-checks.txt`, run by `tools/laptop-checks.sh`. A join may rest on a
   hosted run of the exact merge (`CFDW_HOSTED_RUN=<run id>`, judged by `tools/check-hosted-run.py`). Such a join also takes by name
-  what `docs/coordination/join-hosted.json` lists (`tools/join_hosted.py`). After the last join of a day, `tools/desktop-daily.sh` runs the whole
-  Desktop harness and that list on the laptop; without its record the next joins run everything here. CI also runs
+  what `docs/coordination/join-hosted.json` lists (`tools/join_hosted.py`). After the last join of a day the Coordinator runs `tools/desktop-daily.sh`: the whole
+  Desktop harness and that list, on the laptop; without its record the next joins run everything here. CI also runs
   `tools/check-docs.py` on Ubuntu for every push to main. `tools/readiness-ring.sh` is the local readiness ring run at
   every code join per `docs/coordination/join.json` (its `--self-test` runs on every join, here or in the hosted run); there is no
   test-count budget.
