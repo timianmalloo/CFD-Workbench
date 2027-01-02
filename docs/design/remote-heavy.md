@@ -54,7 +54,9 @@ Measured, `heavy/log.tsv`, 08:00 to 15:21 UTC (7.4 h), by the words of each comm
 
 **Does the suite pass on Linux?** Rule, written before the run: a check that is red on Linux and green on Windows is listed by name and goes to Windows only; when more than one in ten of a harness is red, that harness does not go to the Azure machine at all.
 
-Measured at ac0312834 on GitHub (Ubuntu 24.04, x64): the whole solution builds in 56 s. **Core: 1,255 passed, 42 failed (3 %)** in 655 s, nearly all because the store is admitted on Windows only (`DOC-UNSUPPORTED-PLATFORM`). So by the rule Core may go there, without those checks. **Analysis: no answer yet. Cli: not tried.** Both matter for part B alone, and are asked before it is built.
+Measured at ac0312834 on GitHub (Ubuntu 24.04, x64): the whole solution builds in 56 s. **Core: 1,255 passed, 42 failed (3 %)** in 655 s, mostly because the store is admitted on Windows only (`DOC-UNSUPPORTED-PLATFORM`). So by the rule Core may go there, without those checks. **Analysis: 795 passed, 121 failed (13 % of 916)** before its time of 38 minutes was over, so its end is not known. Most say that the platform is not supported, or want a Windows drive path. By the rule Analysis does not go to the Azure machine. **Cli: not tried**; it matters for part B alone.
+
+**So for an author Linux is the third choice:** ask it for single names, never for a whole harness, and read a red there beside the answer of x64. `--on linux` prints this with its numbers.
 
 **A Windows machine in Azure: not now.** F8as_v7 costs $0.914 an hour with its licence against $0.546 (Read, public price list, West US 3); F16as_v7 $1.829 against $1.093. Our machine program, its two ends and its closed network are written for Linux. GitHub's Windows machines do the same for nothing. Reopens: a week in which more than 300 waited minutes remain that only Windows could take.
 
@@ -63,14 +65,28 @@ Measured at ac0312834 on GitHub (Ubuntu 24.04, x64): the whole solution builds i
 ### A. GitHub (`tools/focus.py`, `.github/workflows/focus.yml`; built)
 
 - **Asked:** `focus.py send --on x64,arm64 Core:Name_ Desktop:--studio-desktop:Name_ py:test_x build`. Each item must match one allow-list whole, here and again on the runner. The runner reads the request from a file in the commit; no text of it reaches a shell. The caller brings its own workflow file, so an older branch needs nothing merged.
-- **Published:** the last commit's files as **one** commit on top of `origin/main`. So no message and no older version of a file goes public. The session logs stay as `origin/main` has them; `.tmp-cfd` is ignored by git. Open changes are refused, or left out by name.
+- **Published:** the last commit's files as **one** commit on top of the `origin/main` of this moment: the tool fetches it first, and sends nothing when it cannot. So no message and no older version of a file goes public. The session logs are those of that `origin/main`; `.tmp-cfd` is ignored by git. Open changes are refused, or left out by name.
+- **A branch that is behind main** is checked as it is: its own files, without what main has since then. The tool says by how many commits. Such an answer does not show that the branch works beside the new main; for that, merge main first. Merge it too when the reader refuses an old picture or an old line that main has changed since.
 - **Never, by history:** a branch that holds the first private commit of one of three histories is refused under any name: the Azure tool, the first Azure and foil import specs, the measuring code of FR-037 (`NEVER_COMMITS`).
 - **Never, by path:** a squash or a cherry-pick hides the history, and not the path. So files of the Azure tool, its client, its tests and notes, and of `fr037-pause` are refused while `origin/main` does not hold them (`NEVER_PATHS`). Both rules stand in `check-push-range.py`, so the pre-push hook of every worktree has them too. Tried on all local branches: the ten that hold such files or histories are refused, no other one.
+- **The release file is logged:** each push that uses a line of `cfd-may-leave` is written to `cfd-may-leave.log` beside it (time, ref, commit). When that cannot be written, nothing goes.
 - **Who judges:** only the copy in the primary checkout sends. A branch is data: its own `focus.py` and its own reader never run here. The tool starts the reader itself and needs its clear yes; without it nothing goes, hook or no hook. A line of `push-range-allow.txt` counts only when `origin/main` holds it.
 - **What stays open:** a private text that no rule knows would be public, and **stays so after the branch is deleted**: GitHub keeps the commit under its id. An author reads what the tool says it leaves out, and sends nothing that may not be read by everybody.
 - **Rights:** the workflow may only read; the checkout keeps no credential; no secret is named in it.
-- **Back:** lines and logs in `.tmp-cfd/focus/<mark>/<machine>/`. Green needs a check that **passed** for each asked name; a skipped or missing one is red. The answer is believed only for this commit and this request. Every branch is deleted at the end, a run still going is cancelled. A branch that could not be deleted is named.
-- **A hang:** 38 minutes for all items, 45 for the job. No answer is exit 3, never green.
+- **Back:** lines and logs in `.tmp-cfd/focus/<mark>/<machine>/`, and one exit for the call:
+
+| Exit | Means |
+|---|---|
+| 0 | every asked name has a check that passed, on every machine, and nothing that begins so was skipped |
+| 1 | red: a check failed, an asked name has no passed check, a harness did not reach its end, every test of a Python suite was skipped, or the answer is not of this call |
+| 2 | refused here, nothing was sent |
+| 3 | no answer came: no run, or a run without its result |
+| 4 | nothing is red, but the checks told as `skipped here: <name>` did not run there. Live and timed checks are always skipped there, so a whole harness ends with 4 |
+
+- **The end of a harness is proven** by its closing line (`RESULT`, for the Desktop `SPLIT-PARTS`); Core also counts what its filter selected. The Cli harness had no such line and has one now, so a branch without it merges main before it asks for `Cli`.
+- **The answer is bound:** workflow file, run, attempt, commit, mark of the call, request, branch and machine all have to fit. The laptop judges the logs again itself; when its word, the machine's word and the conclusion of the run differ, the answer is red.
+- **Cleaning up:** a call writes down its branches and their commit before it pushes. A branch is deleted only when it has that name **and** stands at that commit; GitHub compares both in the same step. A name that is already there refuses the push. The commit holds the mark of its call, so no two calls share one. After a hard kill the next `send`, or `focus.py tidy`, deletes what the killed call left; a call that still runs holds a lock on its record and is left alone. Branches of another computer are named and not touched. A run still going is cancelled.
+- **A hang:** 38 minutes for all items, 45 for the job. A harness that is stopped is red; a run without its result is exit 3.
 
 ### B. Azure (not built)
 
@@ -128,5 +144,5 @@ The trial of 2 January: x64 and ARM64 green in 186 s with Core, Desktop and Pyth
 ## 8. Ruled, and still open
 
 - **Ruled** (480, 481): authors may send after the word of the Security lens; one group for a day; $7 a day; off and wiped by 22:30; a steps group beside a solve; the gate of 300 minutes.
-- **Open, Security:** whether A's blocks are closed; GO or not on B; whether Azure itself may delete a steps group (4).
+- **Open, Security:** whether the mend of the four points of the second reader (2 January: false greens, the binding, the cleaning, the parent) stands; GO or not on B; whether Azure itself may delete a steps group (4).
 - **Open, the Coordinator: the hook now refuses the Azure tool's files on every push.** Three branches on GitHub (`rehearsal/az-machine-*`) hold such files already. A wanted rehearsal of them, or the join of that branch, needs a decision: for one ref a line with its full name in `<git common dir>/cfd-may-leave`; for good the join itself takes the paths out of `NEVER_PATHS`.

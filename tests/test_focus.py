@@ -55,26 +55,75 @@ class WhatMayBeAsked(unittest.TestCase):
 
 class WhenAnItemIsGreen(unittest.TestCase):
     def test_an_exit_of_zero_proves_nothing(self):
-        rows = (("Core:A_", "PASS A_1\n", 0, True), ("Core:A_", "PASS A_1\n", 1, False), ("Core:A_", "PASS A_1\nFAIL A_2 x\n", 0, False),
-                ("Core:A_,B_", "PASS A_1\n", 0, False), ("Core:A_,B_", "PASS A_1\nSKIP B_1 laptop-only\n", 0, False), ("Core", "", 0, False),
-                ("Core", "PASS A\nSKIP B x\n", 0, True), ("build", "", 0, True), ("build", "x.cs(1,2): error CS1002: ; expected", 1, False),
-                ("py:test_x", "Ran 3 tests in 1s\n\nOK", 0, True), ("py:test_x", "Ran 0 tests in 0s", 0, False), ("py:test_x", "Ran 3 tests in 1s", 1, False))
-        for item, text, code, green in rows:
-            said, lines = focus.judge(item, text, code)
-            self.assertEqual(said, green, (item, text, code))
-            self.assertEqual(any(line.startswith("FAIL ") for line in lines), not green, (item, text, code))
+        end = "RESULT failures=0\n"
 
-    def test_an_answer_of_another_request_is_red(self):
+        def core(body, names="A_", ran=1):
+            return f"{body}{end}SUBSET CFD_TEST_ONLY={names} ran={ran} skipped=9\n"
+
+        desktop = "SPLIT-PARTS process_start_ms=1 avalonia_ms=1 fixture_ms=1 checks_ms=1\n"
+        suite = "test_a (m.T.test_a) ... ok\ntest_b (m.T.test_b)\nIts words. ... skipped 'why'\n"
+        rows = (("Core:A_", core("PASS A_1\n"), 0, "green"), ("Core:A_", core("PASS A_1\n"), 1, "red"), ("Core:A_", core("PASS A_1\nFAIL A_2 x\n", ran=2), 0, "red"),
+                ("Core:A_,B_", core("PASS A_1\n", "A_,B_"), 0, "red"),
+                # another name with the same first letter is no answer
+                ("Core:Ab_", core("PASS A_1\n", "Ab_"), 0, "red"), ("Core:Ab_", core("PASS Ab_1\n", "Ab_"), 0, "green"),
+                # a skipped check beside a passing one; one that was not asked for changes nothing
+                ("Core:A_", core("PASS A_1\nSKIP A_2 live-only\n"), 0, "skipped"), ("Core:A_", core("PASS A_1\nSKIP B_2 live-only\n"), 0, "green"),
+                ("Core:A_,B_", core("PASS A_1\nSKIP B_1 laptop-only\n", "A_,B_"), 0, "red"),
+                ("Desktop:--uia-probe:Uia_Rail", "PASS Uia_Rail_1\nSKIP Uia_ windows-only\n" + desktop, 0, "skipped"),
+                ("Desktop:--x-y:A_", "PASS A_1\nCOST A_1 2.0\nREADINESS-MISS frame value_ms=40\nCOST A_2 2.0\n" + desktop, 0, "skipped"),
+                ("Desktop:--x-y:A_", "PASS A_1\nCOST A_1 2.0\nCOST A_layer_toggle 2.0\n" + desktop, 0, "green"),   # a measured time and no check
+                # an exit of 0 before the end
+                ("Core:A_", "PASS A_1\n", 0, "red"), ("Core:A_", "PASS A_1\n" + end, 0, "red"), ("Core:A_", core("PASS A_1\n", ran=2), 0, "red"),
+                ("Core:A_", core("PASS A_1\n", "A_,B_"), 0, "red"), ("Core", end + "PASS A\n", 0, "red"), ("Core", "PASS A\nRESULT failures=2\n", 0, "red"),
+                ("Analysis:A_", "PASS A_1\n", 0, "red"), ("Analysis:A_", "PASS A_1\n" + end, 0, "green"), ("Cli", "PASS A\n", 0, "red"), ("Cli", "PASS A\nRESULT exit=0\n", 0, "green"),
+                ("Desktop:--x-y:A_", "PASS A_1\n", 0, "red"), ("Desktop:--x-y:A_", "PASS A_1\n" + desktop, 0, "green"),
+                ("Desktop:--x-y", "PASS SettleWait_SourceScan_Input--x-y\n" + desktop, 0, "red"),
+                ("Core", "", 0, "red"), ("Core", "PASS A\nSKIP B x\n" + end, 0, "skipped"), ("Core", "PASS A\n" + end, 124, "red"),
+                ("build", "", 0, "green"), ("build", "x.cs(1,2): error CS1002: ; expected", 1, "red"), ("build", "x.cs(1,2): error CS1002: ; expected", 0, "red"),
+                ("py:test_x", "Ran 3 tests in 1s\n\nOK\n", 0, "green"), ("py:test_x", "Ran 0 tests in 0s\n\nOK\n", 0, "red"), ("py:test_x", "Ran 3 tests in 1s\n\nFAILED (errors=1)\n", 1, "red"),
+                ("py:test_x", "Ran 3 tests in 1s\n", 0, "red"), ("py:test_x", "test_a (m.T.test_a) ... ok\n", 0, "red"),
+                ("py:test_x", "Ran 3 tests in 1s\n\nOK (skipped=3)\n", 0, "red"), ("py:test_x", suite + "Ran 2 tests in 1s\n\nOK (skipped=1)\n", 0, "skipped"))
+        for item, text, code, expected in rows:
+            state, lines = focus.judge(item, text, code)
+            self.assertEqual(state, expected, (item, text, code, lines))
+            self.assertEqual(any(line.startswith("FAIL ") for line in lines), expected == "red", (item, text, code, lines))
+            self.assertTrue(expected != "skipped" or any(line.startswith("skipped here: ") for line in lines), (item, lines))
+        self.assertIn("skipped here: test_b (m.T.test_b) 'why'", lines)   # of the last row
+        self.assertEqual(focus.worst(["green", "skipped", "none", "red"]), "red")
+        self.assertEqual([focus.EXITS[focus.worst(states)] for states in (["green"], ["green", "skipped"], ["skipped", "none"], ["none", "red"])], [0, 4, 3, 1])
+
+    def test_the_closing_lines_are_those_of_the_harnesses(self):
+        for project, file, words in (("Core", "IdentityTests.cs", 'WriteLine($"RESULT failures={failures}")'), ("Core", "IdentityTests.cs", "SUBSET CFD_TEST_ONLY={string.Join(',', only)} ran={selected} "),
+                                     ("Analysis", "AnalysisChecks.cs", 'WriteLine($"RESULT failures={failures}")'), ("Cli", "Program.cs", 'WriteLine("RESULT exit=" + exit)'),
+                                     ("Desktop", "WorkbenchTests.cs", 'SPLIT-PARTS process_start_ms={mainEntryMs} ')):
+            self.assertIn(words, (ROOT / f"tests/CfdWorkbench.{project}.Tests" / file).read_text(encoding="utf-8"), project)
+
+    def test_the_answer_is_bound(self):
+        bound = {"workflow": focus.WORKFLOW, "run": "7", "attempt": "1", "commit": "c", "mark": "m", "asked": ["Analysis:A_"], "machine": "x64", "branch": "b"}
+        log = "PASS A_1\nRESULT failures=0\n"
+        one = {"item": "Analysis:A_", "state": "green", "exit": 0, "seconds": 1, "log": "a-0.log", "lines": ["PASS A_1"]}
+
+        def state(said=None, item=None, text=log, conclusion="success"):
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "a-0.log").write_text(text)
+                (Path(folder) / "result.json").write_text(json.dumps(bound | {"state": "green", "results": [one | (item or {})]} | (said or {})))
+                return focus.answer(Path(folder), bound, conclusion)[0]
+
+        self.assertEqual(state(), "green")
+        for name in bound:
+            self.assertEqual(state({name: ["Cli"] if name == "asked" else "2"}), "red", name)
+        for conclusion in ("failure", "cancelled", "timed_out", "None"):
+            self.assertEqual(state(conclusion=conclusion), "red", conclusion)
+        self.assertEqual(state(item={"exit": 1}), "red")
+        self.assertEqual(state(item={"lines": ["PASS A_1", "FAIL A_2 x"]}), "red")
+        self.assertEqual(state(text="PASS A_1\nFAIL A_2 x\nRESULT failures=0\n"), "red")
+        self.assertEqual(state(text="PASS A_1\n"), "red")
+        self.assertEqual(state({"results": []}), "red")
+        self.assertEqual(state(item={"state": "skipped"}), "red")   # the word of the machine and its log differ
+        self.assertEqual(state(item={"log": "../result.json"}), "none")
+        self.assertEqual(state({"state": "skipped"}, {"state": "skipped"}, "PASS A_1\nSKIP A_2 live\nRESULT failures=0\n", "failure"), "skipped")
         with tempfile.TemporaryDirectory() as folder:
-            result = {"commit": "c", "asked": ["Core"], "results": [{"item": "Core", "green": True, "lines": ["PASS A"]}]}
-            at = Path(folder) / "result.json"
-            self.assertFalse(focus.answer(Path(folder), "c", ["Core"])[0])
-            at.write_text(json.dumps(result))
-            self.assertEqual(focus.answer(Path(folder), "c", ["Core"]), (True, ["PASS A"]))
-            self.assertFalse(focus.answer(Path(folder), "d", ["Core"])[0])
-            self.assertFalse(focus.answer(Path(folder), "c", ["Cli"])[0])
-            at.write_text(json.dumps(result | {"results": []}))
-            self.assertFalse(focus.answer(Path(folder), "c", ["Core"])[0])
+            self.assertEqual(focus.answer(Path(folder), bound, "success")[0], "none")
 
 
 class TheRunner(unittest.TestCase):
@@ -88,15 +137,18 @@ class TheRunner(unittest.TestCase):
             (root / "tests").mkdir()
             (root / ".github").mkdir()
             (root / "tests/test_one.py").write_text("import os, unittest\nclass T(unittest.TestCase):\n def test_a(self): self.assertNotIn('CFD_X', os.environ)\n")
-            (root / focus.REQUEST).write_text('{"items": ["py:test_one"]}')
+            (root / focus.REQUEST).write_text('{"items": ["py:test_one"], "mark": "m"}')
             here = os.getcwd()
             try:
                 os.chdir(root)   # the runner starts in the repository
-                with mock.patch.dict(os.environ, {"CFD_X": "1", "GITHUB_SHA": "c"}), contextlib.redirect_stdout(io.StringIO()):
+                runner = {"CFD_X": "1", "GITHUB_SHA": "c", "GITHUB_REF_NAME": "b", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "2", "RUNNER_OS": "Windows", "RUNNER_ARCH": "ARM64",
+                          "GITHUB_WORKFLOW_REF": "some/thing/.github/workflows/focus.yml@refs/heads/b"}
+                with mock.patch.dict(os.environ, runner), contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(focus.run(root / "out", root), 0)
             finally:
                 os.chdir(here)
-            self.assertEqual(focus.answer(root / "out", "c", ["py:test_one"])[0], True)
+            bound = {"workflow": focus.WORKFLOW, "run": "7", "attempt": "2", "commit": "c", "mark": "m", "asked": ["py:test_one"], "machine": "arm64", "branch": "b"}
+            self.assertEqual(focus.answer(root / "out", bound, "success")[0], "green")
 
 
 class WhatIsPublished(unittest.TestCase):
@@ -120,6 +172,10 @@ class WhatIsPublished(unittest.TestCase):
             shutil.copyfile(ROOT / name, name)
         self.base = self.commit({"src/a.cs": "1", ".agents/log/old.jsonl": "old", focus_allow: "# the list\n", ".gitignore": "__pycache__/\n.tmp-cfd/\n"}, "base")
         git("remote", "add", "origin", "https://github.com/some/thing.git")
+        self.github = Path(self.folder.name).resolve() / "github.git"   # what is pushed goes here; only gh is played
+        git("init", "-q", "--bare", "-b", "main", str(self.github))
+        git("remote", "set-url", "--push", "origin", str(self.github))
+        git("push", "-q", "origin", "main")
         git("update-ref", "refs/remotes/origin/main", self.base)
         git("worktree", "add", "-q", "-b", "track", str(self.author))
         os.chdir(self.author)
@@ -135,7 +191,7 @@ class WhatIsPublished(unittest.TestCase):
 
     def made(self, committed=False):
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            commit = self.focus.one_commit(["Core:Ab_"], committed)
+            commit = self.focus.one_commit(["Core:Ab_"], committed, "m")
         self.said = said.getvalue()
         return commit
 
@@ -152,7 +208,7 @@ class WhatIsPublished(unittest.TestCase):
         self.assertEqual(git("show", f"{made}:src/a.cs"), "2")
         self.assertEqual(git("show", f"{made}:.agents/log/old.jsonl"), "old")
         self.assertEqual(git("ls-tree", "-r", "--name-only", made, ".agents"), ".agents/log/old.jsonl")
-        self.assertEqual(json.loads(git("show", f"{made}:{focus.REQUEST}")), {"items": ["Core:Ab_"]})
+        self.assertEqual(json.loads(git("show", f"{made}:{focus.REQUEST}")), {"items": ["Core:Ab_"], "mark": "m"})
         self.assertIn("rehearsal/focus-*", git("show", f"{made}:{focus.WORKFLOW}"))
         message = git("show", "-s", "--format=%B", made)
         self.assertIn("Pictures-seen: me", message)
@@ -230,47 +286,168 @@ class WhatIsPublished(unittest.TestCase):
             self.assertEqual(self.focus.main(["send", "--dry", "build"]), 0)
         self.assertIn("only the copy of the primary checkout sends", said.getvalue())
 
-    def whole(self, green=True, push_fails=False, lost=False):
-        """send() against a stand-in for git push and gh."""
-        calls, real = [], self.focus.tell
-        sent = []
+    def test_the_parent_is_main_of_now_for_a_branch_that_is_behind(self):
+        self.commit({"src/b.cs": "mine", ".agents/log/mine.jsonl": "x"}, "the track")
+        os.chdir(self.primary)
+        now = self.commit({"src/c.cs": "new on main", ".agents/log/old.jsonl": "main now"}, "main goes on")
+        git("push", "-q", "origin", "main")
+        git("update-ref", "refs/remotes/origin/main", self.base)   # this computer has not seen it yet
+        os.chdir(self.author)
+        code, said, _ = self.whole()
+        self.assertEqual(code, 0, said)
+        self.assertIn("1 commit(s) behind origin/main", said)
+        self.assertEqual(git("rev-parse", self.sent + "^"), now)
+        self.assertEqual(git("show", f"{self.sent}:.agents/log/old.jsonl"), "main now")
+        self.assertEqual(git("ls-tree", "-r", "--name-only", self.sent, "src", ".agents").splitlines(), [".agents/log/old.jsonl", "src/a.cs", "src/b.cs"])   # its own files, as they are
+
+    def whole(self, item="Core:Ab_", push_fails=False, lost=(), before=None, change=None, log=None, hold=None, reader=False):
+        """send() with a real push to a bare repository; only GitHub's runs are played, each machine with a run of its own.
+
+        The reader of the push range takes seconds, and has its tests above: one whole way goes with it, the others without."""
+        calls, real, self.sent = [], self.focus.tell, None
+        numbers = {"x64": 70, "arm64": 71}
+        text = log or "PASS Ab_1\nRESULT failures=0\nSUBSET CFD_TEST_ONLY=Ab_ ran=1 skipped=3\n"
 
         def stand_in(*words, **options):
             calls.append(words)
             if words[:2] == ("git", "push"):
                 if push_fails:
                     raise RuntimeError("git push: PUSH-RANGE refused")
-                sent.append(words[4].split(":")[0])
+                self.sent, self.refs = words[-1].split(":")[0], [word.split(":")[1] for word in words if ":refs/heads/" in word]
+                if before:
+                    before(self.refs)
+                real(*words, **options)
+                if hold:
+                    hold()
                 return ""
-            if words[:3] == ("gh", "run", "list"):
-                return json.dumps([{"databaseId": 7, "status": "completed"}])
+            if words[:2] == ("gh", "api"):
+                branch = words[2].split("branch=")[1].split("&")[0]
+                machine = branch.split("-")[1]
+                run = {"id": numbers[machine], "run_attempt": 1, "status": "completed", "conclusion": self.conclusion, "path": focus.WORKFLOW, "head_branch": branch, "head_sha": self.sent, "event": "push"}
+                other = run | {"id": 99, "path": ".github/workflows/tests.yml", "conclusion": "success"}   # a newer run of another workflow
+                return json.dumps({"workflow_runs": [other, run]})
             if words[:3] == ("gh", "run", "download"):
-                if lost:
+                machine = {str(number): name for name, number in numbers.items()}[words[3]]
+                if machine in lost:
                     raise RuntimeError("gh run download: exit 1")
-                Path(words[-1]).mkdir(parents=True)
-                line = "PASS A_1" if green else "FAIL A_1 x"
-                (Path(words[-1]) / "result.json").write_text(json.dumps({"commit": sent[0], "asked": ["Core:Ab_"], "results": [{"item": "Core:Ab_", "green": green, "lines": [line]}]}))
+                folder = Path(words[-1])
+                folder.mkdir(parents=True)
+                (folder / "a-0.log").write_text(text)
+                state, lines = focus.judge(item, text, 0)
+                branch = next(ref for ref in self.refs if f"focus-{machine}-" in ref).removeprefix("refs/heads/")
+                result = {"workflow": focus.WORKFLOW, "run": words[3], "attempt": "1", "commit": self.sent, "mark": branch.split("-", 2)[2], "asked": [item], "machine": machine, "branch": branch,
+                          "state": state, "results": [{"item": item, "state": state, "exit": 0, "seconds": 1, "log": "a-0.log", "lines": lines}]}
+                (folder / "result.json").write_text(json.dumps(result | (change(machine) if change else {})))
                 return ""
             return "" if words[0] == "gh" else real(*words, **options)
 
-        with mock.patch.object(self.focus, "tell", stand_in), mock.patch.object(self.focus, "POLL_S", 0), contextlib.redirect_stdout(io.StringIO()) as said:
-            code = self.focus.main(["send", "Core:Ab_"])
+        self.conclusion = "success" if focus.judge(item, text, 0)[0] == "green" else "failure"
+        judge = self.focus.read_first if reader else lambda *words: None
+        with mock.patch.object(self.focus, "read_first", judge), mock.patch.object(self.focus, "tell", stand_in), mock.patch.object(self.focus, "POLL_S", 0), contextlib.redirect_stdout(io.StringIO()) as said:
+            try:
+                code = self.focus.main(["send", item])
+            except KeyboardInterrupt:
+                code = None
         return code, said.getvalue(), calls
 
+    def standing(self):
+        return [line.split("refs/heads/")[1] for line in git("ls-remote", "--heads", str(self.github)).splitlines() if not line.endswith("/main")]
+
+    def records(self):
+        return list((self.primary / ".tmp-cfd/focus-open").glob("*.json"))
+
     def test_the_way_there_and_back(self):
-        code, said, calls = self.whole()
+        code, said, calls = self.whole(reader=True)
         self.assertEqual(code, 0, said)
-        self.assertEqual(said.count("PASS A_1"), 2)
-        self.assertEqual(sum("DELETE" in words for words in calls), 2)   # a branch for each machine, and each is deleted
+        self.assertEqual(said.count("-- Core:Ab_: green\nPASS Ab_1"), 2)
+        self.assertEqual(len(self.refs), 2)   # a branch for each machine, and each is deleted
+        self.assertEqual((self.standing(), self.records()), ([], []))
+        self.assertEqual({words[3] for words in calls if words[:3] == ("gh", "run", "download")}, {"70", "71"})
         self.assertNotIn("--no-verify", [word for words in calls for word in words])
         self.assertEqual(len((self.primary / ".tmp-cfd/heavy/focus.tsv").read_text().splitlines()), 1)
 
     def test_a_red_a_lost_and_a_refused_one_are_not_green(self):
-        self.assertEqual(self.whole(green=False)[0], 1)
-        self.assertEqual(self.whole(lost=True)[0], 1)
-        code, said, calls = self.whole(push_fails=True)
+        count = "RESULT failures=0\nSUBSET CFD_TEST_ONLY=Ab_ ran=1 skipped=3\n"
+        self.assertEqual(self.whole(log="FAIL Ab_1 x\n" + count)[0], 1)
+        code, said, _ = self.whole(log="PASS Ab_1\nSKIP Ab_2 live-only\n" + count)
+        self.assertEqual(code, 4)
+        self.assertIn("skipped here: Ab_2 live-only", said)
+        self.assertEqual(self.whole(lost=("arm64",))[0], 3)
+        self.assertEqual(self.whole(change=lambda machine: {"run": "71"})[0], 1)   # x64 shows the answer of the ARM64 run
+        code, said, _ = self.whole(push_fails=True)
         self.assertEqual(code, 3)
         self.assertIn("PUSH-RANGE refused", said)
+        self.assertEqual((self.standing(), self.records()), ([], []))
+
+    def test_a_branch_of_another_call_is_never_deleted(self):
+        def taken(refs):
+            git("push", "-q", str(self.github), f"{self.base}:{refs[0]}")   # somebody else has the name already
+        code, said, _ = self.whole(before=taken)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.standing(), [self.refs[0].removeprefix("refs/heads/")])   # theirs stands, and none of ours came
+        self.assertIn("left alone", said)
+        made = [self.made(), self.focus.one_commit(["Core:Ab_"], True, "n")]
+        self.assertNotEqual(*made)   # the mark is in the commit
+
+    def test_a_branch_moved_by_another_hand_stands(self):
+        def moved():
+            git("push", "-q", "-f", str(self.github), f"{self.base}:{self.refs[0]}")
+        self.whole(hold=moved)
+        self.assertEqual(self.standing(), [self.refs[0].removeprefix("refs/heads/")])
+
+    def test_the_next_call_cleans_up_after_a_killed_one(self):
+        script = Path(self.folder.name) / "killed.py"
+        script.write_text("import importlib.util, os, sys\n"
+                          f"spec = importlib.util.spec_from_file_location('focus', {str(self.primary / 'tools/focus.py')!r})\n"
+                          "focus = importlib.util.module_from_spec(spec); spec.loader.exec_module(focus)\n"
+                          "focus.POLL_S = 0\n"
+                          "focus.look = lambda *words: os._exit(9)\n"   # as a hard kill: nothing of the call runs any more
+                          "focus.main(['send', 'Core:Ab_'])\n", encoding="utf-8")
+        self.assertEqual(subprocess.run([sys.executable, str(script)], capture_output=True).returncode, 9)
+        left = self.standing()
+        self.assertEqual((len(left), len(self.records())), (2, 1))
+        git("push", "-q", str(self.github), f"{self.base}:refs/heads/rehearsal/focus-x64-20270101T000000-{'0' * 16}")   # of another computer: no record here
+
+        def alive():   # a call that runs at this moment keeps its branches, whoever tidies
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(self.focus.tidy("some/thing"))
+            self.assertEqual(len(self.standing()), 3)
+        code, said, _ = self.whole(hold=alive)
+        self.assertEqual(code, 0, said)
+        self.assertIn("a call was killed", said)
+        self.assertEqual((self.standing(), self.records()), ([f"rehearsal/focus-x64-20270101T000000-{'0' * 16}"], []))
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(self.focus.main(["tidy"]), 0)
+        self.assertIn("of another computer: rehearsal/focus-x64-20270101", said.getvalue())
+        self.assertEqual(len(self.standing()), 1)
+
+    def test_a_record_that_names_another_branch_deletes_nothing(self):
+        git("push", "-q", str(self.github), f"{self.base}:refs/heads/theirs")
+        (self.primary / ".tmp-cfd/focus-open").mkdir(parents=True)
+        (self.primary / ".tmp-cfd/focus-open/x.json").write_text(json.dumps({"branches": ["theirs"], "commit": self.base}))
+        self.focus.tidy("some/thing")
+        self.assertEqual(self.standing(), ["theirs"])
+
+    def test_linux_says_what_it_shows_less(self):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(self.focus.main(["send", "--dry", "--on", "linux", "build"]), 0)
+        self.assertIn("Core 42 of 1,297 checks, Analysis 121 of 916", said.getvalue())
+
+    def test_each_use_of_the_release_is_logged(self):
+        reader = load(self.primary / "tools/check-push-range.py", "reader_of_the_primary")
+        tip = self.commit({"tools/azure/machine.py": "x"}, "all in one")
+        line = [f"refs/heads/track {tip} refs/heads/track {'0' * 40}"]
+        log = self.primary / ".git/cfd-may-leave.log"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(reader.hook(self.author, str(self.github), line), 1)
+            self.assertFalse(log.exists())
+            (self.primary / ".git/cfd-may-leave").write_text("refs/heads/track\n")
+            self.assertEqual(reader.hook(self.author, str(self.github), line), 0)
+            self.assertEqual([row.split("\t")[1:] for row in log.read_text().splitlines()], [["refs/heads/track", tip]])
+            log.unlink()
+            log.mkdir()   # no trace, no release
+            with self.assertRaises(reader.NotChecked):
+                reader.hook(self.author, str(self.github), line)
 
 
 if __name__ == "__main__":

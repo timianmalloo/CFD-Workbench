@@ -19,7 +19,8 @@ What it refuses (it prints the class and the place, NEVER the text: a CI log is 
   * a range that holds a commit of REPLACED_ROOTS (history that a rewrite replaced); a tag on a file or a folder;
   * a range that holds a commit of NEVER_COMMITS, or a file at one of NEVER_PATHS that origin/main does not hold: a squash or a cherry-pick
     hides the history, and not the path. A file may go out once it is decided: its path leaves the list by a join, or the full name of the
-    ref stands on a line of <git common dir>/cfd-may-leave (it cannot enter git; only the paths are let go by it, never a commit).
+    ref stands on a line of <git common dir>/cfd-may-leave (it cannot enter git; only the paths are let go by it, never a commit). Each
+    push that uses such a line is written to cfd-may-leave.log beside it, before it goes; when that cannot be written, nothing goes.
 
 A false red (an account name that is a common word) and a decided case get an entry in tools/push-range-allow.txt of the pushed tip.
 Six columns with a tab between: kind, uses, class, place, id, reason. An entry holds for one class at one place and no other:
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 import bz2
 import collections
+import datetime
 import getpass
 import gzip
 import hashlib
@@ -523,6 +525,16 @@ def may_leave(repo, ref: str) -> bool:
     return listed.is_file() and ref in listed.read_text(encoding="utf-8").splitlines()
 
 
+def log_release(repo, ref: str, sha: str) -> None:
+    """One line for each use of the release: when, which ref, which commit. Without its trace there is no release."""
+    log = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").decode("utf-8").strip()) / (MAY_LEAVE + ".log")
+    try:
+        with log.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(f"{datetime.datetime.now(datetime.UTC):%Y-%m-%dT%H:%M:%SZ}\t{ref}\t{sha}\n")
+    except OSError as error:
+        raise NotChecked(f"the use of {MAY_LEAVE} cannot be logged ({type(error).__name__})") from None
+
+
 def history(repo, tip: str, never=None) -> int:
     """For a tool that publishes the files of `tip` without its history: the history is looked at all the same."""
     if git(repo, "rev-parse", "--is-shallow-repository").strip() != b"false":
@@ -716,6 +728,7 @@ def hook(repo, url: str, lines: list[str], judge_for=None) -> int:
         judge.text("ref name", "the name of a pushed ref", name)
         judge.released = may_leave(repo, name)
         if judge.released:
+            log_release(repo, name, local)
             say(f"PUSH-RANGE: the paths that never leave were let go for this ref by a line of {MAY_LEAVE}")
         total += pushed(repo, judge, local, there | ({old} if exists(repo, old) else set()))
     return finish(judges, total, "this push")

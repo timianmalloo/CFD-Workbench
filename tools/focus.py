@@ -2,7 +2,8 @@
 """Runs single checks of a worktree on GitHub's free machines and brings their PASS and FAIL lines back (docs/design/remote-heavy.md).
 
   focus.py send [--on x64,arm64,linux] [--committed] [--dry] <item>...   started inside the worktree; waits for the answer
-  focus.py run <out>                                                     the other half, on the runner (.github/workflows/focus.yml)
+  focus.py tidy                 deletes the branches of calls that were killed; each send does it first
+  focus.py run <out>            the other half, on the runner (.github/workflows/focus.yml)
 
 An item, and nothing else, is one of these (the allow-list; each part is matched whole, here and on the runner again):
   build                         the whole solution
@@ -10,15 +11,19 @@ An item, and nothing else, is one of these (the allow-list; each part is matched
   Desktop:--mode[:Name_,...]    one mode of the Desktop harness, whole or only the checks that begin so
   py:test_name                  tests/test_name.py
 The checks are those of the last commit, so commit first; --committed says that open changes are left out on purpose. What is
-published is ONE commit on top of origin/main with the files of that commit: no message and no older version of a file goes along, and the
-session logs stay as origin/main has them. It is public, also after its branch is deleted. tools/check-push-range.py reads it first, started
+published is ONE commit on top of the origin/main of this moment with the files of that commit: no message and no older version of a file
+goes along, and the session logs are those of origin/main. A branch behind main is checked as it is, without what main has since then.
+What was published is public, also after its branch is deleted. tools/check-push-range.py reads it first, started
 from here; the pre-push hook reads it again. Only the copy of the primary checkout sends: a branch is data, and cannot change what judges it.
-Exit 0 every asked check passed on every machine; 1 a check is red, was skipped, or did not run; 2 refused here; 3 no answer came.
+Exit 0 every asked name has a check that passed on every machine, and nothing that begins so was skipped; 1 red: a check failed, an asked
+name has no passed check, a harness did not reach its end, or the answer is not of this call; 2 refused here; 3 no answer came; 4 nothing is
+red, but what stands after 'skipped here:' was not checked there (live and timed checks; a whole harness always has some).
 An answer is an author's help. It never counts for a join (Ruling 477), and a timed check or the real GPU is not shown by it.
 """
 from __future__ import annotations
 
 from collections.abc import Callable
+import contextlib
 from datetime import UTC, datetime
 import json
 import os
@@ -32,7 +37,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any
+from typing import Any, BinaryIO
 
 SELF = Path(__file__).resolve()
 WORKFLOW, REQUEST, TOOL = ".github/workflows/focus.yml", ".github/focus-request.json", "tools/focus.py"
@@ -44,6 +49,14 @@ ITEMS_MOST = 12
 READER, ALLOW = SELF.with_name("check-push-range.py"), "tools/push-range-allow.txt"
 RUN_LIMIT_S = 38 * 60          # all items of a run together; under the 45 minutes of the job, so that the logs still come home
 START_LIMIT_S, POLL_S = 180, 15
+EXITS = {"green": 0, "red": 1, "none": 3, "skipped": 4}
+# What a harness prints when it has come to its end. An exit of 0 without it is a harness that stopped early.
+CLOSING = {"Core": r"RESULT failures=(\d+)", "Analysis": r"RESULT failures=(\d+)", "Cli": r"RESULT exit=(\d+)", "Desktop": r"SPLIT-PARTS process_start_ms=\d+ .*"}
+GUARD = "SettleWait_SourceScan_"   # the Desktop harness runs it in every process, asked or not: it shows no asked check
+BRANCH = re.compile(r"rehearsal/focus-(?:x64|arm64|linux)-[0-9]{8}T[0-9]{6}-[0-9a-f]{16}")
+RUNNERS = {("Windows", "X64"): "x64", ("Windows", "ARM64"): "arm64", ("Linux", "X64"): "linux"}
+LINUX = ("focus: Linux shows less. The store is admitted on Windows only, so whole harnesses are red there: Core 42 of 1,297 checks, Analysis 121 "
+         "of 916 before its time was over (2 January 2027). Ask for single names, and read a red beside the answer of x64.")
 
 
 class Refused(Exception):
@@ -69,25 +82,66 @@ def parts(item: str) -> tuple[str, str, list[str]]:
 # -- on the runner ------------------------------------------------------------------------------------------------------------------
 
 
-def judge(item: str, text: str, code: int) -> tuple[bool, list[str]]:
-    """Whether an item is green, and its lines. An exit of 0 alone proves nothing: each asked name needs a check that passed."""
+def judge(item: str, text: str, code: int) -> tuple[str, list[str]]:
+    """green, skipped or red, and the lines. An exit of 0 alone proves nothing: each asked name needs a check that passed, and a harness its end."""
+    lines: list[str] = []
+    skipped: list[str] = []
     if item == "build":
         errors = sorted({line.strip()[:400] for line in text.splitlines() if re.search(r"\berror [A-Z]{2,}\d+", line)})
-        return code == 0, [f"{'PASS' if code == 0 else 'FAIL'} build", *errors[:40]]
-    if item.startswith("py:"):
-        ran = re.findall(r"^Ran (\d+) tests?", text, re.M)
-        green = code == 0 and bool(ran) and int(ran[-1]) > 0
-        return green, [f"{'PASS' if green else 'FAIL'} {item} ran={ran[-1] if ran else 0} exit={code}"]
-    lines = [line[:600] for line in text.splitlines() if re.match(r"(PASS|FAIL|SKIP) \S", line)]
-    passed = [line.split(" ", 2)[1] for line in lines if line.startswith("PASS ")]
-    missing = [name for name in parts(item)[2] if not any(one.startswith(name) for one in passed)]
-    lines += [f"FAIL {name} NOT-SHOWN no check that begins so passed here (not there, red, or skipped)" for name in missing]
+        lines = [f"FAIL build exit={code}", *errors[:40]] if code or errors else ["PASS build"]
+    elif item.startswith("py:"):
+        ended = re.findall(r"^Ran (\d+) tests? in .*\n\s*\nOK(.*)$", text, re.M)   # the closing words of unittest
+        left = {word: int(number) for word, number in re.findall(r"(skipped|expected failures)=(\d+)", ended[-1][1] if ended else "")}
+        passed = int(ended[-1][0]) - sum(left.values()) if ended else 0
+        lines = [f"{'PASS' if code == 0 and passed > 0 else 'FAIL'} {item} passed={max(0, passed)} skipped={left.get('skipped', 0)} exit={code}"]
+        if left.get("skipped"):
+            name = ""
+            for line in text.splitlines():
+                name = found[0] if (found := re.match(r"\w+ \([\w.]+\)", line)) else name   # with a docstring the verdict stands a line later
+                if "... skipped " in line:
+                    skipped.append(f"{name} {line.partition('... skipped ')[2]}")
+            skipped = skipped or [f"{left['skipped']} test(s) of {item}"]
+    else:
+        lines, skipped = of_a_harness(item, text.splitlines())
+        if code and not any(line.startswith("FAIL ") for line in lines):
+            lines.append(f"FAIL {item} exit {code} with no red check: see the log")
+    if code == 124:
+        lines.append(f"FAIL {item} STOPPED its time was over")
     red = any(line.startswith("FAIL ") for line in lines)
-    if code and not red:
-        lines.append(f"FAIL {item} exit {code} with no red check: see the log")
+    return "red" if red else "skipped" if skipped else "green", lines + ["skipped here: " + one[:600] for one in skipped]
+
+
+def of_a_harness(item: str, printed: list[str]) -> tuple[list[str], list[str]]:
+    project, _, names = parts(item)
+    told = [(number, *line.split(" ", 2)[:2], line[:600]) for number, line in enumerate(printed) if re.match(r"(PASS|FAIL|SKIP|COST) \S", line)]
+    lines = [line for _, word, _, line in told if word in ("PASS", "FAIL")]
+    verdicts = [name for _, word, name, _ in told if word in ("PASS", "FAIL")]
+    passed = [name for _, word, name, _ in told if word == "PASS" and not (name.startswith(GUARD) and not names)]
+
+    def asked(name: str) -> bool:
+        # A line such as `SKIP UiaOutOfProcess_ ...` stands for every check that begins so.
+        return not names or any(name.startswith(one) or (name.endswith("_") and one.startswith(name)) for one in names)
+
+    skipped = [line[5:] for _, word, name, line in told if word == "SKIP" and asked(name)]
+    # A check that ran and gave no verdict: the Desktop harness leaves a frame time open when the machine was under load.
+    skipped += [f"{name} ran and gave no verdict" for number, word, name, _ in told
+                if word == "COST" and asked(name) and name not in verdicts and printed[number - 1].startswith("READINESS-MISS ")]
+    lines += [f"FAIL {one} NOT-SHOWN no check that begins so passed here (not there, red, or skipped)"
+              for one in names if not any(name.startswith(one) for name in passed)]
     if not passed:
         lines.append(f"FAIL {item} no check passed")
-    return code == 0 and bool(passed) and not red and not missing, lines
+    ends = [(number, found) for number, line in enumerate(printed) if (found := re.fullmatch(CLOSING[project], line.strip()))]
+    if not ends or ends[-1][0] < max([number for number, word, _, _ in told if word == "PASS"], default=0):
+        lines.append(f"FAIL {item} NO-END the harness stopped before its closing line" +
+                     (" (a branch without the closing line of the Cli harness has to merge main first)" if project == "Cli" else ""))
+    elif ends[-1][1].groups() and ends[-1][1][1] != "0" and not any(line.startswith("FAIL ") for line in lines):
+        lines.append(f"FAIL {item} its closing line says {ends[-1][1][0]}")
+    if project == "Core" and names:   # this harness also counts what its filter selected
+        chosen = re.findall(r"^SUBSET CFD_TEST_ONLY=(\S+) ran=(\d+) ", "\n".join(printed), re.M)
+        shown = sum(any(name.startswith(one) for one in names) for name in verdicts)
+        if not chosen or chosen[-1][0] != ",".join(names) or shown < int(chosen[-1][1]):
+            lines.append(f"FAIL {item} NOT-ALL its filter selected {chosen[-1][1] if chosen else 'an unknown number of'} checks and {shown} gave a verdict")
+    return lines, skipped
 
 
 def child(command: list[str], log: Path, environment: dict[str, str], seconds: float) -> int:
@@ -107,7 +161,8 @@ def child(command: list[str], log: Path, environment: dict[str, str], seconds: f
 
 
 def run(out: Path, root: Path) -> int:
-    asked = checked(json.loads((root / REQUEST).read_text(encoding="utf-8"))["items"])
+    request = json.loads((root / REQUEST).read_text(encoding="utf-8"))
+    asked = checked(request["items"])
     out.mkdir(parents=True, exist_ok=True)
     scratch = root / ".tmp-tests/tmp"   # as tools/run-tests.sh: the store tests refuse a temp root behind a link
     scratch.mkdir(parents=True, exist_ok=True)
@@ -116,47 +171,53 @@ def run(out: Path, root: Path) -> int:
     began, results = time.monotonic(), []
     print(f"MACHINE {platform.system()} {platform.machine()}, {os.cpu_count()} processors, {shutil.disk_usage(root).free >> 30} GB of disk free", flush=True)
 
-    def step(name: str, command: list[str], environment: dict[str, str]) -> tuple[int, str, float]:
+    def step(name: str, command: list[str], environment: dict[str, str]) -> tuple[int, Path, float]:
         start = time.monotonic()
         log = out / (re.sub(r"[^A-Za-z0-9]+", "-", name)[:60].strip("-") + f"-{len(results)}.log")
         code = child(command, log, environment, RUN_LIMIT_S - (start - began))
-        return code, log.read_text(encoding="utf-8", errors="replace"), round(time.monotonic() - start, 1)
+        return code, log, round(time.monotonic() - start, 1)
 
-    def note(item: str, code: int, text: str, seconds: float) -> bool:
-        green, lines = judge(item, text, code)
-        if code == 124:
-            lines.append(f"FAIL {item} STOPPED its time was over")
-        results.append({"item": item, "green": green, "exit": code, "seconds": seconds, "lines": lines})
-        print(f"== {item}: {'green' if green else 'RED'}, exit {code}, {seconds} s", *lines, sep="\n", flush=True)
-        return green
+    def note(item: str, code: int, log: Path, seconds: float) -> None:
+        state, lines = judge(item, log.read_text(encoding="utf-8", errors="replace"), code)
+        results.append({"item": item, "state": state, "exit": code, "seconds": seconds, "log": log.name, "lines": lines})
+        print(f"== {item}: {state}, exit {code}, {seconds} s", *lines, sep="\n", flush=True)
 
     if "build" in asked:
         note("build", *step("build", ["dotnet", "build", "CFDWorkbench.slnx", "-c", "Release", "-nologo", "-v", "q"], clean))
     built: dict[str, bool] = {}
     for item in (one for one in asked if one != "build"):
         if item.startswith("py:"):
-            note(item, *step(item, [sys.executable, "-m", "unittest", f"tests/{item[3:]}.py"], clean))
+            note(item, *step(item, [sys.executable, "-m", "unittest", "-v", f"tests/{item[3:]}.py"], clean))
             continue
         project, mode, names = parts(item)
         folder = root / f"tests/CfdWorkbench.{project}.Tests"
         if project not in built:
-            code, text, seconds = step("build " + project, ["dotnet", "build", str(folder), "-c", "Release", "-nologo", "-v", "q"], clean)
+            code, log, seconds = step("build " + project, ["dotnet", "build", str(folder), "-c", "Release", "-nologo", "-v", "q"], clean)
             built[project] = code == 0
             print(f"build {project}: exit {code}, {seconds} s", flush=True)
             if code:
-                note("build", code, text, seconds)
+                note("build", code, log, seconds)
             if project == "Desktop" and os.name == "nt":
                 import ci_desktop
                 ci_desktop.prepare_screen()
         if not built[project]:
-            results.append({"item": item, "green": False, "exit": None, "seconds": 0, "lines": [f"FAIL {item} did not run: the build is red"]})
+            results.append({"item": item, "state": "red", "exit": None, "seconds": 0, "log": None, "lines": [f"FAIL {item} did not run: the build is red"]})
             continue
         environment = clean | ({"CFD_TEST_ONLY": ",".join(names)} if names else {}) | ({"CFD_HOSTED_RUN": "1"} if project == "Desktop" else {})
         program = folder / f"bin/Release/net10.0/CfdWorkbench.{project}.Tests{'.exe' if os.name == 'nt' else ''}"
         note(item, *step(item, [str(program), "--harness", *([mode] if mode else [])], environment))
-    (out / "result.json").write_text(json.dumps({"commit": os.environ.get("GITHUB_SHA", ""), "asked": asked, "results": results}, indent=1),
-                                     encoding="utf-8", newline="\n")
-    return 0 if all(r["green"] for r in results) and {r["item"] for r in results} >= set(asked) else 1
+    state = worst([one["state"] for one in results])
+    who = os.environ.get
+    (out / "result.json").write_text(json.dumps({
+        "commit": who("GITHUB_SHA", ""), "mark": request.get("mark", ""), "asked": asked, "branch": who("GITHUB_REF_NAME", ""),
+        "workflow": who("GITHUB_WORKFLOW_REF", "").split("@")[0].split("/", 2)[-1], "run": who("GITHUB_RUN_ID", ""), "attempt": who("GITHUB_RUN_ATTEMPT", ""),
+        "machine": RUNNERS.get((who("RUNNER_OS", ""), who("RUNNER_ARCH", "")), ""), "state": state, "results": results}, indent=1),
+        encoding="utf-8", newline="\n")
+    return EXITS[state]
+
+
+def worst(states: list[str]) -> str:
+    return next((state for state in ("red", "none", "skipped") if state in states), "green")
 
 
 # -- on the author's computer -------------------------------------------------------------------------------------------------------
@@ -201,7 +262,7 @@ def own_exceptions(head: str) -> None:
         raise Refused(f"{len(fresh)} line(s) of {ALLOW} are not on origin/main; they join first")
 
 
-def one_commit(items: list[str], committed: bool) -> str:
+def one_commit(items: list[str], committed: bool, mark: str) -> str:
     """The commit that is published: the files of HEAD with the request and this tool, on top of what origin/main already shows."""
     head = tell("git", "rev-parse", "HEAD")
     read_first("--history", head)
@@ -215,9 +276,12 @@ def one_commit(items: list[str], committed: bool) -> str:
         print("focus: left out, as asked:", *changed.splitlines()[:12], sep="\n  ", flush=True)
     if changed and not committed:
         raise Refused("open changes would not be in the answer; commit them, or say --committed:\n" + "\n".join(changed.splitlines()[:12]))
-    base = tell("git", "merge-base", head, "origin/main")
+    base = tell("git", "rev-parse", "--verify", "origin/main^{commit}")
+    if behind := int(tell("git", "rev-list", "--count", f"{head}..{base}")):
+        print(f"focus: this branch is {behind} commit(s) behind origin/main. Its own files are checked as they are, without what main has since then; "
+              "merge main first when the answer has to hold beside it.", flush=True)
     files = {WORKFLOW: (SELF.parents[1] / WORKFLOW).read_bytes(), TOOL: SELF.read_bytes(),
-             REQUEST: json.dumps({"items": items}).encode() + b"\n"}
+             REQUEST: json.dumps({"items": items, "mark": mark}).encode() + b"\n"}
     with tempfile.TemporaryDirectory() as folder:
         index = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
         tell("git", "read-tree", head, environment=index)
@@ -243,80 +307,221 @@ def repository() -> str:
     return found[1]
 
 
-def answer(folder: Path, commit: str, items: list[str]) -> tuple[bool, list[str]]:
-    """What a machine says, believed only for this commit and this request."""
+def answer(folder: Path, bound: dict[str, Any], conclusion: str) -> tuple[str, list[str]]:
+    """What a machine says. It is judged again here from its logs, and believed only when every part of `bound` fits."""
     try:
         said = json.loads((folder / "result.json").read_text(encoding="utf-8"))
-        if said["commit"] != commit or said["asked"] != items:
-            return False, ["FAIL the answer is of another request"]
-        lines = [line for one in said["results"] for line in one["lines"]]
-        return {one["item"] for one in said["results"] if one["green"]} >= set(items) and all(one["green"] for one in said["results"]), lines
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        return False, [f"FAIL no result came back ({type(error).__name__}): the run stopped before its end"]
+        if other := [name for name, value in bound.items() if said.get(name) != value]:
+            return "red", [f"FAIL the answer is of another request: {', '.join(other)}"]
+        states, lines = [], []
+        for one in said["results"]:
+            if one["log"] is None or not isinstance(one["exit"], int):
+                state, own = "red", one["lines"] or ["FAIL " + one["item"]]
+            elif not re.fullmatch(r"[A-Za-z0-9-]+\.log", one["log"]):
+                raise ValueError("a log outside the folder")
+            else:
+                state, own = judge(one["item"], (folder / one["log"]).read_text(encoding="utf-8", errors="replace"), one["exit"])
+            if state != one["state"] or (state != "red" and any(line.startswith("FAIL ") for line in one["lines"])):
+                state, own = "red", [*own, f"FAIL {one['item']} the machine says {one['state']}, and its log and its lines do not"]
+            states.append(state)
+            lines += [f"-- {one['item']}: {state}", *own]
+        for item in bound["asked"]:
+            if item not in [one["item"] for one in said["results"]]:
+                states.append("red")
+                lines.append(f"FAIL {item} did not run")
+        state = worst(states)
+        if state != said["state"] or conclusion != ("success" if state == "green" else "failure"):
+            return "red", [*lines, f"FAIL the run ended as {conclusion} and says {said['state']}; its checks say {state}"]
+        return state, lines
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return "none", [f"no result came back ({type(error).__name__}): the run stopped before its end"]
+
+
+def look(repo: str, branch: str, commit: str) -> dict[str, Any] | None:
+    """The run of our workflow, known by its file, for this branch at this commit."""
+    found = json.loads(tell("gh", "api", f"repos/{repo}/actions/runs?branch={branch}&head_sha={commit}&event=push&per_page=50"))["workflow_runs"]
+    ours = [one for one in found if (one["path"].split("@")[0], one["head_branch"], one["head_sha"], one["event"]) == (WORKFLOW, branch, commit, "push")]
+    return max(ours, key=lambda one: one["id"], default=None)
 
 
 def send(items: list[str], machines: list[str], committed: bool, dry: bool, sleep: Callable[[float], None] = time.sleep) -> int:
     os.chdir(tell("git", "rev-parse", "--show-toplevel"))
     from_the_primary()
-    repo, commit = repository(), one_commit(items, committed)
-    mark = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(2)
+    repo = repository()
+    if "linux" in machines:
+        print(LINUX, flush=True)
+    try:
+        tell("git", "fetch", "--quiet", "--no-tags", there(), "+refs/heads/main:refs/remotes/origin/main")
+    except RuntimeError as error:
+        raise Refused(f"the origin/main of this moment is not known: {error}") from None
+    mark = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(8)
+    commit = one_commit(items, committed, mark)   # the mark is in it, so no other call ever makes the same commit
     branches = {machine: f"rehearsal/focus-{machine}-{mark}" for machine in machines}
     print(f"focus: {commit[:12]} for {', '.join(machines)}: {' '.join(items)}", flush=True)
     if dry:
         print("focus: DRY, nothing was sent")
         return 0
+    tidy(repo)
     out, began = Path(".tmp-cfd/focus") / mark, time.monotonic()
-    runs: dict[str, str] = {}
-    state: dict[str, str] = {}
-    verdict = 3
+    runs: dict[str, dict[str, Any]] = {}
+    state = "none"
+    record = write_record(mark, list(branches.values()), commit)   # before the push, so that a killed call leaves no branch that nobody knows
     try:
-        # With the hook too, never --no-verify. Its refusal ends here, before anything is public.
-        tell("git", "push", "--quiet", "origin", *(f"{commit}:refs/heads/{branch}" for branch in branches.values()))
+        # With the hook too, never --no-verify. Its refusal ends here, before anything is public. A name that is already there is refused.
+        tell("git", "push", "--quiet", "--atomic", *(f"--force-with-lease=refs/heads/{branch}:" for branch in branches.values()), "origin",
+             *(f"{commit}:refs/heads/{branch}" for branch in branches.values()))
         pushed = time.monotonic()
-        while any(state.get(machine) != "completed" for machine in machines):
+        while any(machine not in runs or runs[machine]["status"] != "completed" for machine in machines):
             sleep(POLL_S)
             for machine, branch in branches.items():
                 try:
-                    found = json.loads(tell("gh", "run", "list", "-R", repo, "--branch", branch, "--commit", commit, "--limit", "1", "--json", "databaseId,status"))
-                except RuntimeError as error:
+                    found = look(repo, branch, commit)
+                except (RuntimeError, ValueError, KeyError) as error:
                     print(f"focus: no look at {machine}: {str(error)[:160]}", flush=True)   # a lost look is no answer; the next one asks again
                     continue
-                if found and found[0]["status"] != state.get(machine):
-                    runs[machine], state[machine] = str(found[0]["databaseId"]), found[0]["status"]
-                    print(f"focus: {machine} {state[machine]} after {time.monotonic() - began:.0f} s, run {runs[machine]}", flush=True)
+                if found and found["status"] != runs.get(machine, {}).get("status"):
+                    print(f"focus: {machine} {found['status']} after {time.monotonic() - began:.0f} s, run {found['id']}", flush=True)
+                if found:
+                    runs[machine] = found
             if len(runs) < len(machines) and time.monotonic() - pushed > START_LIMIT_S:
                 print("focus: GitHub started no run")
-                return verdict
-        green = []
+                return EXITS[state]
+        states = []
         for machine in machines:
-            folder = out / machine
+            folder, run_of = out / machine, runs[machine]
+            bound = {"workflow": WORKFLOW, "run": str(run_of["id"]), "attempt": str(run_of["run_attempt"]), "commit": commit, "mark": mark,
+                     "asked": items, "machine": machine, "branch": branches[machine]}
             try:
-                tell("gh", "run", "download", runs[machine], "-R", repo, "-n", "focus", "-D", str(folder))
+                tell("gh", "run", "download", bound["run"], "-R", repo, "-n", "focus", "-D", str(folder))
             except RuntimeError as error:
                 print(f"focus: no logs of {machine}: {str(error)[:200]}")
-            good, lines = answer(folder, commit, items)
-            green.append(good)
+            own, lines = answer(folder, bound, str(run_of["conclusion"]))
+            states.append(own)
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "lines.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
             shown = lines if len(lines) <= 60 else [line for line in lines if not line.startswith("PASS ")]
-            print(f"== {machine}: {'green' if good else 'RED'}, {sum(line.startswith('PASS ') for line in lines)} passed; {folder.as_posix()}", *shown, sep="\n")
-        verdict = 0 if all(green) else 1
-        return verdict
+            title = {"green": "green", "red": "RED", "none": "NO ANSWER", "skipped": "nothing red, but not all was checked"}[own]
+            print(f"== {machine}: {title}, {sum(line.startswith('PASS ') for line in lines)} passed; {folder.as_posix()}", *shown, sep="\n")
+        state = worst(states)
+        return EXITS[state]
     finally:
-        tidy(repo, branches, runs, state)
-        keep(mark, machines, items, time.monotonic() - began, verdict)
+        finished = [branches[machine] for machine, one in runs.items() if one["status"] == "completed"]
+        if take_down(repo, list(branches.values()), commit, finished):
+            drop_record(record)
+        else:
+            record.close()   # the next call, or `tidy`, tries again
+        keep(mark, machines, items, time.monotonic() - began, EXITS[state])
 
 
-def tidy(repo: str, branches: dict[str, str], runs: dict[str, str], state: dict[str, str]) -> None:
-    for machine, run_id in runs.items():
-        if state.get(machine) != "completed":
-            subprocess.run(["gh", "run", "cancel", run_id, "-R", repo], capture_output=True, check=False)
-    for branch in branches.values():
+# -- cleaning up: a branch goes only by its name AND its commit, and only when a call from this computer wrote both down --------------------
+
+
+def there() -> str:
+    return tell("git", "remote", "get-url", "--push", "origin")
+
+
+def hold(stream: BinaryIO, wait: bool) -> bool:
+    """The lock of a record. The system lets it go when the process ends, however it ends; so a record that can be locked has no live call."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(stream.fileno(), 1 << 20, os.SEEK_SET)   # behind the text, which others may read
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
+            os.lseek(stream.fileno(), 0, os.SEEK_SET)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        return True
+    except OSError:
+        return False
+
+
+def records() -> Path:
+    return common().parent / ".tmp-cfd/focus-open"
+
+
+def write_record(mark: str, branches: list[str], commit: str) -> BinaryIO:
+    try:
+        records().mkdir(parents=True, exist_ok=True)
+        stream = (records() / f"{mark}.json").open("x+b", buffering=0)
+        if not hold(stream, True):
+            raise OSError("its lock is not to be had")
+        stream.write(json.dumps({"branches": branches, "commit": commit}).encode())
+        os.fsync(stream.fileno())
+        return stream
+    except OSError as error:
+        raise Refused(f"no record of the branches can be written ({type(error).__name__}), and without one a killed call would leave them") from None
+
+
+def drop_record(stream: BinaryIO) -> None:
+    stream.close()
+    with contextlib.suppress(OSError):
+        Path(stream.name).unlink()
+
+
+def take_down(repo: str, branches: list[str], commit: str, finished: list[str]) -> bool:
+    """Deletes the branches that stand at this commit. True when none of this call stands any more."""
+    gone = True
+    try:
+        listed = tell("git", "ls-remote", there(), *("refs/heads/" + branch for branch in branches))
+    except RuntimeError as error:
+        print(f"focus: the branches may STAND ({str(error)[:160]}); `focus.py tidy` deletes them: {', '.join(branches)}", flush=True)
+        return False
+    at = {name.removeprefix("refs/heads/"): sha for sha, name in (line.split() for line in listed.splitlines())}
+    for branch in branches:
+        if at.get(branch, commit) != commit:
+            print(f"focus: left alone, it stands at another commit than this call's: {branch}", flush=True)
+        elif branch in at:
+            # A cancel that fails is no harm: the job ends by itself after 45 minutes.
+            with contextlib.suppress(RuntimeError, ValueError, KeyError):
+                if branch not in finished and (found := look(repo, branch, commit)) and found["status"] != "completed":
+                    tell("gh", "run", "cancel", str(found["id"]), "-R", repo)
+            try:
+                # From the primary checkout, so its hook runs. The remote compares the commit itself, in the same step as the deletion.
+                tell("git", "-C", str(common().parent), "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:{commit}", "origin", f":refs/heads/{branch}")
+            except RuntimeError as error:
+                gone = False
+                print(f"focus: THE BRANCH STANDS ({str(error)[:160]}); `focus.py tidy` deletes it: {branch}", flush=True)
+    return gone
+
+
+def tidy(repo: str) -> bool:
+    """Takes down what killed calls from this computer left. True when nothing of them stands."""
+    clean = True
+    for path in sorted(records().glob("*.json")):
         try:
-            tell("gh", "api", "-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}")
-        except RuntimeError as error:
-            if "Reference does not exist" not in str(error):
-                print(f"focus: THE BRANCH STANDS, delete it by hand: {branch}", flush=True)
+            stream = path.open("r+b", buffering=0)
+        except OSError:
+            continue   # its call ended at this moment
+        if not hold(stream, False):
+            stream.close()
+            continue   # its call lives
+        try:
+            said = json.loads(stream.read())
+            branches, commit = said["branches"], said["commit"]
+            if not re.fullmatch(r"[0-9a-f]{40}", commit) or not all(BRANCH.fullmatch(one) for one in branches):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            # Killed before the record was whole, so before the push; or a call that is about to write it.
+            old = time.time() - path.stat().st_mtime > 3600
+            drop_record(stream) if old else stream.close()
+            continue
+        print(f"focus: a call was killed and left its record {path.stem}; its branches go now", flush=True)
+        if take_down(repo, branches, commit, []):
+            drop_record(stream)
+        else:
+            stream.close()
+            clean = False
+    return clean
+
+
+def tidy_alone() -> int:
+    from_the_primary()
+    clean = tidy(repository())
+    for line in tell("git", "ls-remote", there(), "refs/heads/rehearsal/focus-*").splitlines():
+        print(f"focus: stands, of a call that runs now or of another computer: {line.split()[1].removeprefix('refs/heads/')}")
+    print("focus: no killed call has a branch there" if clean else "focus: NOT all gone, ask again")
+    return 0 if clean else 3
 
 
 def keep(mark: str, machines: list[str], items: list[str], seconds: float, verdict: int) -> None:
@@ -333,9 +538,10 @@ def keep(mark: str, machines: list[str], items: list[str], seconds: float, verdi
 def main(arguments: list[str]) -> int:
     if len(arguments) == 2 and arguments[0] == "run":
         return run(Path(arguments[1]), SELF.parents[1])
-    if not arguments or arguments.pop(0) != "send":
+    if not arguments or arguments[0] not in ("send", "tidy") or (arguments[0] == "tidy" and len(arguments) > 1):
         print(__doc__)
         return 2
+    command = arguments.pop(0)
     machines, flags, items = ["x64", "arm64"], set(), []
     while arguments:
         word = arguments.pop(0)
@@ -346,6 +552,8 @@ def main(arguments: list[str]) -> int:
         else:
             items.append(word)
     try:
+        if command == "tidy":
+            return tidy_alone()
         if not machines or len(set(machines)) != len(machines) or set(machines) - set(MACHINES):
             raise Refused(f"--on takes {', '.join(MACHINES)}")
         if "linux" in machines and any(item.startswith("Desktop") for item in items):
