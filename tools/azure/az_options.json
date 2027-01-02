@@ -1,0 +1,434 @@
+{
+ "source": "learn.microsoft.com/en-us/cli/azure, view azure-cli-latest, read 2026-12-31; the rows of role and of management-policy from the files of the installed CLI, read 2027-01-01; each command line was given to the parser of the installed CLI 2.94.1 on 2027-01-01 (check_command_lines.py); the rows of vm, network, resource, monitor, deployment show and cancel, and blob download from the files of the installed CLI, and its parser was asked in the same way (check_command_lines.py machine)",
+ "global": [
+  "--only-show-errors",
+  "--output",
+  "--subscription"
+ ],
+ "without_subscription": [
+  "ad signed-in-user show"
+ ],
+ "commands": {
+  "account list": [
+   "--all",
+   "--refresh"
+  ],
+  "account show": [],
+  "ad signed-in-user show": [],
+  "batch account show": [
+   "--name",
+   "--resource-group"
+  ],
+  "batch job create": [
+   "--account-endpoint",
+   "--account-name",
+   "--acquire-policy-token",
+   "--allow-task-preemption",
+   "--change-reference",
+   "--id",
+   "--job-manager-task-application-package-references",
+   "--job-manager-task-command-line",
+   "--job-manager-task-environment-settings",
+   "--job-manager-task-id",
+   "--job-manager-task-resource-files",
+   "--job-max-task-retry-count",
+   "--job-max-wall-clock-time",
+   "--json-file",
+   "--max-parallel-tasks",
+   "--metadata",
+   "--on-all-tasks-complete",
+   "--pool-id",
+   "--priority",
+   "--required-slots",
+   "--uses-task-dependencies"
+  ],
+  "batch job delete": [
+   "--job-id",
+   "--yes"
+  ],
+  "batch job list": [],
+  "batch job show": [
+   "--account-endpoint",
+   "--account-name",
+   "--expand",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--job-id",
+   "--select"
+  ],
+  "batch job stop": [
+   "--account-endpoint",
+   "--account-name",
+   "--acquire-policy-token",
+   "--change-reference",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--job-id",
+   "--terminate-reason"
+  ],
+  "batch location list-skus": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--filter",
+   "--location",
+   "--maxresults"
+  ],
+  "batch node list": [
+   "--account-endpoint",
+   "--account-name",
+   "--filter",
+   "--pool-id",
+   "--select"
+  ],
+  "batch pool delete": [
+   "--account-endpoint",
+   "--account-name",
+   "--acquire-policy-token",
+   "--change-reference",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--pool-id",
+   "--yes"
+  ],
+  "batch pool list": [],
+  "batch pool show": [
+   "--account-endpoint",
+   "--account-name",
+   "--expand",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--pool-id",
+   "--select"
+  ],
+  "batch pool supported-images list": [
+   "--account-endpoint",
+   "--account-name",
+   "--filter"
+  ],
+  "batch task file download": [
+   "--account-endpoint",
+   "--account-name",
+   "--acquire-policy-token",
+   "--change-reference",
+   "--destination",
+   "--end-range",
+   "--file-path",
+   "--if-modified-since",
+   "--if-unmodified-since",
+   "--job-id",
+   "--start-range",
+   "--task-id"
+  ],
+  "batch task show": [
+   "--account-endpoint",
+   "--account-name",
+   "--expand",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--job-id",
+   "--select",
+   "--task-id"
+  ],
+  "consumption budget delete": [
+   "--acquire-policy-token",
+   "--budget-name",
+   "--change-reference",
+   "--resource-group"
+  ],
+  "deployment group cancel": [
+   "--name",
+   "--resource-group"
+  ],
+  "deployment group create": [
+   "--acquire-policy-token",
+   "--aux-subs",
+   "--aux-tenants",
+   "--change-reference",
+   "--confirm-with-what-if",
+   "--handle-extended-json-format",
+   "--mode",
+   "--name",
+   "--no-prompt",
+   "--no-wait",
+   "--parameters",
+   "--proceed-if-no-change",
+   "--query-string",
+   "--resource-group",
+   "--rollback-on-error",
+   "--template-file",
+   "--template-spec",
+   "--template-uri",
+   "--validation-level",
+   "--what-if",
+   "--what-if-exclude-change-types",
+   "--what-if-result-format"
+  ],
+  "deployment group show": [
+   "--name",
+   "--resource-group"
+  ],
+  "deployment operation group list": [
+   "--name",
+   "--resource-group"
+  ],
+  "group create": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--location",
+   "--managed-by",
+   "--name",
+   "--resource-group",
+   "--tags"
+  ],
+  "group delete": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--force-deletion-types",
+   "--name",
+   "--no-wait",
+   "--resource-group",
+   "--yes"
+  ],
+  "group exists": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--name",
+   "--resource-group"
+  ],
+  "group list": [
+   "--query",
+   "--tag"
+  ],
+  "group show": [
+   "--name",
+   "--resource-group"
+  ],
+  "group update": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--force-string",
+   "--name",
+   "--resource-group",
+   "--set",
+   "--tags"
+  ],
+  "monitor activity-log list": [
+   "--caller",
+   "--correlation-id",
+   "--end-time",
+   "--max-events",
+   "--namespace",
+   "--offset",
+   "--resource-group",
+   "--resource-id",
+   "--select",
+   "--start-time",
+   "--status"
+  ],
+  "network nic list-effective-nsg": [
+   "--name",
+   "--resource-group"
+  ],
+  "network nic show": [
+   "--name",
+   "--resource-group"
+  ],
+  "network nsg show": [
+   "--name",
+   "--resource-group"
+  ],
+  "network private-endpoint delete": [
+   "--acquire-policy-token",
+   "--change-reference",
+   "--ids",
+   "--name",
+   "--no-wait",
+   "--resource-group",
+   "--subscription"
+  ],
+  "network private-endpoint list": [
+   "--max-items",
+   "--next-token",
+   "--resource-group"
+  ],
+  "network private-endpoint show": [
+   "--name",
+   "--resource-group"
+  ],
+  "network public-ip list": [
+   "--resource-group"
+  ],
+  "network vnet show": [
+   "--name",
+   "--resource-group"
+  ],
+  "provider show": [
+   "--expand",
+   "--namespace"
+  ],
+  "resource list": [
+   "--location",
+   "--name",
+   "--namespace",
+   "--resource-group",
+   "--resource-type",
+   "--tag"
+  ],
+  "resource show": [
+   "--api-version",
+   "--ids",
+   "--include-response-body",
+   "--name",
+   "--namespace",
+   "--parent",
+   "--resource-group",
+   "--resource-type"
+  ],
+  "role assignment list": [
+   "--all",
+   "--fill-principal-name",
+   "--fill-role-definition-name",
+   "--include-inherited",
+   "--scope"
+  ],
+  "storage account management-policy show": [
+   "--account-name",
+   "--resource-group"
+  ],
+  "storage blob download": [
+   "--account-name",
+   "--auth-mode",
+   "--container-name",
+   "--file",
+   "--name",
+   "--no-progress",
+   "--overwrite"
+  ],
+  "storage blob download-batch": [
+   "--account-name",
+   "--acquire-policy-token",
+   "--auth-mode",
+   "--blob-endpoint",
+   "--change-reference",
+   "--connection-string",
+   "--destination",
+   "--dryrun",
+   "--max-connections",
+   "--no-progress",
+   "--overwrite",
+   "--pattern",
+   "--source"
+  ],
+  "storage blob exists": [
+   "--account-name",
+   "--auth-mode",
+   "--container-name",
+   "--name"
+  ],
+  "storage blob list": [
+   "--account-name",
+   "--auth-mode",
+   "--blob-endpoint",
+   "--connection-string",
+   "--container-name",
+   "--delimiter",
+   "--include",
+   "--marker",
+   "--num-results",
+   "--prefix",
+   "--show-next-marker",
+   "--timeout"
+  ],
+  "storage blob upload-batch": [
+   "--account-name",
+   "--acquire-policy-token",
+   "--auth-mode",
+   "--blob-endpoint",
+   "--change-reference",
+   "--connection-string",
+   "--content-cache",
+   "--content-cache-control",
+   "--content-disposition",
+   "--content-encoding",
+   "--content-language",
+   "--content-md5",
+   "--content-type",
+   "--destination",
+   "--destination-path",
+   "--dryrun",
+   "--if-match",
+   "--if-modified-since",
+   "--if-none-match",
+   "--if-unmodified-since",
+   "--lease-id",
+   "--max-connections",
+   "--maxsize-condition",
+   "--metadata",
+   "--no-progress",
+   "--overwrite",
+   "--pattern",
+   "--source",
+   "--tags",
+   "--tags-condition",
+   "--tier",
+   "--timeout",
+   "--type",
+   "--validate-content"
+  ],
+  "vm deallocate": [
+   "--hibernate",
+   "--name",
+   "--no-wait",
+   "--resource-group"
+  ],
+  "vm delete": [
+   "--force-deletion",
+   "--name",
+   "--no-wait",
+   "--resource-group",
+   "--yes"
+  ],
+  "vm get-instance-view": [
+   "--name",
+   "--resource-group"
+  ],
+  "vm image show": [
+   "--edge-zone",
+   "--location",
+   "--offer",
+   "--publisher",
+   "--sku",
+   "--urn",
+   "--version"
+  ],
+  "vm list": [
+   "--resource-group",
+   "--show-details"
+  ],
+  "vm list-skus": [
+   "--all",
+   "--location",
+   "--resource-type",
+   "--size",
+   "--zone"
+  ],
+  "vm list-usage": [
+   "--location"
+  ],
+  "vm show": [
+   "--name",
+   "--resource-group",
+   "--show-details"
+  ]
+ }
+}

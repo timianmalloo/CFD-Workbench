@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "A Batch account that stays, empty, for --account-group of burst_run.py, and the right of one person to start jobs in it. A person deploys it and deletes it; the command does neither."
+  },
+  "parameters": {
+    "batchAccount": {
+      "type": "string"
+    },
+    "person": {
+      "type": "string",
+      "metadata": {
+        "description": "The object id of the person who signs in."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Batch/batchAccounts",
+      "apiVersion": "2024-07-01",
+      "name": "[parameters('batchAccount')]",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "poolAllocationMode": "BatchService",
+        "allowedAuthenticationModes": [
+          "AAD"
+        ],
+        "publicNetworkAccess": "Enabled",
+        "networkProfile": {
+          "accountAccess": {
+            "defaultAction": "Allow"
+          },
+          "nodeManagementAccess": {
+            "defaultAction": "Deny"
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, 'person', 'jobs')]",
+      "scope": "[format('Microsoft.Batch/batchAccounts/{0}', parameters('batchAccount'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Batch/batchAccounts', parameters('batchAccount'))]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '48e5e92e-a480-4e71-aa9c-2778f4c13781')]",
+        "principalType": "User",
+        "principalId": "[parameters('person')]"
+      }
+    }
+  ],
+  "outputs": {}
+}

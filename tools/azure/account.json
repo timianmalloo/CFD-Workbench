@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": { "description": "The Batch account of a burst setup, alone. It costs nothing by itself, and its core quota can be read only once it exists." },
+  "parameters": { "batchAccount": { "type": "string" } },
+  "resources": [
+    {
+      "type": "Microsoft.Batch/batchAccounts",
+      "apiVersion": "2024-07-01",
+      "name": "[parameters('batchAccount')]",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "poolAllocationMode": "BatchService",
+        "allowedAuthenticationModes": ["AAD"],
+        "publicNetworkAccess": "Enabled",
+        "networkProfile": { "accountAccess": { "defaultAction": "Allow" }, "nodeManagementAccess": { "defaultAction": "Deny" } }
+      }
+    }
+  ]
+}
