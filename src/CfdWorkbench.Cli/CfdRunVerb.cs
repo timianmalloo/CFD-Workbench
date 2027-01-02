@@ -749,7 +749,7 @@ internal static class CfdRunVerb
                 geometry = g.Geometry,
                 layerCoverage20Plus = g.LayerCoverage20PlusFraction,
                 layerCoverage10Plus = g.LayerCoverage10PlusFraction,
-                failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message, f.State, f.Place, f.PlaceUnavailable }).ToArray()
+                failures = g.Failures.Select(f => new { f.Measure, Observed = MeshFailureState.WasMeasured(f) ? f.Observed : (double?)null, f.Threshold, f.Message, f.State, f.Place, f.PlaceUnavailable }).ToArray()
             } : null,
             meshObserved = outcome.MeshStep is { } ms ? new
             {

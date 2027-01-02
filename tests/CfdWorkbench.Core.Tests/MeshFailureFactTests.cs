@@ -65,6 +65,25 @@ public class MeshFailureFactTests
         Assert.Equal(new CfdCellLean(new(null, 0), new(null, 0)), q.Lean);
     }
 
+    /// <summary>A gate that read nothing seals: no number of it is NaN, and each missing measure has its failure.</summary>
+    [Fact]
+    public void AGateThatReadNothing_IsStored_WithoutANumberThatIsNone()
+    {
+        double none = double.NaN;
+        var gate = MeshGateEvaluator.EvaluateMeshGate(Good with
+        {
+            MinCellVolume = none, MaxNonOrthogonalityDeg = none, MaxInternalSkewness = none, MaxBoundarySkewness = none, MinFaceWeight = none, LayerCoverage20PlusFraction = none, LayerCoverage10PlusFraction = none,
+            RegionCoverage = [new RegionLayerCoverage("tip", 0, none, none, 5)], Geometry = new WingGeometryDeviation(none, 1, none, none), YPlusP95 = none, YPlusMax = double.PositiveInfinity
+        }, Structured with { FieldIsStationary = true });
+        Assert.Null(Store(r => r with { MeshGate = gate }, out byte[] kept));
+        var read = new AuthoringSession();
+        read.Reopen(kept);
+        var back = Assert.Single(read.ReadCfdLedger().Runs).Run.MeshGate!;
+        Assert.Equal((null, null, null, null, null, null), (back.MinCellVolume, back.MaxNonOrthogonalityDeg, back.MaxInternalSkewness, back.MaxBoundarySkewness, back.YPlusP95, back.YPlusMax));
+        foreach (string measure in new[] { "MinCellVolume", "MaxNonOrthogonalityDeg", "MaxInternalSkewness", "MaxBoundarySkewness", "Region:tip:FractionAtLeast10", "WingAreaDeviationFraction", "YPlusP95", "YPlusMax" })
+            Assert.Equal(MeshFailureState.Missing, Assert.Single(back.Failures, f => f.Measure == measure).State);
+    }
+
     /// <summary>The place of Tapered's steepest cell against docs/proof/wing-family/table.tsv: 23.13 mm beyond the tip, straight out from its nose.</summary>
     [Fact]
     public void ThePlaceOfAFailure_IsTheOneOfTheFamilysTable()
@@ -85,6 +104,9 @@ public class MeshFailureFactTests
         Assert.Equal(double.Parse(Cell("tilt_outer_deg"), CultureInfo.InvariantCulture), q.Lean.Outer.Degrees!.Value, 1);
         Assert.Equal(double.Parse(Cell("tilt_corner_deg"), CultureInfo.InvariantCulture), q.Lean.Corner.Degrees!.Value, 1);
         Assert.True(q.Lean.Outer.Faces > 100 && q.Lean.Corner.Faces > 100, $"faces looked at: {q.Lean.Outer.Faces} and {q.Lean.Corner.Faces}");
+        // The measure holds a few sections at a time and not the mesh: far under the goal of 17 bytes for each cell (200 MB at 12 million).
+        Assert.Equal(0, q.TripleVolumes.Length + q.FaceCentres.Length + q.CellCentres.Length);
+        Assert.InRange(q.WorkingBytes, 1, 200_000_000);
         // What is not in memory says so, and a value that is not the gate's gives no place.
         Assert.Equal((null, "no place is taken of this measure"), (gate.Failures.Single(f => f.Measure == "UpstreamChords").Place, gate.Failures.Single(f => f.Measure == "UpstreamChords").PlaceUnavailable));
         var other = MeshGateEvaluator.WithPlaces(MeshGateEvaluator.EvaluateMeshGate(Good with { MaxNonOrthogonalityDeg = 80, MinFaceWeight = double.NaN }, Structured), places);

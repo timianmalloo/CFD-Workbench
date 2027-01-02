@@ -82,10 +82,11 @@ public static class MeshFailureState
 public sealed record MeshGateResult(
     bool Passed,
     string Branch,
-    double MaxNonOrthogonalityDeg,
-    double MaxInternalSkewness,
-    double MaxBoundarySkewness,
-    double MinCellVolume,
+    // Null where checkMesh gave no number; the failure of that measure then says that it is missing.
+    double? MaxNonOrthogonalityDeg,
+    double? MaxInternalSkewness,
+    double? MaxBoundarySkewness,
+    double? MinCellVolume,
     double? MinCellDeterminantLayer,
     double? MinCellDeterminantCore,
     double? LayerCoverage20PlusFraction,
@@ -483,6 +484,7 @@ public static class CfdRunRecords
             // A rule set that this program does not know may have other classes.
             Guard.Require(foil.RuleVersion > FoilClassRule.RuleVersion || FoilClassRule.Classes.Contains(foil.Class) && foil.Also.All(FoilClassRule.Classes.Contains), "DOC-SCHEMA");
             Guard.Require(!foil.Also.Contains(foil.Class) && foil.Also.Distinct(StringComparer.Ordinal).Count() == foil.Also.Count, "DOC-SCHEMA");
+            Guard.Require(foil.Edit is null || foil.RuleVersion > FoilClassRule.RuleVersion || FoilEdit.All.Contains(foil.Edit), "DOC-SCHEMA");
             foreach (var m in foil.Measures)
             {
                 Guard.Require(Present(m, m?.Name, m?.Unit), "DOC-SCHEMA");

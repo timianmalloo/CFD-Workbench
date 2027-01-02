@@ -22,14 +22,16 @@ public sealed record CfdFoilMeasure(string Name, double? Value, string Unit, dou
 /// <summary>
 /// The class of a foil as a fact of one run (FR-374): by which rules this foil was judged, then. It is never worked out again for an old row.
 /// <paramref name="Also"/> holds the other rules that held. <paramref name="ShownWing"/> is the wing that the closing-tip mesher was shown on and
-/// that is at least as hard as this foil in every measure; null where there is none, or the class does not ask.
+/// that is at least as hard as this foil in every measure; null where there is none, or the class does not ask. <paramref name="Edit"/> is the one
+/// change (<see cref="FoilEdit"/>) that was made on this foil's own drawing and gave it a class with a mesher of the product; null where none did.
 /// </summary>
 public sealed record CfdFoilClass(
     string Class,
     int RuleVersion,
     IReadOnlyList<string> Also,
     IReadOnlyList<CfdFoilMeasure> Measures,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ShownWing = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ShownWing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Edit = null);
 
 /// <summary>
 /// The class of a foil before anything is meshed, and the mesher that was shown on it (docs/design/foil-classes.md; Ruling 457). Each limit is the
@@ -39,6 +41,9 @@ public sealed record CfdFoilClass(
 public static class FoilClassRule
 {
     public const int RuleVersion = 1;
+
+    /// <summary>The code of a wing that gave no class: its run is refused, since nothing is known of what its mesh may be solved as.</summary>
+    public const string RefusalCode = "CFD-CLASS-MEASURE";
 
     public const string NotALoft = "not-a-loft", FrontCorner = "front-corner", ClosingTip = "closing-tip", CorneredTip = "cornered-tip", RoundedCap = "rounded-cap",
         SteepWinglet = "steep-winglet", ThinSection = "thin-section", ThickSection = "thick-section", Winglet = "winglet", PlainTip = "plain-tip";
@@ -73,7 +78,12 @@ public static class FoilClassRule
         new("recipe-SweptInflectedSurf tip chord 10 and round tip", 0.053991, 5.2661, 5.6948, 0.084, 0.118, 0.5357, 12.9246)
     ];
 
-    public static CfdFoilClass Of(byte[] source, CancellationToken cancellation = default) => Of(Measure(source, cancellation));
+    /// <summary>The class of a drawn foil, with the one change that was tried on it and gave it a mesher.</summary>
+    public static CfdFoilClass Of(byte[] source, CancellationToken cancellation = default)
+    {
+        var foil = Of(Measure(source, cancellation));
+        return foil with { Edit = FoilEdit.Proven(source, foil, cancellation) };
+    }
 
     /// <summary>
     /// The class of these measures. <paramref name="fit"/>: how far the loft fitted to an imported shape is from it, null for a foil drawn here.
@@ -83,7 +93,7 @@ public static class FoilClassRule
     {
         ArgumentNullException.ThrowIfNull(m);
         double[] all = [m.OutlineSlope, m.TipFaceShare, m.TightestTurnMeters ?? 0, m.FrontAngleDeg, m.FrontCornerDeg, m.LeastThickness, m.GreatestThickness, m.TipChordMeters, m.TipThicknessMeters];
-        if (!all.All(double.IsFinite)) throw new ContractError("CFD-CLASS-MEASURE", "The foil was not classified: one of its measures is not a number.");
+        if (!all.All(double.IsFinite)) throw new ContractError(RefusalCode, "The foil was not classified: one of its measures is not a number.");
         bool steep = m.OutlineSlope > StructuredWingMesh.Options.SteepTipSlopeThreshold, closes = ShownWings.Any(w => w.HasOutline(m));
         bool narrow = m.TipChordMeters < StructuredWingMesh.Options.NarrowTipChordMeters;
         bool Holds(string rule) => rule switch
@@ -145,7 +155,7 @@ public static class FoilClassRule
     public static FoilMeasures Measure(byte[] source, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var drawn = FoilSource.Parse(source).Definition ?? throw new ContractError("CFD-CLASS-MEASURE", "The foil was not classified: its definition cannot be read.");
+        var drawn = FoilSource.Parse(source).Definition ?? throw new ContractError(RefusalCode, "The foil was not classified: its definition cannot be read.");
         double half = Placement.TipOf(source).HalfSpanMeters;
 
         // The outline of the last 60 mm, or of the whole half span where that is shorter: out along the leading edge, across the tip, back along the trailing edge.

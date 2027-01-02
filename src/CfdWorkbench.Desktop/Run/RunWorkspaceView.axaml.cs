@@ -589,6 +589,8 @@ public partial class RunWorkspaceView : UserControl
         _ => "how p95 was measured was not recorded", // COPY-1130
     };
 
+    private static string Shown(double? value, string format, string unit = "") => value is { } v ? v.ToString(format, CultureInfo.InvariantCulture) + unit : "Not recorded";
+
     private void RenderMeshGate(MeshGateResult? gate, string label)
     {
         MeshGateStatusText.Text = label;
@@ -610,11 +612,11 @@ public partial class RunWorkspaceView : UserControl
         MeshGateScreenOnlyText.Text = gate.IsScreenOnly ? RunCopy.ScreenOnlyNotice : "";
 
         MeshGateNonOrthoText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Non-orthogonality: {gate.MaxNonOrthogonalityDeg:0.0}° (limit <= 70°)");
+            $"Non-orthogonality: {Shown(gate.MaxNonOrthogonalityDeg, "0.0", "°")} (limit <= 70°)");
         MeshGateInternalSkewText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Internal skewness: {gate.MaxInternalSkewness:0.00} (limit <= 4.0)");
+            $"Internal skewness: {Shown(gate.MaxInternalSkewness, "0.00")} (limit <= 4.0)");
         MeshGateBoundarySkewText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Boundary skewness: {gate.MaxBoundarySkewness:0.00} (limit <= 20.0)");
+            $"Boundary skewness: {Shown(gate.MaxBoundarySkewness, "0.00")} (limit <= 20.0)");
         MeshGateDeterminantText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Cell determinant: layer {gate.MinCellDeterminantLayer:0.0e+00} / core {gate.MinCellDeterminantCore:0.0e+00} (reported only, not a limit)");
         MeshGateLayerCoverageText.Text = string.Create(CultureInfo.InvariantCulture,
@@ -626,7 +628,7 @@ public partial class RunWorkspaceView : UserControl
         if (gate.Failures.Count > 0)
         {
             MeshGateFailuresList.ItemsSource = gate.Failures
-                .Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Measure}: {f.Observed:G4} vs {f.Threshold:G4} — {f.Message}"))
+                .Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Measure}: {(MeshFailureState.WasMeasured(f) ? f.Observed.ToString("G4", CultureInfo.InvariantCulture) : "not measured")} vs {f.Threshold:G4} — {f.Message}"))
                 .ToArray();
             MeshGateFailuresList.IsVisible = true;
         }

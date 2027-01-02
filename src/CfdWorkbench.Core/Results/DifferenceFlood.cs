@@ -107,7 +107,7 @@ public static class DifferenceFlood
             methodTierAndVersion: baseSample.MethodTierAndVersion,
             sourceRunAndSample: $"base {baseShort} ({baseSample.SampleLabel}) → target {targetShort} ({targetSample.SampleLabel})",
             depthBasis: baseSample.DepthBasis,
-            evidenceLabel: baseSample.EvidenceLabel,
+            evidenceLabel: baseSample.EvidenceLabel == targetSample.EvidenceLabel ? baseSample.EvidenceLabel : $"base: {baseSample.EvidenceLabel} → target: {targetSample.EvidenceLabel}",
             colormapNameAndVersion: ProvenanceStrip.VikCrameri,
             associationAndTimeBasis: baseSample.AssociationAndTimeBasis,
             tableTwinRowCount: tableTwin.Rows.Count);

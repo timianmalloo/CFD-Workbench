@@ -40,18 +40,26 @@ public sealed class CfdCasePipelineService
     private CfdMeshChoice? meshChoice;
     private CfdCellLean? cellLean;
 
-    /// <summary>Judges the wing before anything is meshed. A wing that gives no class is recorded without one, and its mesher is then not called proven.</summary>
-    private async Task ClassifyAsync(TypedCaseModel model, byte[] foil, CancellationToken ct)
+    /// <summary>The rule that classifies a wing; a check puts one in that fails.</summary>
+    internal Func<byte[], CancellationToken, CfdFoilClass> Classify { get; init; } = FoilClassRule.Of;
+
+    /// <summary>
+    /// Judges the wing before anything is meshed. The answer is null, or why the wing gave no class: then the run is refused, because a winglet without
+    /// a class would pass its hold. A cancel is no such reason: the run goes on to its own cancel.
+    /// </summary>
+    private async Task<string?> ClassifyAsync(TypedCaseModel model, byte[] foil, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
         string outcome;
+        string? refusal = null;
         try
         {
-            foilClass = await Task.Run(() => FoilClassRule.Of(foil, ct), CancellationToken.None);
+            foilClass = await Task.Run(() => Classify(foil, ct), CancellationToken.None);
             outcome = foilClass.Class;
         }
-        catch (ContractError e) { (foilClass, outcome) = (null, e.Code); }
-        catch (OperationCanceledException) { (foilClass, outcome) = (null, "cancelled"); }   // the run goes on to its own cancel
+        catch (OperationCanceledException) { (foilClass, outcome) = (null, "cancelled"); }
+        catch (ContractError e) { (foilClass, outcome, refusal) = (null, e.Code, e.Code == FoilClassRule.RefusalCode ? e.Reason ?? NotClassified : $"{NotClassified} ({e.Code})"); }
+        catch (Exception e) { (foilClass, outcome, refusal) = (null, e.GetType().Name, $"{NotClassified} ({e.GetType().Name})"); }
         string mesher = model.EffectiveMesh.Mesher == MeshGenerator.Structured ? WingShapeDeviation.StructuredMesher : model.EffectiveMesh.Mesher.ToString().ToLowerInvariant();
         bool proven = foilClass is not null && FoilClassRule.ProvenMesher(foilClass) == mesher;
         meshChoice = new CfdMeshChoice(mesher, proven ? CfdMeshChoice.ByClass : CfdMeshChoice.ByPerson, proven, model.EffectiveMesh.FirstLayerHeightMeters);
@@ -61,7 +69,10 @@ public sealed class CfdCasePipelineService
             DurationMs = watch.Elapsed.TotalMilliseconds,
             Outcome = outcome
         });
+        return refusal;
     }
+
+    private const string NotClassified = "The foil could not be classified, so nobody knows which mesher fits it."; // COPY-2932
 
     private static readonly CfdRunStartNote SquaredTipAccepted = new(WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason);
 
@@ -376,7 +387,12 @@ public sealed class CfdCasePipelineService
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
-        if (model.Section is null) await ClassifyAsync(model, wing, ct);
+        if (model.Section is null && await ClassifyAsync(model, wing, ct) is { } notClassified)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), FoilClassRule.RefusalCode, notClassified);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
         if (model.Section is { } section)
         {
             // The 2D-section case (Ruling 317): the section is rebuilt from the accepted revision and must be the model's; the
@@ -572,7 +588,7 @@ public sealed class CfdCasePipelineService
         }
 
         // 4b. A winglet whose cells lean past the warning, or whose lean was not read, is not solved (Ruling 457 D5). There is no way round it.
-        if (CellLeanRule.Holds(foilClass, cellLean))
+        if (model.Section is null && CellLeanRule.Holds(foilClass, cellLean))
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -653,14 +669,19 @@ public sealed class CfdCasePipelineService
 
         // The same mesh, so the lean that the prior run read from it; the class is judged by the rules of now, as the new attempt that this is.
         (foilClass, meshChoice, cellLean) = (null, null, priorRun.CellLean);
-        if (model.Section is null && session.AcceptedSourceOf(model.Inputs.AcceptedId) is { } resumed) await ClassifyAsync(model, resumed, ct);
-        if (CellLeanRule.Holds(foilClass, cellLean)) throw new ContractError(CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
+        byte[] foil = [];
+        if (model.Section is null)
+        {
+            foil = session.AcceptedSourceOf(model.Inputs.AcceptedId)
+                ?? throw new ContractError("CFD-CHECKPOINT-INVALID", "The project does not hold the checkpoint's wing, so its mesh cannot be compared with the design; run the case again.");
+            if (await ClassifyAsync(model, foil, ct) is { } notClassified) throw new ContractError(FoilClassRule.RefusalCode, notClassified);
+            ct.ThrowIfCancellationRequested();   // a cancel gives no class either, and it is no winglet's hold
+            if (CellLeanRule.Holds(foilClass, cellLean)) throw new ContractError(CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
+        }
 
         // The checkpoint is of this model's mesh (checked above), so its wall is measured as a new run's is, and asked about in the same way.
         if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
         {
-            byte[] foil = session.AcceptedSourceOf(model.Inputs.AcceptedId)
-                ?? throw new ContractError("CFD-CHECKPOINT-INVALID", "The project does not hold the checkpoint's wing, so its mesh cannot be compared with the design; run the case again.");
             shapeDeviation = await Task.Run(() => MeasureShape(model, foil, ct), CancellationToken.None);
             if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked) throw new ContractError(WingShapeRule.RefusalCode, unasked);
         }

@@ -78,7 +78,7 @@ reason: their foil edits are opposite.
 
 | Class | Mesher that may be recommended | Next step when that does not help | Change to the foil |
 |---|---|---|---|
-| Not a loft | None | Draw it as a wing of sections | None that keeps the shape |
+| Not a loft | None | Nothing is offered (Ruling 460). The card says that the route is not qualified: with the settings of the product snappyHexMesh grew no layers in one trial | None that keeps the shape |
 | Corner in the front view | None | Make the change, then Run | Replace the corner by a smooth crest (a double knot for a triple one) |
 | Closing tip | From M2 the closing-tip blocks, if section 4 allows it. Until then none | Check one section in 2D | Not needed |
 | Cornered tip | None | Check one section in 2D | For one of the eight recipe outlines there is one (Swept, section 9), once its mesher is in the product. For the others no single change does |
@@ -458,10 +458,17 @@ on Elliptical and on Low sweep. So the other cards say "No single change does", 
 - `FoilClassRule` (Core) holds rule version 1 and the list of shown wings; `MeshCards` builds the card, `MeshCardCopy` its words (`DESIGN.md`, COPY-2800 to 2927). `CfdRunClass` (Analysis) is what the window and
   the command line read. The app calls today's mesher "the app's wing mesher".
 - **The closing-tip mesher is not in the product**, so no card recommends it. A closing tip gets one section in 2D until M2.
-- **A change is checked on the measures, not on a new drawing.** The foil with that one measure changed is classified again; what the edit does to the other measures is not foreseen. The card of the
+- **A change is made on a copy of the drawing, and the copy is classified whole** (`FoilEdit`), when the foil is classified. The class holds the name of the one change that gave a mesher
+  (`edit`), so the window, the command line and an old row say the same. A tip of 30 mm made 5.28 mm thick is 17.6 % thick there, a Thick section, so it is offered nothing. The card of the
   app names no "nearest try" and no edit that needs the closing-tip mesher: those on this page come from `geometry.tsv`.
 - A mesh refused by y+ alone keeps the advice of FR-216: lower the speed.
-- "Not proven for this class" and the lean stand in the run's label, which every surface reads, and as whole sentences in the run's card and on the command line.
+- **One function words what a run's figures are to be read with** (`MeshCardCopy.Notes`, on one line `Clause`): the class that is not proven, the lean in degrees with the run that stalled, a wall
+  distance that failed after the solve. It stands in the run's label, the list of a sweep, its curve, the performance chart, a comparison, the Results area and the command line. The check
+  `Qualification_StandsBesideEveryFigureOfARun` reads the source for each file that takes a run's figures, so a new one is red until it shows them.
+- **A wing that gives no class is not meshed.** The run ends with `CFD-CLASS-MEASURE` and a card, whatever the failure was; a resume is refused in the same way.
+- **A y+ that fails after the solve** leaves the run `Completed`, as before this step, without a converged label. The card says which check passed before the solve and which failed after it.
+- **The lean is read in blocks of cells**, so the measure holds a few sections of the mesh and not all. If it fails, for want of memory too, the run goes on and the lean is "not measured".
+- A value of the gate that was not measured is null in the record and "not measured" on the screen.
 - The time of one classification is the event `cfd.foil-class`. It is not in the record.
 - A resumed run is a new attempt: it is judged by the rules of now and takes the lean that the earlier run read from the same mesh. A winglet without one is not resumed.
 

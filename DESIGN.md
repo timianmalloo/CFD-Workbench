@@ -1784,7 +1784,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2805 | Not proven — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2806 | Foil class not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2807 | not proven for this class — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
-| COPY-2808 | cells lean past the warning — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2808 | (not used: the sentence of COPY-2837 stands in its place) — m1, 2027-01-02 (FR-374) |
 | COPY-2809 | The lean of the cells was not measured. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2810 | No winglet has been solved yet: forces not verified. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2811 | The mesh passed its checks, but it is a winglet whose cells lean past the warning, or whose lean was not measured. No winglet has been solved yet, so it was not solved. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
@@ -1886,14 +1886,14 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2907 | Set the tip to open. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2908 | Bring the front angle to 19.2 degrees or less. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2909 | Raise the thickness to 9 % or more, all along the span. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
-| COPY-2910 | Make the tip 5.28 mm thick or more. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2910 | Make the tip 5.28 mm thick. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2911 | Lower the thickness to 15 % or less. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2912 | Not known: the foil's class was not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2913 | None is needed: this tip waits for a mesher that is not in the app yet. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2914 | None is known. Why a few plain wings fail is not tied to one measure. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2915 | No single change is known that gives this foil a mesher. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2916 | Whether any mesher fits this foil: its class was not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
-| COPY-2917 | No mesher was tried on a shape that is no set of sections. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2917 | The route for a shape that is no set of sections is not qualified: with the settings of the product snappyHexMesh grew no layers in one trial. (Ruling 460) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2918 | No wing with a corner in the front view was tried. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2919 | No mesher in the app keeps a closing tip, and no solve on a mesh that keeps one is known. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2920 | No mesher has kept a tip of this kind as drawn. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
@@ -1904,6 +1904,11 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2925 | Whether a winglet can be solved. One watched solve decides it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2926 | Passing the mesh checks says nothing of the forces. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2927 | Nobody tried it together with: — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2928 | The distance of the first cell from the wall failed its check after the solve. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2929 | Stopped before a mesh was made. {the reason} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2930 | The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. {the reasons} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2931 | Nothing is offered for a shape that is no set of sections. (Ruling 460) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

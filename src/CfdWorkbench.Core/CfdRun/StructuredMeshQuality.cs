@@ -37,9 +37,14 @@ public sealed class StructuredMeshQuality
     /// <summary>Each measure that is no number, with the first cell or face of it. A mesh with any has failed.</summary>
     public IReadOnlyList<string> NotNumbers { get; private init; } = [];
 
+    /// <summary>Three times each cell's volume, and the centres of every face and cell: filled only when they are asked for, since they are longer than the mesh.</summary>
     internal double[] TripleVolumes { get; private init; } = [];
     internal double[] FaceCentres { get; private init; } = [];
     internal double[] CellCentres { get; private init; } = [];
+    /// <summary>What the walk itself held beside the mesh, in bytes.</summary>
+    internal long WorkingBytes { get; private init; }
+    /// <summary>The centres of the smallest cell and of the worst faces by angle, skewness and weight, for <see cref="Places"/>.</summary>
+    private (Point3 Smallest, Point3 Angle, Point3 Skewness, Point3 Weight) Centres { get; init; }
     internal int AspectCell { get; private init; }
     internal int SmallestCell { get; private init; }
     internal (int NonOrthogonality, int Skewness, int Weight, int OuterTilt, int CornerTilt) Faces { get; private init; }
@@ -60,58 +65,20 @@ public sealed class StructuredMeshQuality
         internal int Tets, OuterFaces, CornerFaces;
     }
 
-    public static StructuredMeshQuality Measure(StructuredWingMeshData m, CancellationToken cancellation = default)
+    /// <summary>
+    /// Walks the mesh in blocks of cells, so that it needs memory for a few of its sections and not for all (a mesh of 12 million cells is solved on a
+    /// computer that holds it once). A face joins its owner's block to the same block or the next one: a block is at least as long as the largest step
+    /// from an owner to its neighbour (952,000 cells there), so only numbers of cells are kept and a face is worked out again where it is needed. Each
+    /// sum is taken in the order of the faces, so the numbers are those of one walk over the whole mesh.
+    /// <paramref name="keepFields"/>: also gives the volumes and centres of every cell and face.
+    /// </summary>
+    public static StructuredMeshQuality Measure(StructuredWingMeshData m, CancellationToken cancellation = default, bool keepFields = false)
     {
         ArgumentNullException.ThrowIfNull(m);
         int nf = m.Faces, nc = m.Cells, ni = m.Neighbour.Length;
         var parallel = new ParallelOptions { CancellationToken = cancellation };
-        const int Chunks = 64;
+        const int Chunks = 64, LeastBlock = 1 << 14, Batch = 1 << 15;
         static (int From, int To) Range(int chunk, int count) => ((int)((long)count * chunk / Chunks), (int)((long)count * (chunk + 1) / Chunks));
-        var fc = new double[3 * nf];
-        var fa = new double[3 * nf];
-        Parallel.For(0, Chunks, parallel, chunk =>
-        {
-            var (from, to) = Range(chunk, nf);
-            for (int f = from; f < to; f++) FaceGeometry(m, f, fc, fa);
-        });
-        var est = new double[3 * nc];
-        var count = new int[nc];
-        var closed = new double[3 * nc];
-        void Add(int c, int f)
-        {
-            for (int d = 0; d < 3; d++) { est[3 * c + d] += fc[3 * f + d]; closed[3 * c + d] += Math.Abs(fa[3 * f + d]); }
-            count[c]++;
-        }
-        for (int f = 0; f < nf; f++) { Add(m.Owner[f], f); if (f < ni) Add(m.Neighbour[f], f); }
-        for (int c = 0; c < nc; c++) for (int d = 0; d < 3; d++) est[3 * c + d] /= count[c];
-        cancellation.ThrowIfCancellationRequested();
-        var cc = new double[3 * nc];
-        var vol = new double[nc];
-        void Pyramid(int c, int f, double sign)
-        {
-            double v = sign * (fa[3 * f] * (fc[3 * f] - est[3 * c]) + fa[3 * f + 1] * (fc[3 * f + 1] - est[3 * c + 1]) + fa[3 * f + 2] * (fc[3 * f + 2] - est[3 * c + 2]));
-            for (int d = 0; d < 3; d++) cc[3 * c + d] += v * (0.75 * fc[3 * f + d] + 0.25 * est[3 * c + d]);
-            vol[c] += v;
-        }
-        for (int f = 0; f < nf; f++) { Pyramid(m.Owner[f], f, 1); if (f < ni) Pyramid(m.Neighbour[f], f, -1); }
-        cancellation.ThrowIfCancellationRequested();
-        int nonPositive = 0;
-        double minVolume = double.PositiveInfinity;
-        int noVolume = -1, smallest = 0;
-        var aspect = new Worst(0, 0);
-        for (int c = 0; c < nc; c++)
-        {
-            if (Math.Abs(vol[c]) > 1e-300) for (int d = 0; d < 3; d++) cc[3 * c + d] /= vol[c];
-            else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
-            double v = vol[c] / 3;
-            if (v < minVolume) smallest = c;
-            minVolume = Math.Min(minVolume, v);
-            if (double.IsNaN(v) && noVolume < 0) noVolume = c;
-            if (!(v > 0)) { nonPositive++; continue; }
-            double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
-            double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
-            aspect = aspect.Larger(Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)), c);
-        }
 
         double tip = 0, leX = double.MaxValue, leZ = 0;
         var wing = m.Patches.Single(p => p.Name == "wing");
@@ -119,30 +86,157 @@ public sealed class StructuredMeshQuality
         for (int i = m.FaceStart[wing.Start]; i < m.FaceStart[wing.Start + wing.Count]; i++)
             if (m.FaceNodes[i] is var p && m.Y[p] == tip && m.X[p] < leX) { leX = m.X[p]; leZ = m.Z[p]; }
 
-        // Each part keeps its first worst face, and the parts are read in order, so the answer is that of one walk over the faces.
-        var parts = new FaceWorst[Chunks];
-        Parallel.For(0, Chunks, parallel, chunk =>
+        int step = 0;
+        bool ordered = true;
+        for (int f = 0; f < ni; f++)
         {
-            var (from, to) = Range(chunk, nf);
-            var w = new FaceWorst { LowWeight = new Worst(-1, 0) };
-            for (int f = from; f < to; f++)
-            {
-                if (f < ni) InnerFace(m, f, fc, fa, cc, tip, leX, leZ, ref w);
-                if (FaceTetsBad(m, f, fc, cc)) w.Tets++;
-            }
-            parts[chunk] = w;
-        });
+            step = Math.Max(step, m.Neighbour[f] - m.Owner[f]);
+            ordered &= m.Neighbour[f] >= m.Owner[f] && (f == 0 || m.Owner[f] >= m.Owner[f - 1]);
+        }
+        int size = ordered ? Math.Min(nc, Math.Max(step, LeastBlock)) : nc;   // a mesh in another order is one block
+        int blocks = size == 0 ? 0 : (nc + size - 1) / size, window = blocks > 1 ? 2 * size : size;
+
+        // The faces of each block: the inner ones lie together, those on the boundary are listed block by block in their own order.
+        var innerFrom = new int[blocks + 1];
+        for (int f = 0; ordered && f < ni; f++) innerFrom[m.Owner[f] / size + 1]++;
+        if (!ordered && blocks > 0) innerFrom[1] = ni;
+        var edgeFrom = new int[blocks + 1];
+        for (int f = ni; f < nf; f++) edgeFrom[m.Owner[f] / size + 1]++;
+        for (int b = 0; b < blocks; b++) { innerFrom[b + 1] += innerFrom[b]; edgeFrom[b + 1] += edgeFrom[b]; }
+        var edges = new int[nf - ni];
+        var next = edgeFrom[..blocks];
+        for (int f = ni; f < nf; f++) edges[next[m.Owner[f] / size]++] = f;
+
+        // Centre and area vector of the faces in hand; the centres of the cells of this block and the one before; the estimates of those of this one and the next.
+        double[] fc = new double[3 * Batch], fa = new double[3 * Batch];
+        double[] est = new double[3 * window], closed = new double[3 * window], cc = new double[3 * window], vol = new double[size];
+        var count = new int[window];
+        double[] allVolumes = new double[keepFields ? nc : 0], allFaces = new double[keepFields ? 3 * nf : 0], allCells = new double[keepFields ? 3 * nc : 0];
+
+        int nonPositive = 0;
+        double minVolume = double.PositiveInfinity;
+        int noVolume = -1, smallest = 0;
+        Point3 smallestAt = default;
+        var aspect = new Worst(0, 0);
         var all = new FaceWorst { LowWeight = new Worst(-1, 0) };
-        foreach (var w in parts)
+        var parts = new FaceWorst[Chunks];
+
+        // Gives each face to take, in order, with its place in fc and fa. Inner faces whose neighbour lies before the cell named least are left out.
+        void Walk(int from, int to, bool onEdge, int least, Action<int, int> take)
         {
-            all.Angle = all.Angle.Larger(w.Angle);
-            all.Skew = all.Skew.Larger(w.Skew);
-            all.LowWeight = all.LowWeight.Larger(w.LowWeight);
-            all.Outer = all.Outer.Larger(w.Outer);
-            all.Corner = all.Corner.Larger(w.Corner);
-            all.Tets += w.Tets;
-            all.OuterFaces += w.OuterFaces;
-            all.CornerFaces += w.CornerFaces;
+            for (int start = from; start < to; start += Batch)
+            {
+                int first = start, held = Math.Min(Batch, to - start);
+                int Face(int i) => onEdge ? edges[first + i] : first + i;
+                Parallel.For(0, Chunks, parallel, chunk =>
+                {
+                    var (i, end) = Range(chunk, held);
+                    for (; i < end; i++) if (onEdge || m.Neighbour[first + i] >= least) FaceGeometry(m, Face(i), fc, fa, i);
+                });
+                for (int i = 0; i < held; i++) if (onEdge || m.Neighbour[first + i] >= least) take(Face(i), i);
+            }
+        }
+        void Add(int c, int i)
+        {
+            for (int d = 0; d < 3; d++) { est[3 * c + d] += fc[3 * i + d]; closed[3 * c + d] += Math.Abs(fa[3 * i + d]); }
+            count[c]++;
+        }
+        // e: the cell among the estimates, whose first is this block's; to: among the centres, whose first is that of the block before.
+        void Pyramid(int e, int to, int i, double sign)
+        {
+            double v = sign * (fa[3 * i] * (fc[3 * i] - est[3 * e]) + fa[3 * i + 1] * (fc[3 * i + 1] - est[3 * e + 1]) + fa[3 * i + 2] * (fc[3 * i + 2] - est[3 * e + 2]));
+            for (int d = 0; d < 3; d++) cc[3 * to + d] += v * (0.75 * fc[3 * i + d] + 0.25 * est[3 * e + d]);
+            vol[e] += v;
+        }
+        // The inner faces of a block whose both sides have their centres now.
+        void Judge(int from, int to, int firstCell)
+        {
+            Parallel.For(0, Chunks, parallel, chunk =>
+            {
+                var (a, b) = Range(chunk, to - from);
+                var w = new FaceWorst { LowWeight = new Worst(-1, 0) };
+                double[] centre = new double[3], area = new double[3];
+                for (int f = from + a; f < from + b; f++)
+                {
+                    FaceGeometry(m, f, centre, area, 0);
+                    InnerFace(m, f, centre, area, 0, cc, firstCell, tip, leX, leZ, ref w);
+                    if (FaceTetsBad(m, f, centre, 0, cc, firstCell)) w.Tets++;
+                }
+                parts[chunk] = w;
+            });
+            // Each part keeps its first worst face, and the parts are read in order, so the answer is that of one walk over the faces.
+            foreach (var w in parts)
+            {
+                all.Angle = all.Angle.Larger(w.Angle);
+                all.Skew = all.Skew.Larger(w.Skew);
+                all.LowWeight = all.LowWeight.Larger(w.LowWeight);
+                all.Outer = all.Outer.Larger(w.Outer);
+                all.Corner = all.Corner.Larger(w.Corner);
+                all.Tets += w.Tets;
+                all.OuterFaces += w.OuterFaces;
+                all.CornerFaces += w.CornerFaces;
+            }
+        }
+
+        for (int b = 0; b < blocks; b++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            int cells = b * size, held = Math.Min(size, nc - cells), before = b > 0 ? size : 0;   // the centres of the block before stand first
+            int earlier = innerFrom[Math.Max(0, b - 1)], from = innerFrom[b], to = innerFrom[b + 1], on = edgeFrom[b], off = edgeFrom[b + 1];
+            Walk(from, to, false, 0, (f, i) => { Add(m.Owner[f] - cells, i); Add(m.Neighbour[f] - cells, i); if (keepFields) Array.Copy(fc, 3 * i, allFaces, 3 * f, 3); });
+            Walk(on, off, true, 0, (f, i) => { Add(m.Owner[f] - cells, i); if (keepFields) Array.Copy(fc, 3 * i, allFaces, 3 * f, 3); });
+            for (int c = 0; c < held; c++) for (int d = 0; d < 3; d++) est[3 * c + d] /= count[c];
+
+            Walk(earlier, from, false, cells, (f, i) => Pyramid(m.Neighbour[f] - cells, before + m.Neighbour[f] - cells, i, -1));
+            Walk(from, to, false, 0, (f, i) =>
+            {
+                Pyramid(m.Owner[f] - cells, before + m.Owner[f] - cells, i, 1);
+                if (m.Neighbour[f] - cells is var c && c < held) Pyramid(c, before + c, i, -1);
+            });
+            Walk(on, off, true, 0, (f, i) => Pyramid(m.Owner[f] - cells, before + m.Owner[f] - cells, i, 1));
+
+            for (int c = 0; c < held; c++)
+            {
+                int at = 3 * (before + c);
+                if (Math.Abs(vol[c]) > 1e-300) for (int d = 0; d < 3; d++) cc[at + d] /= vol[c];
+                else for (int d = 0; d < 3; d++) cc[at + d] = est[3 * c + d];
+                double v = vol[c] / 3;
+                if (v < minVolume) smallest = cells + c;
+                if (smallest == cells + c) smallestAt = new Point3(cc[at], cc[at + 1], cc[at + 2]);
+                minVolume = Math.Min(minVolume, v);
+                if (double.IsNaN(v) && noVolume < 0) noVolume = cells + c;
+                if (!(v > 0)) { nonPositive++; continue; }
+                double x = closed[3 * c], y = closed[3 * c + 1], z = closed[3 * c + 2];
+                double ar = Math.Max(Math.Max(x, y), z) / (Math.Min(Math.Min(x, y), z) + 1e-150);
+                aspect = aspect.Larger(Math.Max(ar, (x + y + z) / 6 / Math.Pow(v, 2.0 / 3.0)), cells + c);
+            }
+            if (keepFields)
+            {
+                Array.Copy(vol, 0, allVolumes, cells, held);
+                Array.Copy(cc, 3 * before, allCells, 3 * cells, 3 * held);
+            }
+            Walk(on, off, true, 0, (f, i) => { if (FaceTetsBad(m, f, fc, i, cc, cells - before)) all.Tets++; });
+            if (b > 0) Judge(earlier, from, cells - before);
+            if (b == blocks - 1) { Judge(from, to, cells - before); break; }
+
+            // This block becomes the one before.
+            if (b > 0) Array.Copy(cc, 3 * size, cc, 0, 3 * size);
+            Array.Clear(cc, 3 * size, 3 * size);
+            Array.Clear(vol);
+            foreach (var kept in new[] { est, closed })
+            {
+                Array.Copy(kept, 3 * size, kept, 0, 3 * size);
+                Array.Clear(kept, 3 * size, 3 * size);
+            }
+            Array.Copy(count, size, count, 0, size);
+            Array.Clear(count, size, size);
+        }
+
+        Point3 CentreOf(int f)
+        {
+            double[] centre = new double[3], area = new double[3];
+            if (f < nf) FaceGeometry(m, f, centre, area, 0);
+            return new Point3(centre[0], centre[1], centre[2]);
         }
         var notNumbers = new List<string>();
         void Named(string measure, double value, string place, int at) { if (double.IsNaN(value)) notNumbers.Add($"{measure} is not a number at {place} {at}"); }
@@ -157,8 +251,10 @@ public sealed class StructuredMeshQuality
         {
             NonPositiveVolumes = nonPositive, MinCellVolume = minVolume, MaxNonOrthogonality = all.Angle.Value, FaceTetFailures = all.Tets, MaxAspectRatio = aspect.Value,
             MinWeight = -all.LowWeight.Value, MaxSkewness = all.Skew.Value, OuterTipTilt = all.Outer.Value, CornerTilt = all.Corner.Value,
-            NotNumbers = notNumbers, TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At, SmallestCell = smallest, OuterTipFaces = all.OuterFaces, CornerFaces = all.CornerFaces,
-            Faces = (all.Angle.At, all.Skew.At, all.LowWeight.At, all.Outer.At, all.Corner.At), Tip = (tip, leX, leZ)
+            WorkingBytes = 8L * (fc.Length + fa.Length + est.Length + closed.Length + cc.Length + vol.Length) + 4L * (count.Length + edges.Length + innerFrom.Length + edgeFrom.Length + next.Length),
+            NotNumbers = notNumbers, TripleVolumes = allVolumes, FaceCentres = allFaces, CellCentres = allCells, AspectCell = aspect.At, SmallestCell = smallest, OuterTipFaces = all.OuterFaces, CornerFaces = all.CornerFaces,
+            Faces = (all.Angle.At, all.Skew.At, all.LowWeight.At, all.Outer.At, all.Corner.At), Tip = (tip, leX, leZ),
+            Centres = (smallestAt, CentreOf(all.Angle.At), CentreOf(all.Skew.At), CentreOf(all.LowWeight.At))
         };
     }
 
@@ -168,11 +264,15 @@ public sealed class StructuredMeshQuality
         var (y, _, _) = Tip;
         return
         [
-            At("MinCellVolume", MinCellVolume, CellCentres, SmallestCell), At("MaxNonOrthogonalityDeg", MaxNonOrthogonality, FaceCentres, Faces.NonOrthogonality),
-            At("MaxInternalSkewness", MaxSkewness, FaceCentres, Faces.Skewness), At("MaxBoundarySkewness", MaxSkewness, FaceCentres, Faces.Skewness),
-            At("MinFaceWeight", MinWeight, FaceCentres, Faces.Weight)
+            .. new[]
+            {
+                At("MinCellVolume", MinCellVolume, Centres.Smallest), At("MaxNonOrthogonalityDeg", MaxNonOrthogonality, Centres.Angle), At("MaxInternalSkewness", MaxSkewness, Centres.Skewness),
+                At("MaxBoundarySkewness", MaxSkewness, Centres.Skewness), At("MinFaceWeight", MinWeight, Centres.Weight)
+            }.OfType<MeshMeasurePlace>()
         ];
-        MeshMeasurePlace At(string measure, double value, double[] centres, int i) => new(measure, value, PlaceOf(source, y, centres[3 * i], centres[3 * i + 1], centres[3 * i + 2]));
+        // A place whose centre is no number is none, and the record then says that it was not recorded.
+        MeshMeasurePlace? At(string measure, double value, Point3 p) => double.IsFinite(value) && double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z)
+            ? new(measure, value, PlaceOf(source, y, p.X, p.Y, p.Z)) : null;
     }
 
     /// <summary>The part of the foil that a point belongs to: the water beyond the tip, behind or round the wing, or the wall at the nose, the trailing edge, the tip or between.</summary>
@@ -192,7 +292,7 @@ public sealed class StructuredMeshQuality
         return new CfdMeshPlace(x, y, z, "foil", part, "mesh in memory", away, share);
     }
 
-    private static void FaceGeometry(StructuredWingMeshData m, int f, double[] fc, double[] fa)
+    private static void FaceGeometry(StructuredWingMeshData m, int f, double[] fc, double[] fa, int at)
     {
         int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s;
         double cx = 0, cy = 0, cz = 0;
@@ -208,36 +308,36 @@ public sealed class StructuredMeshQuality
             sx += nx; sy += ny; sz += nz; sa += a;
             ax += a * (m.X[p] + m.X[q] + cx); ay += a * (m.Y[p] + m.Y[q] + cy); az += a * (m.Z[p] + m.Z[q] + cz);
         }
-        if (sa < 1e-150) { fc[3 * f] = cx; fc[3 * f + 1] = cy; fc[3 * f + 2] = cz; }
-        else { fc[3 * f] = ax / (3 * sa); fc[3 * f + 1] = ay / (3 * sa); fc[3 * f + 2] = az / (3 * sa); }
-        fa[3 * f] = 0.5 * sx; fa[3 * f + 1] = 0.5 * sy; fa[3 * f + 2] = 0.5 * sz;
+        if (sa < 1e-150) { fc[3 * at] = cx; fc[3 * at + 1] = cy; fc[3 * at + 2] = cz; }
+        else { fc[3 * at] = ax / (3 * sa); fc[3 * at + 1] = ay / (3 * sa); fc[3 * at + 2] = az / (3 * sa); }
+        fa[3 * at] = 0.5 * sx; fa[3 * at + 1] = 0.5 * sy; fa[3 * at + 2] = 0.5 * sz;
     }
 
-    private static void InnerFace(StructuredWingMeshData m, int f, double[] fc, double[] fa, double[] cc, double tip, double leX, double leZ, ref FaceWorst worst)
+    private static void InnerFace(StructuredWingMeshData m, int f, double[] fc, double[] fa, int at, double[] cc, int firstCell, double tip, double leX, double leZ, ref FaceWorst worst)
     {
-        int o = m.Owner[f], nb = m.Neighbour[f];
+        int o = m.Owner[f] - firstCell, nb = m.Neighbour[f] - firstCell;
         double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
-        double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
+        double ax = fa[3 * at], ay = fa[3 * at + 1], az = fa[3 * at + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
         double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * area + 1e-300);
         double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
         worst.Angle = worst.Angle.Larger(angle, f);
-        if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
+        if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * at + 1] - tip) < 0.01 && Math.Abs(fc[3 * at + 2]) > 0.1)
         {
             worst.Outer = worst.Outer.Larger(angle, f);
             worst.OuterFaces++;
         }
-        if (Math.Abs(ay) > 0.7 * area && Math.Abs(fc[3 * f + 1] - tip) < 0.003
-            && Math.Sqrt((fc[3 * f] - leX) * (fc[3 * f] - leX) + (fc[3 * f + 2] - leZ) * (fc[3 * f + 2] - leZ)) < 0.0125)
+        if (Math.Abs(ay) > 0.7 * area && Math.Abs(fc[3 * at + 1] - tip) < 0.003
+            && Math.Sqrt((fc[3 * at] - leX) * (fc[3 * at] - leX) + (fc[3 * at + 2] - leZ) * (fc[3 * at + 2] - leZ)) < 0.0125)
         {
             worst.Corner = worst.Corner.Larger(angle, f);
             worst.CornerFaces++;
         }
-        double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
-        double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
+        double dOwn = ax * (fc[3 * at] - cc[3 * o]) + ay * (fc[3 * at + 1] - cc[3 * o + 1]) + az * (fc[3 * at + 2] - cc[3 * o + 2]);
+        double dNei = ax * (cc[3 * nb] - fc[3 * at]) + ay * (cc[3 * nb + 1] - fc[3 * at + 1]) + az * (cc[3 * nb + 2] - fc[3 * at + 2]);
         double w = dNei / (dOwn + dNei);
         worst.LowWeight = worst.LowWeight.Larger(-Math.Min(w, 1 - w), f);
         // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
-        double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
+        double px = fc[3 * at] - cc[3 * o], py = fc[3 * at + 1] - cc[3 * o + 1], pz = fc[3 * at + 2] - cc[3 * o + 2];
         double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
         double svx = px - t * dx, svy = py - t * dy, svz = pz - t * dz, sv = Math.Sqrt(svx * svx + svy * svy + svz * svz);
         double reach = 0.2 * Math.Sqrt(dx * dx + dy * dy + dz * dz) + 1e-300;
@@ -245,18 +345,18 @@ public sealed class StructuredMeshQuality
             for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++)
             {
                 int p = m.FaceNodes[i];
-                reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
+                reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * at]) + svy * (m.Y[p] - fc[3 * at + 1]) + svz * (m.Z[p] - fc[3 * at + 2])) / sv));
             }
         worst.Skew = worst.Skew.Larger(sv / reach, f);
     }
 
     // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
-    private static bool FaceTetsBad(StructuredWingMeshData m, int f, double[] fc, double[] cc)
+    private static bool FaceTetsBad(StructuredWingMeshData m, int f, double[] fc, int at, double[] cc, int firstCell)
     {
         const double tol = 1e-15;
-        int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s, o = m.Owner[f], nb = f < m.Neighbour.Length ? m.Neighbour[f] : -1;
+        int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s, o = m.Owner[f] - firstCell, nb = f < m.Neighbour.Length ? m.Neighbour[f] - firstCell : -1;
         (double, double, double) P(int i) { int p = m.FaceNodes[s + i]; return (m.X[p], m.Y[p], m.Z[p]); }
-        var fcen = (fc[3 * f], fc[3 * f + 1], fc[3 * f + 2]);
+        var fcen = (fc[3 * at], fc[3 * at + 1], fc[3 * at + 2]);
         var oc = (cc[3 * o], cc[3 * o + 1], cc[3 * o + 2]);
         var nc = nb < 0 ? oc : (cc[3 * nb], cc[3 * nb + 1], cc[3 * nb + 2]);
         for (int i = 0; i < n; i++)

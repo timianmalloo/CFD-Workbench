@@ -33,7 +33,8 @@ public static class CellLeanRule
     /// <summary>One of the two was not read: no face was looked at, its angle is no number, or the mesher does not read it.</summary>
     public static bool NotMeasured(CfdCellLean? lean) => lean is not { Outer.Degrees: not null, Corner.Degrees: not null };
 
-    public static bool Holds(CfdFoilClass? foil, CfdCellLean? lean) => foil is not null && FoilClassRule.IsWinglet(foil) && (Past(lean) || NotMeasured(lean));
+    /// <summary>Of a wing, never of a 2D section. A wing without a class is not known to be no winglet, so it is held as one.</summary>
+    public static bool Holds(CfdFoilClass? foil, CfdCellLean? lean) => (foil is null || FoilClassRule.IsWinglet(foil)) && (Past(lean) || NotMeasured(lean));
 }
 
 /// <summary>The words of the foil's class, of every reason of the mesh gate, and of the card (DESIGN.md COPY-2800 to COPY-2927).</summary>
@@ -48,11 +49,11 @@ public static class MeshCardCopy
 
     public const string ClassNotRecorded = "Foil class not recorded."; // COPY-2806
     public const string NotProvenClause = "not proven for this class"; // COPY-2807
-    public const string LeanClause = "cells lean past the warning"; // COPY-2808
     public const string LeanNotMeasured = "The lean of the cells was not measured."; // COPY-2809
     public const string WingletSolved = "No winglet has been solved yet: forces not verified."; // COPY-2810
     public const string HeldReason = "The mesh passed its checks, but it is a winglet whose cells lean past the warning, or whose lean was not measured. No winglet has been solved yet, so it was not solved."; // COPY-2811
     public const string PlaceNotRecorded = "Place not recorded."; // COPY-2812
+    public const string WallFailedAfter = "The distance of the first cell from the wall failed its check after the solve."; // COPY-2928
 
     /// <summary>The names of the classes of every rule version that the product ever wrote.</summary>
     public static string ClassName(string foilClass) => foilClass switch
@@ -138,7 +139,10 @@ public static class MeshCardCopy
         return $"The cells lean {string.Join(" and ", parts)}. A run whose cells leaned by 58 degrees once stalled."; // COPY-2837
     }
 
-    /// <summary>The sentences that stand beside every result of a run: a mesher that was never shown on its class, and cells that lean.</summary>
+    /// <summary>
+    /// What a run's figures are to be read with, as whole sentences: a mesher that was never shown on its class, cells that lean, a wall distance that
+    /// failed after the solve. The one source of these words: a surface that shows a figure of a run shows them, or their <see cref="Clause"/>.
+    /// </summary>
     public static IReadOnlyList<string> Notes(CfdRunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -150,15 +154,15 @@ public static class MeshCardCopy
         if (solved && run.FoilClass is { } winglet && FoilClassRule.IsWinglet(winglet)) notes.Add(WingletSolved);
         if (CellLeanRule.Past(run.CellLean)) notes.Add(Lean(run.CellLean!));
         if (solved && CellLeanRule.NotMeasured(run.CellLean)) notes.Add(LeanNotMeasured);
+        if (WallFailed(run)) notes.Add(WallFailedAfter);
         return notes;
     }
 
-    /// <summary>The same in a few words, for a label that other words stand in: empty where there is nothing to say.</summary>
-    public static string Clause(CfdRunRecord run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        return (run.MeshChoice is { ProvenForClass: false } ? " · " + NotProvenClause : "") + (run.MeshChoice is not null && CellLeanRule.Past(run.CellLean) ? " · " + LeanClause : "");
-    }
+    /// <summary>The same sentences behind a figure or a label on one line: empty where there is nothing to say.</summary>
+    public static string Clause(CfdRunRecord run) => string.Concat(Notes(run).Select(n => " · " + n.TrimEnd('.')));
+
+    /// <summary>The mesh passed before the solve, and the gate's check of y+ failed after it: the run keeps its state, Completed, and has no converged label.</summary>
+    internal static bool WallFailed(CfdRunRecord run) => run is { CurrentState: CfdRunState.Completed or CfdRunState.CompletedResidualNotMet, MeshGate: { Passed: false, Failures.Count: > 0 } };
 
     private const string NoMeasure = " was not measured"; // COPY-2902
 
@@ -231,12 +235,13 @@ public static class MeshCards
     private const string Section = "Check one section instead: choose 2D section (root station)."; // COPY-2886
     private const string ChangeThenRun = "Change the foil as below, then choose Run."; // COPY-2887
     private const string CheckSolver = "Open Solver setup and check the solver, then choose Run again."; // COPY-2888
+    private const string NothingOffered = "Nothing is offered for a shape that is no set of sections."; // COPY-2931
     private const string AppFault = "Choose Retry sample. If it happens again, keep the case folder: the fault is in the app and not in the foil."; // COPY-2889
 
     /// <summary>Of a refusal by y+ alone.</summary>
     public const string FirstCellTooTall = "The first cell on the wall is too tall for this speed. Lower the speed, then choose Run."; // COPY-2056
 
-    private enum Came { TipQuestion, NoMesh, Refused, NotJudged, Held, PassedOff, Fault }
+    private enum Came { NotClassified, TipQuestion, NoMesh, Refused, NotJudged, Held, WallFailed, PassedOff, Fault }
 
     /// <summary>
     /// The card, or null where the run needs none: a 2D section, a run that ended for another reason, a mesh that passed and is the drawing.
@@ -247,16 +252,19 @@ public static class MeshCards
         ArgumentNullException.ThrowIfNull(run);
         if (run.Section is not null || HowFar(run, shape) is not { } came) return null;
         string? change = foil is null ? null : ChangeOf(foil);
+        bool loft = foil?.Class != FoilClassRule.NotALoft;
         string step = came switch
         {
+            Came.WallFailed => WallStep(run.MeshGate!),
             Came.NotJudged => CheckSolver,
             Came.Fault => AppFault,
             Came.PassedOff => $"Read the result as one for a wing {Millimetres(shape)} mm from your design.", // COPY-2890
-            Came.Held => Section,
+            Came.Held when loft => Section,
             Came.Refused when run.MeshGate!.Failures.All(f => f.Measure.StartsWith("YPlus", StringComparison.Ordinal)) => FirstCellTooTall,
+            _ when !loft => NothingOffered,
             _ => change is null || foil!.Class == FoilClassRule.Winglet ? Section : ChangeThenRun
         };
-        string? also = came != Came.TipQuestion || shape is null ? null
+        string? also = came != Came.TipQuestion || shape is null || !loft ? null
             : WingShapeCopy.SolveSquared(shape) + ". The result is then for that other shape, and the mesh checks still decide."; // COPY-2891
         string firstCell = run.MeshChoice?.FirstCellMeters is { } cell ? string.Create(CultureInfo.InvariantCulture, $", first cell {cell * 1e6:0.00} um") : ""; // COPY-2892
         return new MeshCard(
@@ -264,13 +272,18 @@ public static class MeshCards
             WhatHappened(run, came, shape), step, also, change ?? NoChange(foil), NotProven(foil));
     }
 
+    private static string WallStep(MeshGateResult gate) => !gate.Failures.Any(MeshFailureState.WasMeasured) ? CheckSolver
+        : gate.Failures.Any(f => f.Measure is "YPlusP95" or "YPlusMax" && MeshFailureState.WasMeasured(f)) ? FirstCellTooTall : Section;
+
     private static Came? HowFar(CfdRunRecord run, CfdShapeDeviation? shape) => run.Events[^1].Code switch
     {
+        FoilClassRule.RefusalCode => Came.NotClassified,
         WingShapeRule.RefusalCode => Came.TipQuestion,
         "CFD-MESH-TIP" => Came.NoMesh,
         "MESH-GATE-FAIL" => run.MeshGate?.Failures.Any(MeshFailureState.WasMeasured) == true ? Came.Refused : Came.NotJudged,
         CellLeanRule.HeldCode => Came.Held,
         "CFD-MESH-OPEN" or "CFD-MESH-DICT" or "CFD-MESH-PATCHES" or "CFD-MESH-DETERMINANT" or "CFD-MESH-FAILED" => Came.Fault,
+        _ when MeshCardCopy.WallFailed(run) => Came.WallFailed,
         _ => run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet && WingShapeRule.Flagged(shape) ? Came.PassedOff : null
     };
 
@@ -285,6 +298,8 @@ public static class MeshCards
         string distance = WingShapeRule.Flagged(shape) ? $" The meshed wing is {Millimetres(shape)} mm from the drawing{where}." : ""; // COPY-2894
         return came switch
         {
+            Came.NotClassified => "Stopped before a mesh was made. " + run.Events[^1].Reason, // COPY-2929
+            Came.WallFailed => "The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. " + Reasons(run.MeshGate!) + distance, // COPY-2930
             Came.TipQuestion => $"Stopped before the mesh checks. The mesh would be {Millimetres(shape)} mm from the drawing{where}. No mesh was made.", // COPY-2895
             Came.NoMesh => "No mesh was made. " + run.Events[^1].Reason, // COPY-2896
             Came.Refused => "The mesh was refused. " + Reasons(run.MeshGate!) + distance, // COPY-2903
@@ -295,34 +310,24 @@ public static class MeshCards
         };
 
         static string Reasons(MeshGateResult gate) => string.Join(" ", gate.Failures
-            .Select(f => (MeshCardCopy.Reason(f, gate) ?? f.Message).TrimEnd('.') + "." + (MeshFailureState.WasMeasured(f) && (f.Place is not null || f.State is null) ? " " + MeshCardCopy.Place(f.Place) : ""))
+            .Select(f => (MeshCardCopy.Reason(f, gate) ?? f.Message).TrimEnd('.') + "." + (MeshFailureState.WasMeasured(f) ? " " + MeshCardCopy.Place(f.Place) : ""))
             .Distinct(StringComparer.Ordinal));
     }
 
-    /// <summary>
-    /// The one change that gives this foil a class with a mesher in the product, or null. The foil with that one measure changed is classified again
-    /// before the change is named, so a foil that has another trouble too is offered none.
-    /// </summary>
+    /// <summary>The one change that was made on this foil's drawing and gave it a class with a mesher in the product (<see cref="FoilEdit"/>), in words; null where none did.</summary>
     public static string? ChangeOf(CfdFoilClass foil)
     {
         ArgumentNullException.ThrowIfNull(foil);
-        double Of(string name) => foil.Measures.FirstOrDefault(m => m.Name == name)?.Value ?? 0;
-        var now = new FoilMeasures(Of(FoilClassRule.Slope), Of(FoilClassRule.TipFace), foil.Measures.FirstOrDefault(m => m.Name == FoilClassRule.Turn)?.Value,
-            foil.Class == FoilClassRule.RoundedCap || foil.Also.Contains(FoilClassRule.RoundedCap), Of(FoilClassRule.Angle), Of(FoilClassRule.Corner), Of(FoilClassRule.Least),
-            Of(FoilClassRule.Greatest), Of(FoilClassRule.TipChord), Of(FoilClassRule.TipThickness));
-        (FoilMeasures Then, string Words)? change = foil.Class switch
+        return foil.Edit switch
         {
-            FoilClassRule.FrontCorner => (now with { FrontCornerDeg = 0 }, "Replace the corner of the height curve by a smooth crest."), // COPY-2898
-            FoilClassRule.RoundedCap => (now with { RoundedCap = false }, "Set the tip to open."), // COPY-2907
-            FoilClassRule.SteepWinglet or FoilClassRule.Winglet => (now with { FrontAngleDeg = FoilClassRule.MaxPlainFrontAngleDeg }, "Bring the front angle to 19.2 degrees or less."), // COPY-2908
-            FoilClassRule.ThinSection => now.LeastThickness < FoilClassRule.MinThickness
-                ? (now with { LeastThickness = FoilClassRule.MinThickness, GreatestThickness = Math.Max(now.GreatestThickness, FoilClassRule.MinThickness), TipThicknessMeters = Math.Max(now.TipThicknessMeters, now.TipChordMeters * FoilClassRule.MinThickness) },
-                    "Raise the thickness to 9 % or more, all along the span.") // COPY-2909
-                : (now with { TipThicknessMeters = FoilClassRule.MinNarrowTipThicknessMm / 1000 }, "Make the tip 5.28 mm thick or more."), // COPY-2910
-            FoilClassRule.ThickSection => (now with { GreatestThickness = FoilClassRule.MaxThickness }, "Lower the thickness to 15 % or less."), // COPY-2911
+            FoilEdit.SmoothCrest => "Replace the corner of the height curve by a smooth crest.", // COPY-2898
+            FoilEdit.OpenTip => "Set the tip to open.", // COPY-2907
+            FoilEdit.LowerAngle => "Bring the front angle to 19.2 degrees or less.", // COPY-2908
+            FoilEdit.Thicker => "Raise the thickness to 9 % or more, all along the span.", // COPY-2909
+            FoilEdit.ThickerTip => "Make the tip 5.28 mm thick.", // COPY-2910
+            FoilEdit.Thinner => "Lower the thickness to 15 % or less.", // COPY-2911
             _ => null
         };
-        return change is { } one && FoilClassRule.ProvenMesher(FoilClassRule.Of(one.Then)) == WingShapeDeviation.StructuredMesher ? one.Words : null;
     }
 
     private static string NoChange(CfdFoilClass? foil) => foil?.Class switch
@@ -338,7 +343,7 @@ public static class MeshCards
         if (foil is null) return "Whether any mesher fits this foil: its class was not recorded."; // COPY-2916
         string own = foil.Class switch
         {
-            FoilClassRule.NotALoft => "No mesher was tried on a shape that is no set of sections.", // COPY-2917
+            FoilClassRule.NotALoft => "The route for a shape that is no set of sections is not qualified: with the settings of the product snappyHexMesh grew no layers in one trial.", // COPY-2917
             FoilClassRule.FrontCorner => "No wing with a corner in the front view was tried.", // COPY-2918
             FoilClassRule.ClosingTip => "No mesher in the app keeps a closing tip, and no solve on a mesh that keeps one is known.", // COPY-2919
             FoilClassRule.CorneredTip => "No mesher has kept a tip of this kind as drawn.", // COPY-2920

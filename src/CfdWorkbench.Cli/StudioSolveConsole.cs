@@ -355,7 +355,7 @@ internal sealed class StudioSolveConsole
                 Write(outcome.ConvergedLabel is { } label
                     ? $"  {label}"
                     : $"  Did not pass the convergence check: {CfdRunStateMachine.DisplayString(outcome.Run.CurrentState)} ({last.Code}) {last.Reason}"); // COPY-1660
-                foreach (string note in MeshCardCopy.Notes(outcome.Run).Where(_ => outcome.Run.Events.Any(e => e.State == CfdRunState.Solving))) Write("  " + note);
+                foreach (string note in MeshCardCopy.Notes(outcome.Run).Where(_ => outcome.ConvergedLabel is null && outcome.Run.Events.Any(e => e.State == CfdRunState.Solving))) Write("  " + note);
                 foreach (var (title, text) in CfdRunClass.Of(outcome.Run, null).Card?.Parts ?? []) Write($"  {title}: {text}");
             }
             else if (result.Stopped) Write("  Stopped before this point became a run.");

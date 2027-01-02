@@ -419,7 +419,7 @@ public static class ResultsService
         }
         else if (admitted && run.ResidualSummary is { } rs2)
         {
-            string flag = converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet");
+            string flag = converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet") + MeshCardCopy.Clause(run);
             var (cl, cd, cm) = run.Section is null ? ("wing CL", "wing CD", "wing CM") : ("section Cl", "section Cd", "section Cm");
             tableEntries.Add((cl, rs2.ClWindowMean, null, flag));
             tableEntries.Add((cd, rs2.CdWindowMean, null, flag));
@@ -465,7 +465,8 @@ public static class ResultsService
             SurfaceCpData: cpData,
             SurfaceCfData: cfData)
         {
-            HRefMeters = run.Op.HRef
+            HRefMeters = run.Op.HRef,
+            Qualification = MeshCardCopy.Clause(run)
         };
     }
 

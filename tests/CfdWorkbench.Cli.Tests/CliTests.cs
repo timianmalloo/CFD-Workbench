@@ -16,6 +16,8 @@ internal static class CliHarness
             return await WingCouncilCliTests.RunAsync(only) == 0 ? 0 : 1;
         if (only is { Length: > 0 } && only.All(p => p.StartsWith("ProjectPathCli", StringComparison.Ordinal)))
             return await ProjectPathCliTests.RunAsync(only) == 0 ? 0 : 1;
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("CfdRunCli_Status", StringComparison.Ordinal)))
+            return await StudioSolveCliTests.StatusCardAsync();
 
         var output = new StringWriter();
         int cliFailures = 0;

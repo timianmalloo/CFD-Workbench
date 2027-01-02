@@ -898,7 +898,7 @@ internal static class StructuredWingMeshTests
     private const double HashStepsPerMetre = 1e6, HashMargin = 1e-13;
 
     /// <summary>SHA-256 over the counts, the patches, the connectivity and the rounded coordinates; and the least distance (m) from a coordinate to a rounding edge.</summary>
-    private static (string Hash, double Margin) ContentHash(StructuredWingMeshData mesh, double edge)
+    internal static (string Hash, double Margin) ContentHash(StructuredWingMeshData mesh, double edge)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{mesh.Points} {mesh.Faces} {mesh.Cells} ")
@@ -1027,7 +1027,7 @@ internal static class StructuredWingMeshTests
     {
         var failed = new List<string>();
         void Limit(bool ok, string what) { if (!ok) failed.Add(what); }
-        var q = StructuredMeshQuality.Measure(mesh);
+        var q = StructuredMeshQuality.Measure(mesh, keepFields: true);
         failed.AddRange(q.NotNumbers);
         Limit(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
         Limit(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");

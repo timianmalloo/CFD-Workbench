@@ -567,7 +567,8 @@ public static class Wave10UiTests
             var held = CfdRunRecords.Seal(failedMeshRun with
             {
                 RunId = Guid.NewGuid().ToString("D"), FoilClass = FoilClassRule.Of(controller.ActiveSession.Snapshot().Source),
-                MeshChoice = new CfdMeshChoice(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByPerson, false, 1.4e-6)
+                MeshChoice = new CfdMeshChoice(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByPerson, false, 1.4e-6),
+                MeshGate = failedMeshRun.MeshGate! with { MaxInternalSkewness = null, Failures = [.. failedMeshRun.MeshGate!.Failures, new MeshGateFailure("MaxInternalSkewness", -1, 4, "It was not measured.", MeshFailureState.Missing)] }
             });
             controller.RecordCfdRun(held);
             runView.RefreshFromController();
@@ -577,6 +578,8 @@ public static class Wave10UiTests
             string[] drawn = [.. Need<StackPanel>(runView, "MeshCardParts").Children.OfType<TextBlock>().Select(t => t.Text ?? "")];
             Require(Need<Border>(runView, "MeshCardPanel").IsVisible && drawn.SequenceEqual(parts.SelectMany(p => new[] { p.Title, p.Text })), "the card in the window: " + string.Join(" | ", drawn));
             Require(NeedText(runView, "ClassNotesText").Contains(MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "the line beside the run: " + NeedText(runView, "ClassNotesText"));
+            string listed = string.Join(" | ", Need<ItemsControl>(runView, "MeshGateFailuresList").ItemsSource!.Cast<string>()) + " | " + NeedText(runView, "MeshGateInternalSkewText");
+            Require(listed.Contains("MaxInternalSkewness: not measured", StringComparison.Ordinal) && listed.Contains("Internal skewness: Not recorded", StringComparison.Ordinal) && !listed.Contains("-1", StringComparison.Ordinal), "a value that was not measured: " + listed);
             runView.SelectRun(convergedRun.RunId);
             Settle(window);
             Require(!Need<Border>(runView, "MeshCardPanel").IsVisible, "a run whose mesh passed shows no card");

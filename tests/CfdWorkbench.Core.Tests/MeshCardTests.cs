@@ -20,6 +20,13 @@ public class MeshCardTests
         (FoilClassRule.Winglet, Plain with { FrontAngleDeg = 45 }), (FoilClassRule.PlainTip, Plain)
     ];
 
+    /// <summary>The edit that a drawn foil of this class has when it was tried and held (FoilClassTests tries them).</summary>
+    private static string? EditOf(string foilClass) => foilClass switch
+    {
+        FoilClassRule.FrontCorner => FoilEdit.SmoothCrest, FoilClassRule.RoundedCap => FoilEdit.OpenTip, FoilClassRule.SteepWinglet or FoilClassRule.Winglet => FoilEdit.LowerAngle,
+        FoilClassRule.ThinSection => FoilEdit.Thicker, FoilClassRule.ThickSection => FoilEdit.Thinner, _ => null
+    };
+
     private static CfdShapeDeviation Off(double metres, string region = WingShapeDeviation.TrailingEdge) =>
         new(WingShapeDeviation.StructuredMesher, 5, true, null, [new CfdShapeRegion(region, metres, null, 1, 1)], 1);
 
@@ -29,6 +36,7 @@ public class MeshCardTests
         session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), true);
         var done = CfdRunEnvelopeTests.MakeCompletedCfdRun(session);
         var known = FoilClassRule.Of(foil);
+        known = known with { Edit = EditOf(known.Class) };
         bool proven = FoilClassRule.ProvenMesher(known) == WingShapeDeviation.StructuredMesher;
         return done with
         {
@@ -106,21 +114,6 @@ public class MeshCardTests
         }
     }
 
-    /// <summary>A change is offered only where the changed foil has a class with a mesher: a second trouble takes it away.</summary>
-    [Fact]
-    public void AChangeIsNamed_OnlyWhereTheChangedFoilHasAMesher()
-    {
-        foreach (var (named, foil) in One)
-        {
-            Assert.Equal(named is not (FoilClassRule.ClosingTip or FoilClassRule.CorneredTip or FoilClassRule.PlainTip), MeshCards.ChangeOf(FoilClassRule.Of(foil)) is not null);
-            if (named is FoilClassRule.PlainTip or FoilClassRule.ClosingTip or FoilClassRule.CorneredTip) continue;
-            var both = FoilClassRule.Of(foil with { OutlineSlope = 2.5, TipFaceShare = 0.3 });
-            Assert.Null(MeshCards.ChangeOf(both));
-            var thick = FoilClassRule.Of(foil with { GreatestThickness = 0.2 });
-            if (named is not (FoilClassRule.ThickSection or FoilClassRule.Winglet)) Assert.Null(MeshCards.ChangeOf(thick));
-        }
-    }
-
     [Fact]
     public void TheTipQuestion_SaysNothingOfTheChecks_AndKeepsThePersonsChoice()
     {
@@ -150,6 +143,29 @@ public class MeshCardTests
         // The first cell is too tall for the speed: the speed is what changes it, whatever the class.
         var fast = Gate(Good with { YPlusP95 = 1.4, YPlusMax = 2.5 }, Structured with { FieldIsStationary = true });
         Assert.Contains("Lower the speed", Card(Run("MESH-GATE-FAIL", Plain with { RoundedCap = true }, fast)).BestNextStep, StringComparison.Ordinal);
+        // The same gate after the solve: the run stays Completed, as the pipeline leaves it, and its card says which of the two checks failed.
+        foreach (var shape in new[] { null, Off(0.7e-3) })
+        {
+            var after = Run(null, Plain, fast, new(new(5, 9), new(5, 9)), shape);
+            Assert.Equal(CfdRunState.Completed, after.CurrentState);
+            Assert.StartsWith("The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. The first cell is too tall for this speed: y+ 1.4, limit 1. Place not recorded.", Card(after).WhatHappened, StringComparison.Ordinal);
+            Assert.Equal(MeshCards.FirstCellTooTall, Card(after).BestNextStep);
+            Assert.Equal([MeshCardCopy.WallFailedAfter], MeshCardCopy.Notes(after));
+        }
+        // A wing that gave no class is stopped with a card, and a shape that is no loft is offered nothing (Ruling 460).
+        var unknown = Run(FoilClassRule.RefusalCode, Plain, reason: "One measure is not a number.") with { FoilClass = null };
+        Assert.Equal("Stopped before a mesh was made. One measure is not a number.", MeshCards.Of(unknown, null, null)!.WhatHappened);
+        var cloud = FoilClassRule.Of(Plain, Off(0.01));
+        Assert.Equal(FoilClassRule.NotALoft, cloud.Class);
+        foreach (string code in new[] { WingShapeRule.RefusalCode, "MESH-GATE-FAIL", CellLeanRule.HeldCode })
+        {
+            var none = MeshCards.Of(Run(code, Plain, Gate(Good with { MaxNonOrthogonalityDeg = 75 }), shape: Off(6.4e-3)), cloud, Off(6.4e-3))!;
+            Assert.Equal(("Nothing is offered for a shape that is no set of sections.", null), (none.BestNextStep, none.AlsoPossible));
+            Assert.Equal("The route for a shape that is no set of sections is not qualified: with the settings of the product snappyHexMesh grew no layers in one trial.", none.NotProven);
+        }
+        // A measured failure without a place says so, whatever the reason was.
+        var placeless = MeshGateEvaluator.WithPlaces(Gate(Good with { MaxNonOrthogonalityDeg = 75 }), []);
+        Assert.Equal("The mesh was refused. The cells lean too much: 75 degrees, limit 70. Place not recorded.", Card(Run("MESH-GATE-FAIL", Plain, placeless)).WhatHappened);
         // No card: a run that ended for another reason, a good run on its drawing, and a 2D section.
         foreach (var run in new[] { Run("CFD-CORES-SHORT", Plain), Run(null, Plain, shape: Off(1e-5)), Run("MESH-GATE-FAIL", Plain) with { Section = new("root", 0, 0.12, 0.5, 0, new string('0', 64)) } })
             Assert.Null(MeshCards.Of(run, run.FoilClass, run.ShapeDeviation));
@@ -172,6 +188,7 @@ public class MeshCardTests
                  })
         {
             Assert.Equal(held, CellLeanRule.Holds(winglet, lean));
+            Assert.Equal(held, CellLeanRule.Holds(null, lean));   // a wing without a class is not known to be no winglet
             Assert.Equal(held, CellLeanRule.Holds(FoilClassRule.Of(Plain with { FrontAngleDeg = 70 }), lean));
             Assert.Equal(held, CellLeanRule.Holds(FoilClassRule.Of(Plain with { FrontAngleDeg = 70, OutlineSlope = 2.5 }), lean));
             Assert.False(CellLeanRule.Holds(FoilClassRule.Of(Plain), lean));
@@ -184,14 +201,14 @@ public class MeshCardTests
         // A plain wing that leans as far says so beside its result, and a run saved before the class says nothing of it.
         var plain = Run(null, Plain, Gate(Good), Lean(60.8, 33.9));
         Assert.Equal(["The cells lean by 61 degrees near the tip (warning 35) and by 34 degrees at the tip's front corner (warning 30). A run whose cells leaned by 58 degrees once stalled."], MeshCardCopy.Notes(plain));
-        Assert.Equal(" · cells lean past the warning", MeshCardCopy.Clause(plain));
+        Assert.Equal(" · The cells lean by 61 degrees near the tip (warning 35) and by 34 degrees at the tip's front corner (warning 30). A run whose cells leaned by 58 degrees once stalled", MeshCardCopy.Clause(plain));
         Assert.Equal(["The lean of the cells was not measured."], MeshCardCopy.Notes(Run(null, Plain, Gate(Good))));
         Assert.Empty(MeshCardCopy.Notes(Run(null, Plain, Gate(Good), Lean(8.9, 13.3))));
         Assert.Empty(MeshCardCopy.Notes(plain with { FoilClass = null, MeshChoice = null }));
         Assert.Equal("", MeshCardCopy.Clause(plain with { FoilClass = null, MeshChoice = null }));
         var cap = Run(null, Plain with { RoundedCap = true }, Gate(Good), Lean(5, 5));
         Assert.Equal(["The app's wing mesher is not proven for this class: rounded cap."], MeshCardCopy.Notes(cap));
-        Assert.Equal(" · not proven for this class", MeshCardCopy.Clause(cap));
+        Assert.Equal(" · The app's wing mesher is not proven for this class: rounded cap", MeshCardCopy.Clause(cap));
     }
 
     [Fact]
