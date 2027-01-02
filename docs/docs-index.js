@@ -5198,6 +5198,52 @@ window.DOCS_INDEX = {
       "sourceSha256": "5a50dff048ce9b40fc3e1557e99026d4ed9e73d2e9c837f94da76dc8e524f757"
     },
     {
+      "id": "design-foil-classes",
+      "path": "docs/design/foil-classes.md",
+      "title": "The class of a foil, and the card after a failed mesh",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m1-classes",
+      "phase": "Wave 9, step M1, round 1: the specification",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Each foil gets exactly one class from its own geometry before anything is meshed. The class names the mesher that is proven for it, or none. Every limit is read off a measured wing or is the mesher's own constant. A mesh that fails, or that is not the drawing, shows a card with one best next step. All 88 family wings are classified, and the 57 kept as drawn today keep their mesher.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "resilience",
+        "fr-369",
+        "fr-374",
+        "fr-375"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-foil-classes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "baec275aac1bfbf5616620b08e58983383406bcb4436b8c55d5eb3d7e1eb7994"
+    },
+    {
       "id": "design-foildsl-authoring",
       "path": "docs/design/foildsl-authoring-direction.md",
       "title": "FoilDSL authoring direction and transaction contract",
@@ -24960,6 +25006,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "a956ed41cde912b723103cd5f51b5024af55d6be719936fc5fc851f5dd7acd92"
     },
     {
+      "id": "proof-foil-classes",
+      "path": "docs/proof/foil-classes/README.md",
+      "title": "The class of each of the 88 family wings",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@m1-classes",
+      "phase": "Wave 9, step M1, round 1",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A small program measures the geometry of the 88 family wings, without a mesh, and a script gives each its class by the rules of docs/design/foil-classes.md. Each wing has one class, and the 57 that are kept as drawn today are in the two classes that keep today's mesher.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "mesh-gate",
+        "fr-374"
+      ],
+      "links": [
+        {
+          "to": "design-foil-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "24b457685cb3536a37b6c45f43186605c82f8852763bce8caf59b52c0b1b83c3"
+    },
+    {
       "id": "proof-foildsl-authoring",
       "path": "docs/proof/foildsl-authoring.md",
       "title": "FoilDSL authoring specification and mockup proof",
@@ -37646,6 +37722,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-export-step-3dm"
     },
     {
+      "id": "surface-design-foil-classes",
+      "path": "docs/design/foil-classes.html",
+      "title": "Foil Classes",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-foil-classes"
+    },
+    {
       "id": "surface-design-local-app-record",
       "path": "docs/design/local-app-record.html",
       "title": "Local App Record",
@@ -38928,6 +39012,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-native-design"
     },
     {
+      "id": "surface-proof-foil-classes-readme",
+      "path": "docs/proof/foil-classes/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-foil-classes"
+    },
+    {
       "id": "surface-proof-foildsl-expressiveness-readme",
       "path": "docs/proof/foildsl-expressiveness/README.html",
       "title": "Readme",
@@ -39431,5 +39523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f541843b7b183ede03bc6c6063ca6b620654f007dfacd96c4fe1ff6216b9680b"
+  "graphSha256": "e60b5c9aacbca8ac78e6fe86f4ef7ffcd1f269cafb48837aa1d8f3da96f6c86f"
 };
