@@ -29864,6 +29864,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-build",
+      "path": "docs/proof/su2-build/README.md",
+      "title": "SU2 8.5.0: clean Linux build experiment on both processors",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "experiment",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Pinned clean Ubuntu builds, a non-root eight-rank SU2 smoke, and a byte comparison; no hosted execution or qualification is claimed.",
+      "tags": [
+        "su2",
+        "linux",
+        "x64",
+        "arm64",
+        "mpi",
+        "build"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh-slices",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e58d58fc176b984d3fb51f44fa60d895bc4fa6c60e14fbf5e9308b5a78444bc7"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -39153,6 +39189,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-build-readme",
+      "path": "docs/proof/su2-build/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-build"
+    },
+    {
       "id": "surface-proof-su2-section-mesh-readme",
       "path": "docs/proof/su2-section-mesh/README.html",
       "title": "Readme",
@@ -39552,5 +39596,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "1556bc18e435892f91634d92c6521e1fe01054427d90743d32ec5f59aac55453"
+  "graphSha256": "65b720caa7c80a086e1c55af0352c37d05659fbf4df5cad5a5744feb549a5bc5"
 };

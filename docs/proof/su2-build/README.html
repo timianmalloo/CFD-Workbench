@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>SU2 8.5.0 Linux build experiment</h1>
+<p><strong>What is proven: nothing from a clean hosted build yet.</strong> The scripts and workflow are written; neither processor has a result from this experiment. The earlier <a href="../su2-stage0/README.md">ARM64 stage 0</a> built SU2 with AD and ran adjoints; the <a href="../su2-wing-run/README.md">wing run</a> used that scratch build. Neither establishes this recipe, these hashes, repeatability or qualification. No product code changes.</p>
+<h2>Method</h2>
+<p>On clean Ubuntu 24.04, run from the checkout (use a different absolute work directory for each build):</p>
+<pre><code class="language-bash">bash docs/proof/su2-build/build.sh /tmp/su2-build-1
+bash docs/proof/su2-build/smoke.sh /tmp/su2-build-1
+bash docs/proof/su2-build/build.sh /tmp/su2-build-2
+cmp /tmp/su2-build-1/su2-8.5.0-$(uname -m).tar.gz /tmp/su2-build-2/su2-8.5.0-$(uname -m).tar.gz</code></pre>
+<p><code>build.sh</code> installs explicitly pinned Ubuntu packages (including GCC 13 and Open MPI 4.1.6), fetches SU2 commit <code>12eb826f049ef7f67df974dfcb44cf36ee07c0f8</code>, checks recursive submodule status, and fetches only the NACA0012 case from <code>su2code/TestCases</code> commit <code>790c80ec5b543487b5f8ecf8bb0f0e4d2cc67f3f</code>. It configures MPI explicitly and uses the architecture baseline, then installs with <code>DESTDIR</code> under <code>/opt/cfdw/su2-8.5.0</code>. The archive contains that relative prefix; names are sorted, metadata time is fixed, owner/group are 0, and gzip has no original name/time. <code>build.json</code> records processor, compilers, MPI, packages, archive and <code>SU2_CFD</code> SHA-256, seconds and bytes. Separate work directories are deliberately used; compiler path mappings normalize them. The workflow compares archives independently per processor, not between processors.</p>
+<p><code>smoke.sh</code> refuses UID 0, verifies the archive and case hashes, rejects archive links/escaping paths, extracts only into an owned temporary directory, and uses a fresh 0700 HOME outside the case. It runs SU2&#x27;s inviscid NACA0012 regression at eight ranks, with <code>--oversubscribe</code> if fewer than eight logical CPUs are visible (reported in the log). It requires exactly one performance summary, <code>Cores: 8</code>, exactly one <code>Exit Success (SU2_CFD)</code>, and finite, contiguous <code>Inner_Iter</code> 0–20 with a last-row <code>CL</code>. The upstream two-rank reference is <code>0.307738</code> at iteration 20; the provisional absolute comparison tolerance is <code>0.01</code> because an independent eight-rank reference is not yet available. <code>smoke.json</code> records the scalar and that distinction. The temporary extraction, HOME and case are removed on exit; pre-existing inputs, build outputs and the JSON are left alone. No global <code>/opt</code> installation, account creation or shared OpenFOAM changes are made.</p>
+<p>The <a href="../../../.github/workflows/su2-build.yml">workflow</a> runs only for pushes to <code>rehearsal/su2-build*</code>, as separate <code>ubuntu-24.04</code> and <code>ubuntu-24.04-arm</code> jobs, with a 90-minute limit each. It prints both JSON files and the second build&#x27;s JSON, and exits nonzero if archives differ. No archive, binary or artifact is uploaded anywhere. The archive is not distributed: the LGPL 2.1-or-later notice and corresponding source/build-script distribution duties are still open. The product&#x27;s catalogue, runtime qualification and protected <code>/opt</code> installation are not changed; runtime compatibility, a reviewed independent eight-rank reference and repeatability remain unproven.</p></main></body></html>

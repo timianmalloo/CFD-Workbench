@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:05:52Z",
+  "generated": "2027-01-02T03:42:59Z",
   "audit": [
     {
       "actor": null,
@@ -63405,6 +63405,42 @@ window.AUDIT_DATA = {
         "branch": "w9/m3-one-mesh",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MBA7WPA5D4SMPNHSVKKMRDFB",
+      "shortname": "su2-build-experiment",
+      "datetime": "2027-01-02T03:42:59Z",
+      "session": "2f48592e-3697-4f70-a7ef-0dbbdd39f126",
+      "prompt": "# Wave 9 M3, the experiment of slice 4: does SU2 8.5.0 build on clean Linux for both processors?\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m3-su2-build`. Read `AGENTS.md`, then section 4 of docs/design/m3-one-mesh-slices.md, docs/proof/su2-stage0/README.md and docs/proof/su2-wing-run/README.md (how SU2 was built and run before). No product code.\nWrite:\n1. `docs/proof/su2-build/build.sh`: on a clean Ubuntu 24.04 (x86_64 or aarch64): installs pinned build dependencies from Ubuntu's packages, fetches SU2 at commit 12eb826f049ef7f67df974dfcb44cf36ee07c0f8 (checks the commit id after the fetch, submodules too), builds with MPI as section 4 says with prefix /opt/cfdw/su2-8.5.0 into a stage folder, packs one archive in a repeatable way (sorted names, fixed times, owner 0), and writes `build.json`: processor, compiler, MPI version, package versions, SHA-256 of archive and of SU2_CFD, seconds, size. Any step that fails ends the script with its own exit code and words.\n2. `docs/proof/su2-build/smoke.sh`: as an UNPRIVILEGED user, a fresh HOME, 8 ranks (`--oversubscribe` on a small runner, said in the output): one small case that comes with SU2's own source or test cases, with a hash check; proves that the 8 ranks are ONE solver (SU2's performance summary says cores 8; exactly one \"Exit Success\"); writes lift or another scalar of the last row into `smoke.json`. Then the undo: removes only what it added.\n3. `.github/workflows/su2-build.yml`: runs on a push to branches `rehearsal/su2-build*` alone; two jobs, `ubuntu-24.04` and `ubuntu-24.04-arm`; time limit 90 minutes; `permissions: contents: read`; no secret; actions pinned by commit as in .github/workflows/tests.yml; build, smoke, build a second time and say whether the two archives are equal byte for byte; the two json files are printed into the log. Do NOT upload the built program anywhere (handing it out has licence duties that are not done yet).\n4. `docs/proof/su2-build/README.md`: one page: what it does, what is proven (nothing yet), what is not.\nCheck the shell scripts with `bash -n`; `py -3.15 tools/check-docs.py` green. No heredocs in your own commands. Commit `feat(proof): W9 M3 - the build of SU2 on both processors, as an experiment`, clean tree; never push: the Coordinator does. Answer in under 150 words.",
+      "summary": "Planned and completed serial grounding -> implementation -> syntax/history-fixture checks -> documentation gate -> commit; no fan-out. Added pinned Ubuntu SU2 build, unprivileged eight-rank smoke with upstream two-rank reference, two hosted jobs and proof note. Bash syntax and docs gate passed; hosted builds not run and not claimed.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-build/README.md",
+        "docs/proof/su2-build/build.sh",
+        "docs/proof/su2-build/smoke.sh",
+        ".github/workflows/su2-build.yml"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Build and commit SU2 Linux proof scripts, workflow and README without pushing.",
+      "done_when": "Shell syntax and docs checks pass; four requested paths and generated documentation are committed; clean tree; no push.",
+      "tier": "T1",
+      "main_calls": 28,
+      "main_budget": 30,
+      "main_over_budget": false,
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2027-01-02T03:29:05Z",
+      "duration_seconds": 834.0
     }
   ],
   "changes": [
