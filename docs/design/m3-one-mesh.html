@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M3 One Mesh</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from m3-one-mesh.md</div><h1>One accepted wing mesh for both solvers</h1>
+<p><strong>FR-377 · Proposed for review.</strong> OpenFOAM uses the accepted polyMesh. SU2 takes the same point IDs and coordinates. Report how many parent cells split, including neighbours. Both solvers share grid error. Agreement checks setup and result reading. It validates neither the mesh nor the forces.</p>
+<h2>What M3 covers</h2>
+<p>The <a href="../backlog/forensic-review-rev3.md">three earlier rows</a> remain unimplemented. These verdicts concern scope.</p>
+<ul><li><strong>FR-246 — covered by M3.</strong> Before staging a 3D wing, refuse Gmsh, cfMesh or snappy without explicit <code>--experiment</code>. Name the structured route. Test both paths. Gmsh remains selectable for experiments and is labelled unsuitable as the wing route.</li><li><strong>FR-290 — covered by M3.</strong> Honour <code>--mesher</code> in <a href="../../src/CfdWorkbench.Cli/CfdRunVerb.cs">SU2 emit, run and harvest</a>. A test must see the selected route in <code>cfdw-case.json</code> or a coded refusal before writing, even in experiments.</li><li><strong>FR-304 — still open.</strong> Retain the SU2 section refusal. The <a href="../plans/su2-next-sessions.md#L196-L212">section faults</a> in velocity and area do not apply to a half-wing. Pin x–z inflow and half planform once. Set SA inflow via <code>FREESTREAM_NU_FACTOR</code> and remove <code>YPLUS</code> from history. Require four red-first checks against the <a href="../proof/su2-wing-run/wing.cfg.in">wing configuration</a>.</li></ul>
+<h2>What crosses the gate</h2>
+<p><strong>Readiness and Meshing.</strong> CLI and Studio default to the class-selected route for either solver, replacing SU2’s Gmsh default. Use one <a href="../../src/CfdWorkbench.Analysis/CfdRun/CfdCaseModels.cs#L72-L86">WingRun snapshot</a>. Preserve all 57 faithful wings node for node. Record any 0.04 mm rounding on the run alone. Emit records intent only.</p>
+<p><strong>MeshGate, before Solving.</strong> Freeze the undecomposed source and require the unchanged MeshGateEvaluator to pass. Both append-only run records carry accepted foil revision, mesher and revision, gate version and result, <a href="../../src/CfdWorkbench.Core/CfdRun/TypedCaseModel.cs#L170-L207">MeshHash</a> for the recipe and <a href="../../src/CfdWorkbench.Analysis/CfdRun/CfdResumeGate.cs#L36-L65">PolyMeshHash</a> for the files, even without checkpoints. Solver pins and run keys remain distinct.</p>
+<p>Convert only for SU2. Reopen temporary output and check exact nodes, matching faces, outward markers, positive signed volumes and orientation, and relative errors ≤ 1e−6 in volume and wetted area. Publish atomically with converter revision, split count and <code>wing.su2</code> SHA-256. Cancel or fail without publishing.</p>
+<p><strong>Launch, resume and harvest</strong> recheck files against the gated receipt. Plant another polyMesh under unchanged settings, then independently swap only the SU2 file. Each must fail before use. Keep older records readable. Missing identity or stale foil, mesher or gate blocks reuse. Offer fresh meshing and checks. On failure explain why, recommend an action and let the person choose.</p>
+<h2>Before starting</h2>
+<ul><li><a href="../proof/su2-wing-mesh/README.md#full-tapered-result">Tapered conversion</a> took <strong>444.130 s</strong> once and peaked at <strong>0.91 GB</strong> on Windows ARM64.</li><li><a href="../proof/su2-wing-run/runs/2027-01-01/ranks-8/run.json">Example wing</a> used <strong>31.5 GiB</strong> sampled across eight ranks over 50 iterations. Shared pages count repeatedly. Host load invalidates timing.</li></ul>
+<p>In CLI and Studio show a computed estimate (about 6.7 KiB per node for comparable runs, unvalidated). Check available host and guest memory before start and again with the exact node count before conversion. Warn and hold on shortage (16 GB here) or unknown fit. Offer a larger machine or cancel. Record stage times and peaks separately.</p>
+<h2>Numerical hold</h2>
+<p>The <a href="../proof/su2-wing-run/README.md">first start</a> leaves two questions open. Recheck the example independently of Tapered. Trace orthogonality <code>-nan</code> to the first edge, marker, split and dual normal. Reconcile signed and absolute subvolumes by parent and rank, counting owned contributions once. Explain 38.318 (six ranks) and 38.316 (eight) versus 38.186 m³ (about +0.35%). Stop and report any conversion fault. Nonfinite numbers fail the record.</p>
+<p>Apply <a href="../proof/su2-wing-run/stop.py">the full stop rule</a> at 3,999 and 4,000. Require contiguous history and four 200-row windows for lift and drag bands and drift. Fifty rows fail. Even a pass means only “forces settled”. Withhold <a href="../specs/cfd-workbench-v1.md#L1111-L1118">product convergence</a>.</p>
+<p><strong>STOP for Claude Opus 5.6, CFD and numerical verification.</strong> No implementation or force assessment here.</p></main></body></html>

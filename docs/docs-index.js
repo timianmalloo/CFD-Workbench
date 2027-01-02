@@ -6106,6 +6106,52 @@ window.DOCS_INDEX = {
       "sourceSha256": "d1340648b7949b80899ebf1114ca177eb4ac50792d11ac20245a0d6cd0c74c37"
     },
     {
+      "id": "design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.md",
+      "title": "One accepted wing mesh for OpenFOAM and SU2",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · reader stop",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "FR-377 binds both solver records to the gated polyMesh and checks the SU2 derivative separately. Numerical review pending.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2de03dca7246beb2e52df75374d890313c716a09817b03d1d329de0a9364c66d"
+    },
+    {
       "id": "design-next-cad-increment",
       "path": "docs/design/next-cad-increment.md",
       "title": "Proposal: the next CAD increment — planform limits felt during the gesture (drag holds at the minimum tip chord; root-widen refusal says what to do)",
@@ -37686,6 +37732,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-m12c-section-editor"
     },
     {
+      "id": "surface-design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.html",
+      "title": "M3 One Mesh",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh"
+    },
+    {
       "id": "surface-design-process-honesty-ci-cadence",
       "path": "docs/design/process-honesty-ci-cadence.html",
       "title": "Process Honesty Ci Cadence",
@@ -39431,5 +39485,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f541843b7b183ede03bc6c6063ca6b620654f007dfacd96c4fe1ff6216b9680b"
+  "graphSha256": "7c0e98ea250ffc163d84e77d650baa0ff06982e6518969f03bfc5d5ffdaf0928"
 };
