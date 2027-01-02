@@ -45,7 +45,7 @@ jobs:
           sudo apt-get update -qq
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             time openfoam2512=2512.0-2 openfoam2512-common=2512.0-2
-          /usr/bin/openfoam2512 foamVersion
+          /usr/bin/openfoam2512 blockMesh -help | tail -4
 
       - name: Build prepare/judge tool, run self-test, and prepare S1/S2/S3 cases
         shell: bash
