@@ -166,7 +166,7 @@ public sealed record CfdShapeRegion(string Region, double MaxMeters, double? Sha
 /// <summary>
 /// How far the meshed wall is from the drawn wing, by region (FR-200): a fact of the run, measured before it was meshed. The largest is read from
 /// the regions, and what follows from it is <see cref="WingShapeRule"/>'s. <paramref name="MeasureVersion"/>: <see cref="WingShapeDeviation.MeasureVersion"/>.
-/// <paramref name="EdgeRadiusMeters"/>: the radius with which the mesher rounds the sharp edges; null where it rounds none, and in every record before the field.
+/// <paramref name="EdgeRadiusMeters"/>: the radius with which the mesher rounds the sharp edges at the most, since it takes less where an edge is too low for it; null where it rounds none, and in every record before the field.
 /// </summary>
 public sealed record CfdShapeDeviation(string Mesher, int MesherRevision, bool TipAdapted, double? CapRatio, IReadOnlyList<CfdShapeRegion> Regions, int MeasureVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EdgeRadiusMeters = null);

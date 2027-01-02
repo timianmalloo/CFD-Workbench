@@ -21,7 +21,7 @@ summary: >-
 
 # The closing-tip mesher in the product
 
-**Outcome.** The sheared ellipse, plain and with its gull, is meshed as drawn. Edges are rounded by 0.04 mm in the mesh and the run says so. The foil is never changed.
+**Outcome.** The sheared ellipse, plain and with its gull, is meshed as drawn. Edges are rounded by up to 0.04 mm in the mesh and the run says so. The foil is never changed.
 **This replaces the rule in [first-slice.md](../proof/closing-tip-mesh/first-slice.md)**, which changed the mesher by itself when the first one missed.
 
 ## One switch, off until the last slice
@@ -92,7 +92,7 @@ limit stays where it is: 1.1994 and 1.2000 pass, 1.2001 is refused ([MeshGateEva
 | Fact | Field |
 |---|---|
 | Mesher, revision, distance by region | `CfdShapeDeviation`, filled from this wall: `closing-tip`, 1 |
-| Rounding | New and optional there: `EdgeRadiusMeters`. Words: "edges rounded 0.04 mm, influence not measured" |
+| Rounding | New and optional there: `EdgeRadiusMeters`. Words: "edges rounded by up to 0.04 mm, influence not measured"; where the tip face runs out the radius is less |
 | Class, who chose, lean | M1's fields; who chose gets the third word `default` |
 | Wake angle | In the case dictionary **and in the mesh hash, for this mesher only** |
 
@@ -132,7 +132,7 @@ Patch names, gate, harvest, section view, resume and SU2's conversion take this 
 
 ## Words of a result
 
-"Cl 0.460, Cd 0.0189; fully turbulent, no water surface; edges rounded 0.04 mm, influence not measured; grid error not quantified." Never validated, "accurate to", a bare
+"Cl 0.460, Cd 0.0189; fully turbulent, no water surface; edges rounded by up to 0.04 mm, influence not measured; grid error not quantified." Never validated, "accurate to", a bare
 "Converged", transition, cavitation, or a ranking against the other mesher. Strings need rows in `DESIGN.md`.
 
 ## Proof plan: the solves that must follow

@@ -66,7 +66,9 @@ public static partial class WingShapeDeviation
     /// Background tip measurement always takes at most a quarter of the processors (at least one), solve or not,
     /// so a measurement that began before a solve cannot starve a CFD solve that starts beside it (FR-366).
     /// </summary>
-    private static int MostProcessors => Math.Max(1, Environment.ProcessorCount / 4);
+    private static int MostProcessors => ShareOf(Environment.ProcessorCount);
+
+    internal static int ShareOf(int processors) => Math.Max(1, processors / 4);
 
     /// <summary>
     /// Runs another measure that holds much memory in turn with those of <see cref="Measure"/>, as a whole mesh in memory is (FR-366, FR-374). It must

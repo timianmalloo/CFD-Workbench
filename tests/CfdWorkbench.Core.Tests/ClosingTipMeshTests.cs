@@ -308,26 +308,56 @@ public class ClosingTipMeshTests
         byte[] source = Wing("closing-sheared-ellipse");
         var cancellation = TestContext.Current.CancellationToken;
         var (wing, surface) = ClosingTipMesh.WallOf(source, SolvedCellMeters, new ClosingTipWork(cancellation));
-        foreach (bool fromWall in new[] { true, false })
+        string[] regions = [WingShapeDeviation.Inboard, WingShapeDeviation.Nose, WingShapeDeviation.Surface, WingShapeDeviation.TrailingEdge];
+        string[] Named(CfdShapeDeviation shape) => [.. shape.Regions.Select(r => r.Region).Order(StringComparer.Ordinal)];
+        static string Seen(CfdShapeDeviation shape) => string.Join(", ", shape.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.MaxMeters * 1e3:0.0000} mm at {r.Eta:0.0000}/{r.ChordFraction:0.000}")));
+        var ways = new[] { true, false }.Select(fromWall => WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromWall, !fromWall)).ToArray();
+        foreach (var oneWay in ways)
         {
-            var oneWay = WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromWall, !fromWall);
+            Assert.Equal(regions, Named(oneWay));
             var edge = oneWay.Regions.Single(r => r.Region == WingShapeDeviation.TrailingEdge);
-            string seen = FormattableString.Invariant($"from the {(fromWall ? "wall" : "drawing")}: {string.Join(", ", oneWay.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.MaxMeters * 1e3:0.0000} mm at {r.Eta:0.0000}/{r.ChordFraction:0.000}")))}");
-            Assert.True(Math.Abs(edge.MaxMeters - 3.86e-5) < 5e-6 && edge.ChordFraction > 0.99, seen);
-            Assert.True(Math.Abs(WingShapeRule.Worst(oneWay)!.MaxMeters - 3.86e-5) < 5e-6 && !WingShapeRule.Flagged(oneWay), seen);
+            Assert.True(Math.Abs(edge.MaxMeters - 3.86e-5) < 5e-6 && edge.ChordFraction > 0.99, Seen(oneWay));
+            Assert.True(Math.Abs(WingShapeRule.Worst(oneWay)!.MaxMeters - 3.86e-5) < 5e-6 && !WingShapeRule.Flagged(oneWay), Seen(oneWay));
         }
 
+        // What a run records is the larger of the two ways in every region, to the last bit; each way is the larger one somewhere, so neither can be left out.
         var whole = WingShapeDeviation.MeasureClosingTip(source, SolvedCellMeters, cancellation);
+        Assert.Equal(regions, Named(whole));
+        double[][] most = [.. ways.Append(whole).Select(shape => regions.Select(name => shape.Regions.Single(r => r.Region == name).MaxMeters).ToArray())];
+        string both = $"from the wall: {Seen(ways[0])}; from the drawing: {Seen(ways[1])}";
+        Console.WriteLine("CLOSING-TIP " + both);
+        Assert.Equal(most[0].Zip(most[1], Math.Max).Select(BitConverter.DoubleToInt64Bits), most[2].Select(BitConverter.DoubleToInt64Bits));
+        Assert.True(most[0].Zip(most[1]).Any(m => m.First > m.Second) && most[0].Zip(most[1]).Any(m => m.First < m.Second), both);
         Assert.Equal((WingShapeDeviation.ClosingTipMesher, ClosingTipMesh.Revision, false, null, WingShapeDeviation.MeasureVersion, 4e-5),
             (whole.Mesher, whole.MesherRevision, whole.TipAdapted, whole.CapRatio, whole.MeasureVersion, whole.EdgeRadiusMeters));
         int measures = WingShapeDeviation.Measures;
         Assert.Same(whole, WingShapeDeviation.MeasureClosingTip(source, SolvedCellMeters, cancellation));
         Assert.Equal(measures, WingShapeDeviation.Measures);
 
-        surface.Points[surface.Band(surface.Side + surface.Chordwise / 2, ClosingTipSurface.AcrossRim / 2)] += new MeshVector(0, 0.3, 0);
-        var moved = WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromDrawing: false);
-        var worst = WingShapeRule.Worst(moved)!;
-        Assert.True(WingShapeRule.Flagged(moved) && Math.Abs(worst.MaxMeters - 3e-4) < 1e-6 && worst.Eta == 1, FormattableString.Invariant($"{worst.Region} {worst.MaxMeters * 1e3:0.0000} mm at {worst.Eta:0.0000}"));
+        // One node of the rim moved out by 0.3 mm: in the middle of the tip face, on the nose, and at the corner of the trailing edge and the tip face.
+        const int Middle = ClosingTipSurface.AcrossRim / 2;
+        MeshVector Rim(int cut) => surface.Points[surface.Band(cut, Middle)];
+        int face = surface.Side + surface.Chordwise / 2, corner = Enumerable.Range(0, surface.Cuts + 1).Where(cut => Rim(cut).Y > wing.Half - 0.01).MaxBy(cut => Rim(cut).X);
+        Assert.InRange(Math.Abs(wing.Trailing(Math.Min(Rim(corner).Y, wing.Half)) - Rim(corner).X), 0, 0.1);      // the true corner, and not the corner of the core's cells, which lies inboard
+        int root = Rim(0).X < Rim(surface.Cuts).X ? 0 : surface.Cuts;
+        int nose = Enumerable.Range(0, surface.Side).Select(k => Math.Abs(root - k)).MinBy(cut => Math.Abs(Rim(cut).Y - 0.96 * wing.Half));
+        MeshVector along = (Rim(nose + 1) - Rim(nose - 1)).Unit(), ahead = new MeshVector(-Math.Abs(along.Y), Math.Abs(along.X), 0).Unit();
+        // Out of the corner: between the normal of the face and that of the trailing edge, which closes almost along the face.
+        MeshVector ofTrailing = new MeshVector(0.05, wing.Trailing(wing.Half - 0.05) - wing.Trailing(wing.Half), 0).Unit();
+        foreach (var (cut, out_, region, eta, tolerance) in new[]
+        {
+            (face, new MeshVector(0, 1, 0), WingShapeDeviation.Surface, 1.0, 1e-6),
+            (nose, ahead, WingShapeDeviation.Nose, 0.96, 1e-5),
+            (corner, (ofTrailing + new MeshVector(0, 1, 0)).Unit(), WingShapeDeviation.TrailingEdge, 1.0, 3e-5)      // the corner itself is rounded, so its node starts up to 0.02 mm inside
+        })
+        {
+            MeshVector drawn = Rim(cut);
+            surface.Points[surface.Band(cut, Middle)] = drawn + 0.3 * out_;
+            var moved = WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromDrawing: false);
+            surface.Points[surface.Band(cut, Middle)] = drawn;
+            var worst = WingShapeRule.Worst(moved)!;
+            Assert.True(WingShapeRule.Flagged(moved) && worst.Region == region && Math.Abs(worst.MaxMeters - 3e-4) < tolerance && Math.Abs(worst.Eta - eta) < 0.01, $"{region}: {Seen(moved)}");
+        }
     }
 
     /// <summary>
@@ -340,6 +370,8 @@ public class ClosingTipMeshTests
         string run = Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Core", "CfdRun");
         string[] side = [.. new[] { "WingShapeDeviation.cs", "WingShapeDeviation.ClosingTip.cs" }.SelectMany(f => File.ReadAllText(Path.Combine(run, f)).Split('\n'))
             .Where(l => l.Contains("Parallel.", StringComparison.Ordinal) || l.Contains("new ClosingTipWork(", StringComparison.Ordinal)).Select(l => l.Trim())];
+        Assert.Equal([1, 1, 1, 2, 4, 5], new[] { 1, 4, 7, 8, 16, 20 }.Select(WingShapeDeviation.ShareOf));
+        Assert.Contains("MostProcessors => ShareOf(Environment.ProcessorCount)", File.ReadAllText(Path.Combine(run, "WingShapeDeviation.cs")), StringComparison.Ordinal);
         Assert.Equal(3, side.Length);
         Assert.All(side, l => Assert.Contains("MostProcessors", l, StringComparison.Ordinal));
     }

@@ -13,7 +13,7 @@ public static class ClosingTipMesh
     /// <summary>The revision of the nodes: it goes up with every change that moves one.</summary>
     public const int Revision = 1;
 
-    /// <summary>The radius (mm) with which the mesh rounds the trailing edge and the edges of the flat tip face. The foil itself is not changed.</summary>
+    /// <summary>The radius (mm) with which the mesh rounds the trailing edge and the edges of the flat tip face, at the most: where the face runs out it takes less. The foil itself is not changed.</summary>
     public const double EdgeRadiusMm = 0.04;
 
     /// <summary>The smallest wing that it takes: the outer 60 mm of each side are the tip's, and the face of the tip carries the core's corners.</summary>
