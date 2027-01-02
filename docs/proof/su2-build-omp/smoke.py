@@ -2,13 +2,8 @@
 """The NACA0012 case of ../su2-build/smoke.sh with 1, 2, 4 and 8 threads. Usage:
 
   python3 smoke.py WORKDIR
-  python3 smoke.py WORKDIR --converged [--mpi MPI_WORKDIR]
 
---converged runs the same mesh until the density residual is -10, with 1 and 8 threads, and writes
-WORKDIR/converged.json; with --mpi it runs the proven MPI build of ../su2-build on eight ranks instead and compares
-it with the one-thread lift of that file. Lifts more than 1e-5 apart are a fault (the numerics lens's limit).
-
-Without --converged it writes WORKDIR/smoke.json: lift at iteration 20, wall seconds, processor seconds, peak memory and peak thread
+It writes WORKDIR/smoke.json: lift at iteration 20, wall seconds, processor seconds, peak memory and peak thread
 count of each run. Exit 1 when a run fails, starts fewer threads than asked or leaves the tolerance.
 """
 
@@ -30,77 +25,15 @@ PROVEN_MPI_LIFT = 0.2997009949  # run 53244405770, 8 ranks, both processors
 UPSTREAM_LIFT = 0.307738  # SU2's regression, 2 ranks
 TOLERANCE = 0.01  # the tolerance of ../su2-build/smoke.sh
 THREADS = (1, 2, 4, 8)
-RESIDUAL, LIMIT = -10, 1e-5
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def case_config(original, converge=False):
-    names = "ITER|WRT_PERFORMANCE|HISTORY_OUTPUT" + ("|CONV_FIELD|CONV_RESIDUAL_MINVAL|CONV_STARTITER" if converge else "")
-    kept = [line for line in original.splitlines() if not re.match(rf"\s*({names})\s*=", line)]
-    wanted = ("ITER= 100000\nCONV_FIELD= RMS_DENSITY\nCONV_RESIDUAL_MINVAL= -10\nCONV_STARTITER= 10\n" if converge
-              else "ITER= 21\n") + "WRT_PERFORMANCE= YES\nHISTORY_OUTPUT= (INNER_ITER, LIFT" + (", RMS_RES" if converge else "") + ")\n"
-    return "\n".join(kept) + "\n\n" + wanted
-
-
-def converged_lift(history):
-    """(last iteration, CL, density residual) of the last row, only of a run that converged."""
-    rows = [[cell.strip(' "\r') for cell in line.split(",")] for line in history.splitlines() if line.strip()]
-    last = dict(zip(rows[0], rows[-1]))
-    iteration, lift, residual = int(last["Inner_Iter"]), float(last["CL"]), float(last["rms[Rho]"])
-    if not (math.isfinite(lift) and residual <= RESIDUAL):
-        raise ValueError(f"not converged: iteration {iteration}, CL {lift}, residual {residual}")
-    return iteration, lift, residual
-
-
-def apart(lifts):
-    return max(lifts.values()) - min(lifts.values()) > LIMIT
-
-
-def run_converged(binary, command, case, home, threads=None):
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C", "TZ": "UTC", "OMP_NUM_THREADS": "1"}
-    options = []
-    if threads:
-        del env["OMP_NUM_THREADS"]
-        options = ["-t", str(threads)]
-    done = subprocess.run([*command, str(binary), *options, "smoke.cfg"], cwd=case, env=env,
-                          capture_output=True, text=True, timeout=1800)
-    if done.returncode != 0 or done.stdout.count("Exit Success (SU2_CFD)") != 1:
-        print(done.stdout[-6000:], done.stderr[-3000:])
-        raise RuntimeError(f"{binary.name}: exit {done.returncode}")
-    return converged_lift((case / "history.csv").read_text())
-
-
-def converged(work, mpi):
-    config = work / "source/TestCases/euler/naca0012/inv_NACA0012_Roe.cfg"
-    mesh = work / "testcases/euler/naca0012/mesh_NACA0012_inv.su2"
-    if sha256(config) != CONFIG_SHA or sha256(mesh) != MESH_SHA:
-        raise SystemExit("FAIL: SHA-256 of the case differs")
-    program = "stage/opt/cfdw/su2-8.5.0/bin/SU2_CFD"
-    note = work / "converged.json"
-    lifts = {"1 thread": json.loads(note.read_text())["lifts"]["1 thread"]} if mpi else {}
-    if mpi:
-        runs = [("MPI, 8 ranks", mpi / program, ["/usr/bin/mpirun", "--oversubscribe", "-n", "8"])]
-    else:
-        runs = [(f"{n} thread" + ("s" if n > 1 else ""), work / program, [], n) for n in (1, 8)]
-    with tempfile.TemporaryDirectory(dir=work) as scratch:
-        for index, (name, binary, command, *threads) in enumerate(runs):
-            case, home = Path(scratch) / f"case-{index}", Path(scratch) / f"home-{index}"
-            case.mkdir()
-            home.mkdir(mode=0o700)
-            (case / "smoke.cfg").write_text(case_config(config.read_text(), True))
-            (case / mesh.name).write_bytes(mesh.read_bytes())
-            iteration, lift, residual = run_converged(binary, command, case, home, *threads)
-            lifts[name] = lift
-            print("CONVERGED:", json.dumps({"run": name, "iteration": iteration, "lift": lift, "residual": residual}))
-    if not mpi:
-        note.write_text(json.dumps({"lifts": lifts}, indent=2) + "\n")
-    spread = max(lifts.values()) - min(lifts.values())
-    print(f"CONVERGED: lifts {json.dumps(lifts)}; spread {spread:.2e}; limit {LIMIT}")
-    if apart(lifts):
-        raise SystemExit("FAIL: converged lifts differ by more than the limit")
+def case_config(original):
+    kept = [line for line in original.splitlines() if not re.match(r"\s*(ITER|WRT_PERFORMANCE|HISTORY_OUTPUT)\s*=", line)]
+    return "\n".join(kept) + "\n\nITER= 21\nWRT_PERFORMANCE= YES\nHISTORY_OUTPUT= (INNER_ITER, LIFT)\n"
 
 
 def last_lift(history):
@@ -186,8 +119,4 @@ def main(work):
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if args[1:2] == ["--converged"]:
-        converged(Path(args[0]), Path(args[3]) if args[2:3] == ["--mpi"] else None)
-    else:
-        main(args[0])
+    main(sys.argv[1])

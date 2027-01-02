@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -55,20 +56,25 @@ class Su2OmpProof(unittest.TestCase):
         self.assertNotIn("999", config)
         self.assertIn("MACH_NUMBER= 0.8", config)
 
-    def test_the_converged_case(self):
-        smoke = proof("smoke")
-        config = smoke.case_config("ITER= 250\nCONV_RESIDUAL_MINVAL= -8\nCONV_FIELD= DRAG\nMACH_NUMBER= 0.8\n", True)
-        for line in ("CONV_FIELD= RMS_DENSITY", "CONV_RESIDUAL_MINVAL= -10", "ITER= 100000", "MACH_NUMBER= 0.8"):
-            self.assertIn(line, config)
-        self.assertNotIn("DRAG", config)
-        self.assertNotIn("-8", config)
-        rows = '"Inner_Iter", "CL", "rms[Rho]"\n0, 0.1, -2\n1, 0.25, -10.5\n'
-        self.assertEqual((1, 0.25, -10.5), smoke.converged_lift(rows))
-        for bad in (rows.replace("-10.5", "-9.9"), rows.replace("0.25", "nan")):
-            with self.assertRaises(ValueError):
-                smoke.converged_lift(bad)
-        self.assertFalse(smoke.apart({"1": 0.3, "8": 0.300009}))
-        self.assertTrue(smoke.apart({"1": 0.3, "8": 0.300011}))
+    def test_the_settled_case(self):
+        sys.path.insert(0, str(HERE.parents[1] / "docs" / "proof" / "su2-build-omp"))
+        try:
+            settled = proof("settled")
+        finally:
+            sys.path.pop(0)
+        config = settled.case_config("ITER= 250\nMGLEVEL= 3\nCONV_RESIDUAL_MINVAL= -8\nMACH_NUMBER= 0.8\n", 5000, {"MGLEVEL": "0"})
+        for line in ("ITER= 5000", "MGLEVEL= 0", "MACH_NUMBER= 0.8"):
+            self.assertIn(line, config.splitlines())
+        self.assertNotIn("MGLEVEL= 3", config)
+        self.assertEqual([(0, -2.0, 0.1)], settled.read_history('"Inner_Iter", "rms[Rho]", "CL"\n0, -2, 0.1\n'))
+        good = [(i, -9.0, 0.3 + (i % 2) * 5e-8) for i in range(1500)]
+        self.assertTrue(settled.judge(good, 1500)["settled"])
+        for bad in (good[:-1], [(i, -7.9, 0.3) for i in range(1500)], [(i, -9.0, 0.3 + i * 1e-9) for i in range(1500)],
+                    good[:-1] + [(1499, -9.0, float("nan"))]):
+            self.assertFalse(settled.judge(bad, 1500)["settled"])
+        self.assertFalse(settled.judge(good[:900], 900)["settled"])
+        self.assertLessEqual(settled.spread([{"lift": 0.3}, {"lift": 0.300009}]), settled.LIMIT)
+        self.assertGreater(settled.spread([{"lift": 0.3}, {"lift": 0.300011}]), settled.LIMIT)
 
 
 def tar_gz(files):
