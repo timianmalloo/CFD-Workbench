@@ -33,6 +33,7 @@ public static class SweepViewTests
         DesktopChecks.Check("Desktop_Sweeps_ThemesLightDarkHighContrast_RenderCleanly", ThemesRenderCleanly);
         DesktopChecks.Check("Wave12C_PerformanceCurveChart_LightThemeContrast_And_EndLabelSeparation", CheckWave12CChartContrastAndLabels);
         DesktopChecks.Check("Wave12D_Sweeps_SubTabs_PrimaryCtas_TabularGrids_And_DisplayUnits", CheckWave12DSweepsPolish);
+        ProjectWaterTests.RunSweeps();
     }
 
     private static void T18_FullDesktopContract()

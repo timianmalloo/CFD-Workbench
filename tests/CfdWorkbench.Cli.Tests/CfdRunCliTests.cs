@@ -28,6 +28,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_ProjectWater_MatchesSingleRule_BriefGoalBrackishAndFlags", ProjectWaterMatchesSingleRuleAsync);
         return failures;
     }
 
@@ -752,6 +753,90 @@ internal static class CfdRunCliTests
                 throw new Exception("t245_a10 did not automatically select SpaldingAllYPlus");
             if (!t245MeshDict.Contains("1.15E-06", StringComparison.OrdinalIgnoreCase))
                 throw new Exception("t245_a10 did not cap firstLayerHeight at 1.15 um: " + t245MeshDict);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>FR-365: cfd-run emit uses OperatingPoints.ResolveProjectWater (brief before goals, then defaults, preserving brackish salinity and flag overrides).</summary>
+    private static async Task ProjectWaterMatchesSingleRuleAsync()
+    {
+        string tempRoot = TestTemp.NewDirectory("cfdrun-water-rule-");
+        try
+        {
+            static string SourceName(WaterFieldSource s) => s switch
+            {
+                WaterFieldSource.Typed => "flag",
+                WaterFieldSource.Project => "project",
+                _ => "default"
+            };
+
+            async Task CheckCaseAsync(string name, string projectPath, double? flagTempC, bool? flagFresh)
+            {
+                using var session = await Cli.OpenAsync(projectPath, CancellationToken.None);
+                var expected = OperatingPoints.ResolveProjectWater(
+                    session,
+                    temperatureOverrideC: flagTempC,
+                    salinityOverrideGPerKg: flagFresh is { } fresh ? (fresh ? 0.0 : OperatingPoints.SaltSalinityGPerKg) : null);
+
+                var args = new List<string> { "cfd-run", "emit", projectPath, "--backend", "openfoam", "--out", Path.Combine(tempRoot, name), "--speed", "7", "--json" };
+                if (flagFresh is { } f) { args.Add("--water"); args.Add(f ? "fresh" : "salt"); }
+                if (flagTempC is { } t) { args.Add("--water-temp"); args.Add(t.ToString(CultureInfo.InvariantCulture)); }
+
+                var output = new StringWriter();
+                int exit = await Cli.RunAsync([.. args], output);
+                if (exit != 0) throw new Exception($"{name}: emit exited {exit}: {output}");
+                using var doc = JsonDocument.Parse(output.ToString());
+                var root = doc.RootElement;
+                var emitted = root.GetProperty("water").Deserialize<WaterRecord>(JsonSerializerOptions.Web)
+                    ?? throw new Exception($"{name}: emit had no water");
+                string? salSrc = root.GetProperty("salinitySource").GetString();
+                string? tempSrc = root.GetProperty("temperatureSource").GetString();
+                if (emitted != expected.Water || salSrc != SourceName(expected.SalinitySource) || tempSrc != SourceName(expected.TemperatureSource))
+                    throw new Exception($"{name}: emit=({emitted}, {salSrc}, {tempSrc}) != rule=({expected.Water}, {expected.SalinitySource}, {expected.TemperatureSource})");
+            }
+
+            string defaultPath = Path.Combine(tempRoot, "default.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                await File.WriteAllBytesAsync(defaultPath, s.SaveImage());
+            }
+
+            string brackishPath = Path.Combine(tempRoot, "brackish.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                s.Seed(new SetupSeedRequest(
+                    Purpose: DisciplinePresets.All[0].Id,
+                    Water: WaterTable.At(22, 18.0),
+                    AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+                await File.WriteAllBytesAsync(brackishPath, s.SaveImage());
+            }
+
+            string briefOverGoalPath = Path.Combine(tempRoot, "brief-over-goal.cfdw.json");
+            using (var s = new AuthoringSession())
+            {
+                s.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), false);
+                s.Seed(new SetupSeedRequest(
+                    Purpose: DisciplinePresets.All[0].Id,
+                    Water: WaterTable.At(22, 18.0),
+                    AcknowledgeAllFlagged: true), Guid.NewGuid().ToString("D"));
+                var brief = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText("90 kg rider in fresh water at 20 °C").Document;
+                s.RecordStudioSession(CfdWorkbench.Core.Studio.StudioRecords.FinalizeSession(new CfdWorkbench.Core.Studio.StudioSessionRecord(
+                    Guid.NewGuid().ToString("D"), "FR-365", DateTimeOffset.UtcNow,
+                    [CfdWorkbench.Core.Studio.StudioRecords.CreateFoilReqVersion(brief, "v1")], [], [], [], "")));
+                await File.WriteAllBytesAsync(briefOverGoalPath, s.SaveImage());
+            }
+
+            await CheckCaseAsync("default", defaultPath, null, null);
+            await CheckCaseAsync("brackish-goal", brackishPath, null, null);
+            await CheckCaseAsync("brackish-flag-temp", brackishPath, 19.0, null);
+            await CheckCaseAsync("brackish-flag-kind", brackishPath, null, true);
+            await CheckCaseAsync("brief-over-goal", briefOverGoalPath, null, null);
+            await CheckCaseAsync("brief-flag-both", briefOverGoalPath, 24.0, false);
         }
         finally
         {
