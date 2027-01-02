@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T01:42:52Z",
+  "generated": "2027-01-02T02:53:46Z",
   "audit": [
     {
       "actor": null,
@@ -63192,6 +63192,26 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-02T00:35:37Z",
       "duration_seconds": 4035.0
+    },
+    {
+      "id": "al-01MBA52J8G4TFXCGY34E9WA57Q",
+      "shortname": "cn-r4c-gull-tip-compare",
+      "datetime": "2027-01-02T02:53:46Z",
+      "session": "c4b-ellipse",
+      "prompt": "Finish work 4: mend the slow comparison of the gull's tip before a solve with the same answers, the box before Slice, the caption that is cut and the sentence after a promotion; the human keeps the drooped tips of 8 percent as the ellipse's default.",
+      "summary": "The measure solves the foil's profiles once and searches its peaks side by side. Measured on the gull alone before the second step: 169 s to 66 s, same bits. The comparison of the finished change on 88 wings, the Desktop build and the suites wait for the machine and the hosted run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "A person does not wait over a minute and a half for the tip of a gull, and the 3D view and the wing table say what is so.",
+      "done_when": "The same answers on the 88 family wings before and after; the changed checks are green; the tree is clean.",
+      "started_at": "2027-01-02T01:43:49Z",
+      "duration_seconds": 4197.0
     }
   ],
   "changes": [
