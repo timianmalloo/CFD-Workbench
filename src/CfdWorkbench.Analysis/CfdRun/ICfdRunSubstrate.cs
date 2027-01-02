@@ -53,7 +53,11 @@ public sealed record SubstrateProcessResult(
     CheckMeshSummary? CheckMesh = null,
     WallLayerReport? WingLayers = null,
     double? WingPatchAreaSquareMeters = null,
-    string? FailureReason = null);
+    string? FailureReason = null,
+    // The code of the refusal that FailureReason words; the lean and the worst places of a mesh that was still in memory (FR-374).
+    string? FailureCode = null,
+    CfdCellLean? CellLean = null,
+    IReadOnlyList<MeshMeasurePlace>? MeshPlaces = null);
 
 /// <summary>Processes still alive for a run key. <paramref name="ScanFailed"/>: the scan could not look, so it is never Clean.</summary>
 public sealed record OrphanScanResult(string RunKey, IReadOnlyList<int> SurvivingPids, bool ScanFailed = false)
@@ -286,7 +290,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
         catch (ContractError e)
         {
-            return Combine(done, convert) with { FailureReason = e.Message };
+            return Combine(done, convert) with { FailureReason = e.Message, FailureCode = e.Code };
         }
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
     }
@@ -300,6 +304,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string dir = request.CaseDirectory;
         var watch = Stopwatch.StartNew();
         string summary;
+        CfdCellLean lean;
+        IReadOnlyList<MeshMeasurePlace> places;
         try
         {
             var (firstLayer, domain, options) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
@@ -313,6 +319,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 source = buffer.ToArray();
             }
             var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, options, ct), ct).ConfigureAwait(false);
+            (lean, places) = await Task.Run(() => StructuredMeshQuality.Measure(mesh, ct) is var quality ? (quality.Lean, quality.Places(source)) : default, ct).ConfigureAwait(false);
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
@@ -323,12 +330,12 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         catch (ContractError e)
         {
             watch.Stop();
-            return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
+            return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message, FailureCode: e.Code);
         }
         watch.Stop();
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
-        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
+        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false) with { CellLean = lean, MeshPlaces = places };
     }
 
     /// <summary>

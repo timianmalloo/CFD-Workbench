@@ -82,7 +82,7 @@ internal static class StructuredWingMeshTests
     }
 
     /// <summary>Two unit cubes side by side. Collapsed: the four corners of the face between them are one point.</summary>
-    private static StructuredWingMeshData TwoCells(bool collapsed)
+    internal static StructuredWingMeshData TwoCells(bool collapsed)
     {
         static int P(int i, int j, int k) => i + 3 * (j + 2 * k);
         var x = new double[12];

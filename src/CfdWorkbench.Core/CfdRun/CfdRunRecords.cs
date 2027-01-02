@@ -41,11 +41,43 @@ public sealed record WingGeometryDeviation(
     double AreaDeviationFraction,
     double MaxAxisDeviationMeters);
 
+/// <summary>
+/// One reason of a refused mesh. <paramref name="State"/> says whether <paramref name="Observed"/> is a measured number (<see cref="MeshFailureState"/>);
+/// a row saved before it has none, and is read by <see cref="MeshFailureState.WasMeasured"/>. <paramref name="Place"/> is where on the foil, and
+/// <paramref name="PlaceUnavailable"/> why it is not known.
+/// </summary>
 public sealed record MeshGateFailure(
     string Measure,
     double Observed,
     double Threshold,
-    string Message);
+    string Message,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? State = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdMeshPlace? Place = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PlaceUnavailable = null);
+
+/// <summary>
+/// A place of a mesh on the foil: x aft from the root's leading edge, y along the span, z up, in metres (<paramref name="Frame"/> "foil").
+/// <paramref name="AwayMeters"/>: beyond the tip, behind the trailing edge or off the surface for a place in the water, else the way in from the tip.
+/// <paramref name="ChordFraction"/>: along the section there, or along the tip for a place beyond it.
+/// </summary>
+public sealed record CfdMeshPlace(double X, double Y, double Z, string Frame, string Part, string Source, double AwayMeters, double ChordFraction);
+
+/// <summary>Whether a number of a failure was measured. It is never read off the number in a new row.</summary>
+public static class MeshFailureState
+{
+    public const string Measured = "measured", Missing = "missing";
+
+    // The gate read these four as 0 where nothing was measured, so in a row without a state a 0 is not known, and nobody can tell it from a measured one.
+    private static readonly HashSet<string> ZeroWasMissing = new(StringComparer.Ordinal) { "MinStructuredDeterminant", "MeanStructuredDeterminant", "YPlusMin", "WallFunctionLayerPoints" };
+
+    public static bool WasMeasured(MeshGateFailure failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        if (failure.State is { } state) return state == Measured;
+        return failure.Observed != -1 && !(failure.Observed == 0 && ZeroWasMissing.Contains(failure.Measure))
+            && !(failure.Measure is "RegionCoverage" or "WingGeometry" || failure.Measure.EndsWith(":Faces", StringComparison.Ordinal));
+    }
+}
 
 public sealed record MeshGateResult(
     bool Passed,
@@ -132,6 +164,18 @@ public sealed record CfdShapeRegion(string Region, double MaxMeters, double? Sha
 /// </summary>
 public sealed record CfdShapeDeviation(string Mesher, int MesherRevision, bool TipAdapted, double? CapRatio, IReadOnlyList<CfdShapeRegion> Regions, int MeasureVersion);
 
+/// <summary>Who chose the mesher of a run, at which first cell, and whether that mesher was shown on foils of its class (Ruling 457 D2).</summary>
+public sealed record CfdMeshChoice(string Mesher, string ChosenBy, bool ProvenForClass, double FirstCellMeters)
+{
+    public const string ByClass = "class", ByPerson = "person";
+}
+
+/// <summary>The largest lean of some chosen cells in degrees, and how many faces were looked at. No number where none was, or where it is none.</summary>
+public sealed record CfdLeanReading(double? Degrees, int Faces);
+
+/// <summary>How far the cells near the tip lean (<see cref="StructuredMeshQuality.OuterTipTilt"/>, <see cref="StructuredMeshQuality.CornerTilt"/>), read from the mesh before it is solved.</summary>
+public sealed record CfdCellLean(CfdLeanReading Outer, CfdLeanReading Corner);
+
 public sealed record CfdRunRecord(
     string RunId,
     string? PriorRunId,
@@ -152,7 +196,11 @@ public sealed record CfdRunRecord(
     CfdCheckpointRecord? Checkpoint,
     IReadOnlyList<CfdRunStateEvent> Events,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdShapeDeviation? ShapeDeviation = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdShapeDeviation? ShapeDeviation = null,
+    // The foil's class and the mesher's choice are facts of this attempt, written before it is meshed; the lean is read from its mesh (FR-374).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdFoilClass? FoilClass = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdMeshChoice? MeshChoice = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdCellLean? CellLean = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
@@ -420,7 +468,37 @@ public static class CfdRunRecords
             foreach (var r in mg.RegionCoverage)
                 RequireFinite(r.FractionAtLeast20, r.FractionAtLeast10);
             foreach (var f in mg.Failures)
+            {
                 RequireFinite(f.Observed, f.Threshold);
+                Guard.Require(f.State is null or MeshFailureState.Measured or MeshFailureState.Missing, "DOC-SCHEMA");
+                if (f.Place is not { } place) continue;
+                Guard.Require(Present(place.Frame, place.Part, place.Source), "DOC-SCHEMA");
+                RequireFinite(place.X, place.Y, place.Z, place.AwayMeters, place.ChordFraction);
+            }
+        }
+
+        if (run.FoilClass is { } foil)
+        {
+            Guard.Require(run.Section is null && Present(foil.Class, foil.Also, foil.Measures) && foil.RuleVersion > 0, "DOC-SCHEMA");
+            // A rule set that this program does not know may have other classes.
+            Guard.Require(foil.RuleVersion > FoilClassRule.RuleVersion || FoilClassRule.Classes.Contains(foil.Class) && foil.Also.All(FoilClassRule.Classes.Contains), "DOC-SCHEMA");
+            Guard.Require(!foil.Also.Contains(foil.Class) && foil.Also.Distinct(StringComparer.Ordinal).Count() == foil.Also.Count, "DOC-SCHEMA");
+            foreach (var m in foil.Measures)
+            {
+                Guard.Require(Present(m, m?.Name, m?.Unit), "DOC-SCHEMA");
+                RequireFinite(m!.Value, m.Limit);
+            }
+        }
+        if (run.MeshChoice is { } choice)
+        {
+            RequireFinite(choice.FirstCellMeters);
+            Guard.Require(Present(choice.Mesher) && choice.ChosenBy is CfdMeshChoice.ByClass or CfdMeshChoice.ByPerson && !(choice.ProvenForClass && run.FoilClass is null), "DOC-SCHEMA");
+        }
+        if (run.CellLean is { } lean)
+        {
+            Guard.Require(Present(lean.Outer, lean.Corner), "DOC-SCHEMA");
+            foreach (var read in new[] { lean.Outer, lean.Corner })
+                Guard.Require(read.Faces >= 0 && (read.Degrees is null || read.Faces > 0 && read.Degrees is >= 0 and <= 180), "DOC-SCHEMA");
         }
 
         if (run.ShapeDeviation is { } shape)

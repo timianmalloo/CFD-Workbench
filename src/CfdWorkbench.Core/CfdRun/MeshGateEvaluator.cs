@@ -135,8 +135,8 @@ public static class MeshGateEvaluator
 
         if (options.MeshKind == MeshKind.Structured)
         {
-            double minDet = metrics.MinStructuredDeterminant ?? 0.0;
-            double meanDet = metrics.MeanStructuredDeterminant ?? 0.0;
+            double minDet = metrics.MinStructuredDeterminant ?? double.NaN;
+            double meanDet = metrics.MeanStructuredDeterminant ?? double.NaN;
             if (!double.IsFinite(minDet) || minDet < MinStructuredLocalDeterminantLimit)
                 failures.Add(Fail("MinStructuredDeterminant", minDet, MinStructuredLocalDeterminantLimit,
                     "Structured local cell determinant must be >= 0.15."));
@@ -166,11 +166,11 @@ public static class MeshGateEvaluator
 
         // R3 (Ruling 315): the per-region check must measure something; no region, or a region with no faces, fails.
         if (metrics.RegionCoverage is not { Count: > 0 })
-            failures.Add(Fail("RegionCoverage", 0, 1, "Layer coverage per region (leading edge, trailing edge, tip, root) was not measured."));
+            failures.Add(Fail("RegionCoverage", double.NaN, 1, "Layer coverage per region (leading edge, trailing edge, tip, root) was not measured."));
         foreach (var region in metrics.RegionCoverage ?? [])
         {
             if (region.Faces <= 0)
-                failures.Add(Fail($"Region:{region.Region}:Faces", region.Faces, 1, $"Region '{region.Region}' has no measured faces."));
+                failures.Add(Fail($"Region:{region.Region}:Faces", double.NaN, 1, $"Region '{region.Region}' has no measured faces."));
             else if (!double.IsFinite(region.FractionAtLeast10) || region.FractionAtLeast10 < MinLayer10CoverageFraction)
                 failures.Add(Fail($"Region:{region.Region}:FractionAtLeast10", region.FractionAtLeast10, MinLayer10CoverageFraction,
                     $"Region '{region.Region}' has faces with fewer than 10 layers."));
@@ -245,14 +245,14 @@ public static class MeshGateEvaluator
             {
                 if (!options.WallFunctionFeasible)
                     failures.Add(Fail("WallFunctionFeasible", 0.0, 1.0, "Wall-function branch is not feasible for this Reynolds number / chord (DR-F2-3)."));
-                double yMin = metrics.YPlusMin ?? 0.0;
+                double yMin = metrics.YPlusMin ?? double.NaN;
                 double yMax = metrics.YPlusMax ?? double.PositiveInfinity;
-                int pts = metrics.WallFunctionLayerPoints ?? 0;
+                double pts = metrics.WallFunctionLayerPoints ?? double.NaN;
                 if (!double.IsFinite(yMin) || yMin < WallFunctionYPlusMinLimit)
                     failures.Add(Fail("YPlusMin", yMin, WallFunctionYPlusMinLimit, "Wall-function y+ min must be >= 30."));
                 if (!double.IsFinite(yMax) || yMax > WallFunctionYPlusMaxLimit)
                     failures.Add(Fail("YPlusMax", yMax, WallFunctionYPlusMaxLimit, "Wall-function y+ max must be <= 100."));
-                if (pts < WallFunctionMinLayerPoints)
+                if (!(pts >= WallFunctionMinLayerPoints))
                     failures.Add(Fail("WallFunctionLayerPoints", pts, WallFunctionMinLayerPoints, "Wall-function branch requires >= 15 layer points."));
             }
         }
@@ -281,6 +281,9 @@ public static class MeshGateEvaluator
             EvaluatorVersion: CurrentEvaluatorVersion);
     }
 
+    /// <summary>The failed checks of checkMesh that refuse a mesh, by name; the gate only reports the others.</summary>
+    internal static IReadOnlyList<string> RefusedChecks(MeshGateResult gate) => [.. (gate.FailedCheckNames ?? []).Where(n => !IsReportOnlyCheck(n))];
+
     private static bool IsReportOnlyCheck(string name) =>
         name.StartsWith("Cells with small determinant", StringComparison.Ordinal)
         || name.StartsWith("Concave cells", StringComparison.Ordinal);
@@ -290,6 +293,23 @@ public static class MeshGateEvaluator
 
     private static MeshGateFailure Fail(string measure, double observed, double threshold, string message) =>
         double.IsFinite(observed)
-            ? new(measure, observed, threshold, message)
-            : new(measure, -1.0, threshold, message.Contains("NaN", StringComparison.Ordinal) ? $"{measure} was not measured." : message);
+            ? new(measure, observed, threshold, message, MeshFailureState.Measured)
+            : new(measure, -1.0, threshold, message.Contains("NaN", StringComparison.Ordinal) ? $"{measure} was not measured." : message, MeshFailureState.Missing);
+
+    /// <summary>
+    /// The same verdict with the place of each failure, where the mesh in memory has the value that the gate read. Its own skewness leaves out the
+    /// boundary, so a value that is not the gate's within 1 % is another place and is not given.
+    /// </summary>
+    public static MeshGateResult WithPlaces(MeshGateResult gate, IReadOnlyList<MeshMeasurePlace>? places)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        return gate.Failures.Count == 0 ? gate : gate with { Failures = [.. gate.Failures.Select(Placed)] };
+
+        MeshGateFailure Placed(MeshGateFailure f)
+        {
+            if (f.State != MeshFailureState.Measured) return f with { PlaceUnavailable = "not measured" };
+            if (places?.FirstOrDefault(p => p.Measure == f.Measure) is not { } found) return f with { PlaceUnavailable = "no place is taken of this measure" };
+            return Math.Abs(found.Value - f.Observed) <= 0.01 * Math.Abs(f.Observed) ? f with { Place = found.Place } : f with { PlaceUnavailable = "the mesh in memory has another largest value" };
+        }
+    }
 }

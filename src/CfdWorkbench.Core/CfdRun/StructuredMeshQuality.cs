@@ -1,5 +1,8 @@
 namespace CfdWorkbench.Core.CfdRun;
 
+/// <summary>Where the mesh in memory has its worst value of a measure of the gate, and that value.</summary>
+public sealed record MeshMeasurePlace(string Measure, double Value, CfdMeshPlace Place);
+
 /// <summary>
 /// OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and the measures its checkMesh prints, for a structured wing mesh still in
 /// memory (FR-083 step 0): what the mesh gate will read, known before a file is written. The two tilts are no limit of the gate; they warn.
@@ -24,6 +27,13 @@ public sealed class StructuredMeshQuality
     public double OuterTipTilt { get; private init; }
     /// <summary>The same angle at the tip's leading-edge corner.</summary>
     public double CornerTilt { get; private init; }
+    /// <summary>How many faces each of the two looked at. With none its angle is 0 and says nothing.</summary>
+    public int OuterTipFaces { get; private init; }
+    public int CornerFaces { get; private init; }
+    /// <summary>The two angles as a run records them: no number where no face was looked at, or where the angle is none.</summary>
+    public CfdCellLean Lean => new(Reading(OuterTipTilt, OuterTipFaces), Reading(CornerTilt, CornerFaces));
+
+    private static CfdLeanReading Reading(double degrees, int faces) => new(faces > 0 && double.IsFinite(degrees) ? degrees : null, faces);
     /// <summary>Each measure that is no number, with the first cell or face of it. A mesh with any has failed.</summary>
     public IReadOnlyList<string> NotNumbers { get; private init; } = [];
 
@@ -31,6 +41,7 @@ public sealed class StructuredMeshQuality
     internal double[] FaceCentres { get; private init; } = [];
     internal double[] CellCentres { get; private init; } = [];
     internal int AspectCell { get; private init; }
+    internal int SmallestCell { get; private init; }
     internal (int NonOrthogonality, int Skewness, int Weight, int OuterTilt, int CornerTilt) Faces { get; private init; }
     /// <summary>The tip's plane (y) and its leading edge (x, z), in metres.</summary>
     internal (double Y, double LeX, double LeZ) Tip { get; private init; }
@@ -46,7 +57,7 @@ public sealed class StructuredMeshQuality
     private struct FaceWorst
     {
         internal Worst Angle, Skew, LowWeight, Outer, Corner;
-        internal int Tets;
+        internal int Tets, OuterFaces, CornerFaces;
     }
 
     public static StructuredMeshQuality Measure(StructuredWingMeshData m, CancellationToken cancellation = default)
@@ -86,13 +97,14 @@ public sealed class StructuredMeshQuality
         cancellation.ThrowIfCancellationRequested();
         int nonPositive = 0;
         double minVolume = double.PositiveInfinity;
-        int noVolume = -1;
+        int noVolume = -1, smallest = 0;
         var aspect = new Worst(0, 0);
         for (int c = 0; c < nc; c++)
         {
             if (Math.Abs(vol[c]) > 1e-300) for (int d = 0; d < 3; d++) cc[3 * c + d] /= vol[c];
             else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
             double v = vol[c] / 3;
+            if (v < minVolume) smallest = c;
             minVolume = Math.Min(minVolume, v);
             if (double.IsNaN(v) && noVolume < 0) noVolume = c;
             if (!(v > 0)) { nonPositive++; continue; }
@@ -129,6 +141,8 @@ public sealed class StructuredMeshQuality
             all.Outer = all.Outer.Larger(w.Outer);
             all.Corner = all.Corner.Larger(w.Corner);
             all.Tets += w.Tets;
+            all.OuterFaces += w.OuterFaces;
+            all.CornerFaces += w.CornerFaces;
         }
         var notNumbers = new List<string>();
         void Named(string measure, double value, string place, int at) { if (double.IsNaN(value)) notNumbers.Add($"{measure} is not a number at {place} {at}"); }
@@ -143,9 +157,39 @@ public sealed class StructuredMeshQuality
         {
             NonPositiveVolumes = nonPositive, MinCellVolume = minVolume, MaxNonOrthogonality = all.Angle.Value, FaceTetFailures = all.Tets, MaxAspectRatio = aspect.Value,
             MinWeight = -all.LowWeight.Value, MaxSkewness = all.Skew.Value, OuterTipTilt = all.Outer.Value, CornerTilt = all.Corner.Value,
-            NotNumbers = notNumbers, TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At,
+            NotNumbers = notNumbers, TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At, SmallestCell = smallest, OuterTipFaces = all.OuterFaces, CornerFaces = all.CornerFaces,
             Faces = (all.Angle.At, all.Skew.At, all.LowWeight.At, all.Outer.At, all.Corner.At), Tip = (tip, leX, leZ)
         };
+    }
+
+    /// <summary>The places of the worst cells and faces on this wing, under the names that the gate gives its failures.</summary>
+    public IReadOnlyList<MeshMeasurePlace> Places(byte[] source)
+    {
+        var (y, _, _) = Tip;
+        return
+        [
+            At("MinCellVolume", MinCellVolume, CellCentres, SmallestCell), At("MaxNonOrthogonalityDeg", MaxNonOrthogonality, FaceCentres, Faces.NonOrthogonality),
+            At("MaxInternalSkewness", MaxSkewness, FaceCentres, Faces.Skewness), At("MaxBoundarySkewness", MaxSkewness, FaceCentres, Faces.Skewness),
+            At("MinFaceWeight", MinWeight, FaceCentres, Faces.Weight)
+        ];
+        MeshMeasurePlace At(string measure, double value, double[] centres, int i) => new(measure, value, PlaceOf(source, y, centres[3 * i], centres[3 * i + 1], centres[3 * i + 2]));
+    }
+
+    /// <summary>The part of the foil that a point belongs to: the water beyond the tip, behind or round the wing, or the wall at the nose, the trailing edge, the tip or between.</summary>
+    internal static CfdMeshPlace PlaceOf(byte[] source, double tipY, double x, double y, double z)
+    {
+        // A cell nearer to the wall than this is called by the wall's own part; the layers on the wall are about 4 mm thick.
+        const double Near = 0.005, EdgeShare = 0.05;
+        double half = Placement.TipOf(source).HalfSpanMeters;
+        double[] chord = [.. Enumerable.Range(0, 41).Select(i => i / 40.0)];
+        var s = Placement.PlacedSections(source, [Math.Clamp(y / half, 0, 1)], chord)[0];
+        double nose = s.Upper[0].X, end = s.Upper[^1].X, share = Math.Clamp((x - nose) / (end - nose), 0, 1);
+        int at = (int)Math.Round(share * 40);
+        double off = Math.Max(0, Math.Max(z - s.Upper[at].Z, s.Lower[at].Z - z)), ahead = Math.Max(0, nose - x), behind = Math.Max(0, x - end), beyond = y - tipY;
+        var (part, away) = beyond > 1e-5 ? ("water beyond the tip", beyond) : behind > Near ? ("water behind", behind)
+            : Math.Max(off, ahead) > Near ? ("water round the wing", Math.Max(off, ahead))
+            : (share < EdgeShare ? "nose" : share > 1 - EdgeShare ? "trailing edge" : -beyond < Near ? "tip" : "surface", Math.Max(0, -beyond));
+        return new CfdMeshPlace(x, y, z, "foil", part, "mesh in memory", away, share);
     }
 
     private static void FaceGeometry(StructuredWingMeshData m, int f, double[] fc, double[] fa)
@@ -178,10 +222,16 @@ public sealed class StructuredMeshQuality
         double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
         worst.Angle = worst.Angle.Larger(angle, f);
         if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
+        {
             worst.Outer = worst.Outer.Larger(angle, f);
+            worst.OuterFaces++;
+        }
         if (Math.Abs(ay) > 0.7 * area && Math.Abs(fc[3 * f + 1] - tip) < 0.003
             && Math.Sqrt((fc[3 * f] - leX) * (fc[3 * f] - leX) + (fc[3 * f + 2] - leZ) * (fc[3 * f + 2] - leZ)) < 0.0125)
+        {
             worst.Corner = worst.Corner.Larger(angle, f);
+            worst.CornerFaces++;
+        }
         double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
         double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
         double w = dNei / (dOwn + dNei);
