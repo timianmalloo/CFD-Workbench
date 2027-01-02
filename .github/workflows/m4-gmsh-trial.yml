@@ -1,0 +1,287 @@
+name: m4-gmsh-trial
+on:
+  push:
+    branches:
+      - 'rehearsal/m4-gmsh*'
+permissions:
+  contents: read
+jobs:
+  # Two separate jobs (G1 and G2), each on its own 16 GiB ubuntu-24.04 runner at the exact same commit.
+  # Budget per row job: 195.0 min step caps (7,200 + 1,800 + 300 + 1,800 + 600 = 11,700 s)
+  #   + 15 min setup & dry replay + 15 min compress & upload = 225.0 min -> timeout 240 min.
+  row:
+    name: gmsh-${{ matrix.row }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [G1, G2]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      ROW_ID: ${{ matrix.row }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install pinned OpenFOAM ESI v2512 and Gmsh 4.12.1+ds1-1.1build2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_FPR="DC93C096174122E256DA24063386DD74948D208F"
+          EXPECTED_SHA256="6d17d37b82fc840b8a5c767545703df7264cfa3e30f9cf74556ebb124bda1a93"
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://dl.openfoam.com/pubkey.gpg -o /tmp/openfoam-pubkey.gpg
+          gpg --batch --yes --dearmor --output /tmp/openfoam-archive-keyring.gpg /tmp/openfoam-pubkey.gpg
+          ACTUAL_SHA256="$(sha256sum /tmp/openfoam-archive-keyring.gpg | awk '{print $1}')"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "OpenFOAM keyring SHA-256 mismatch: got $ACTUAL_SHA256, expected $EXPECTED_SHA256" >&2
+            exit 1
+          fi
+          ACTUAL_FPR="$(gpg --show-keys --with-colons /tmp/openfoam-archive-keyring.gpg | awk -F: '$1 == "fpr" {print $10; exit}')"
+          if [ "$ACTUAL_FPR" != "$EXPECTED_FPR" ]; then
+            echo "OpenFOAM key fingerprint mismatch: got $ACTUAL_FPR, expected $EXPECTED_FPR" >&2
+            exit 1
+          fi
+          sudo install -m 0644 /tmp/openfoam-archive-keyring.gpg /etc/apt/keyrings/openfoam-archive-keyring.gpg
+          printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/openfoam-archive-keyring.gpg] https://dl.openfoam.com/repos/deb noble main\n' | sudo tee /etc/apt/sources.list.d/openfoam.list >/dev/null
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            time openfoam2512=2512.0-2 openfoam2512-common=2512.0-2 \
+            gmsh=4.12.1+ds1-1.1build2 libgmsh4.12t64=4.12.1+ds1-1.1build2
+
+      - name: Verify Gmsh 4.12.1, gmshToFoam, and checkMesh binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m4-gmsh-work"
+          AVAIL_LOG="$RUNNER_TEMP/m4-gmsh-work/gmsh-availability.txt"
+          {
+            echo "arch=$(uname -m)"
+            echo "mem_total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+            dpkg-query -W -f='${Package} ${Version} ${Status}\n' gmsh libgmsh4.12t64 openfoam2512 openfoam2512-common
+            echo "FOUND: gmsh -> /usr/bin/gmsh"
+            sha256sum /usr/bin/gmsh
+            /usr/bin/gmsh -info
+          } | tee "$AVAIL_LOG"
+
+          if [ ! -x /usr/bin/gmsh ]; then
+            echo "STOP: /usr/bin/gmsh is absent. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
+            exit 1
+          fi
+          if ! /usr/bin/gmsh -info | grep -Fq "Hxt"; then
+            echo "STOP: /usr/bin/gmsh lacks Hxt build option required for Mesh.Algorithm3D = 10." | tee -a "$AVAIL_LOG" >&2
+            exit 1
+          fi
+
+          missing=""
+          for bin in gmshToFoam checkMesh; do
+            resolved="$(/usr/bin/openfoam2512 which "$bin" 2>/dev/null || true)"
+            if [ -z "$resolved" ] || [ ! -x "$resolved" ]; then
+              missing="$missing $bin"
+              echo "MISSING: $bin is not present in openfoam2512=2512.0-2 on $(uname -m)." | tee -a "$AVAIL_LOG" >&2
+            else
+              echo "FOUND: $bin -> $resolved" | tee -a "$AVAIL_LOG"
+              sha256sum "$resolved" | tee -a "$AVAIL_LOG"
+            fi
+          done
+
+          if [ -n "$missing" ]; then
+            echo "STOP: The x64 Ubuntu 24.04 OpenFOAM v2512 package install lacks:$missing. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
+            exit 1
+          fi
+
+      - name: Build prepare/judge tool, run self-test, and run tiny-mesh dry replay BEFORE real trial
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/m4-gmsh-work"
+          DRY="$RUNNER_TEMP/m4-gmsh-dry"
+          mkdir -p "$WORK" "$DRY"
+          dotnet build docs/proof/w9-m4-trial/prepare -c Release -nologo -v q
+          PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          "$PREP_BIN" self-test
+          "$PREP_BIN" dry-replay --trial gmsh "$DRY" | tee "$WORK/dry-replay.log"
+          bash docs/proof/w9-m4-trial/run-gmsh.sh --dry-replay "$DRY" "$PREP_BIN" | tee -a "$WORK/dry-replay.log"
+
+      - name: Prepare Gmsh trial cases (G1, G2) and record provenance hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/m4-gmsh-work"
+          PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          "$PREP_BIN" prepare --trial gmsh "$WORK" | tee "$WORK/prepare.log"
+          printf '%s\n' "${GITHUB_SHA}" > "$WORK/commit.txt"
+          (
+            cd "$WORK"
+            sha256sum trial-meta.json G1/hashes.sha256 G2/hashes.sha256 > preparer-hashes.sha256
+          )
+          cat "$WORK/preparer-hashes.sha256"
+
+      - name: Run serial Gmsh row ${{ matrix.row }} (12.0 GiB RSS watch on every step)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          bash docs/proof/w9-m4-trial/run-gmsh.sh --row "$ROW_ID" "$RUNNER_TEMP/m4-gmsh-work" "$PREP_BIN" | tee "$RUNNER_TEMP/m4-gmsh-work/run-gmsh.log"
+
+      - name: Judge row ${{ matrix.row }} under 12.0 GiB / 600 s watch (MeshGateEvaluator v5 + PolyMeshProbe + worst places)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          bash docs/proof/w9-m4-trial/run-gmsh.sh --watch-gate "$RUNNER_TEMP/m4-gmsh-work" "$ROW_ID" "$PREP_BIN"
+
+      - name: Collect row ${{ matrix.row }} artifact bundle (always keeping boundary, checkMesh log, and worst places)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/m4-gmsh-work"
+          OUT="$RUNNER_TEMP/m4-gmsh-artifact-$ROW_ID"
+          MESH_TMP="$RUNNER_TEMP/m4-gmsh-meshes-tmp"
+          rm -rf "$OUT" "$MESH_TMP"
+          mkdir -p "$OUT" "$MESH_TMP"
+
+          for f in commit.txt preparer-hashes.sha256 gmsh-availability.txt dry-replay.log rows.json table.md trial-meta.json prepare.log run-gmsh.log judge.log; do
+            if [ -f "$WORK/$f" ]; then
+              cp "$WORK/$f" "$OUT/$f"
+            fi
+          done
+
+          if [ -d "$WORK/$ROW_ID" ]; then
+            mkdir -p "$OUT/$ROW_ID"
+            for f in hashes.sha256 cfdw-manifest.json row-eval.json; do
+              [ -f "$WORK/$ROW_ID/$f" ] && cp "$WORK/$ROW_ID/$f" "$OUT/$ROW_ID/$f"
+            done
+            [ -f "$WORK/commit.txt" ] && cp "$WORK/commit.txt" "$OUT/$ROW_ID/commit.txt"
+            [ -f "$WORK/preparer-hashes.sha256" ] && cp "$WORK/preparer-hashes.sha256" "$OUT/$ROW_ID/preparer-hashes.sha256"
+            for sub in system meta; do
+              [ -d "$WORK/$ROW_ID/$sub" ] && cp -r "$WORK/$ROW_ID/$sub" "$OUT/$ROW_ID/$sub"
+            done
+            for log in "$WORK/$ROW_ID"/log.*; do
+              [ -f "$log" ] && cp "$log" "$OUT/$ROW_ID/"
+            done
+            mkdir -p "$OUT/$ROW_ID/constant/triSurface" "$OUT/$ROW_ID/constant/polyMesh" "$OUT/$ROW_ID/0"
+            [ -f "$WORK/$ROW_ID/constant/triSurface/wing.geo" ] && cp "$WORK/$ROW_ID/constant/triSurface/wing.geo" "$OUT/$ROW_ID/constant/triSurface/wing.geo"
+            [ -f "$WORK/$ROW_ID/constant/polyMesh/boundary" ] && cp "$WORK/$ROW_ID/constant/polyMesh/boundary" "$OUT/$ROW_ID/constant/polyMesh/boundary"
+            for f in transportProperties turbulenceProperties; do
+              [ -f "$WORK/$ROW_ID/constant/$f" ] && cp "$WORK/$ROW_ID/constant/$f" "$OUT/$ROW_ID/constant/$f"
+            done
+            for f in U p nut nuTilda; do
+              [ -f "$WORK/$ROW_ID/0/$f" ] && cp "$WORK/$ROW_ID/0/$f" "$OUT/$ROW_ID/0/$f"
+            done
+            if [ -f "$WORK/$ROW_ID/meta/mesh_written.txt" ] && [ "$(cat "$WORK/$ROW_ID/meta/mesh_written.txt")" = "1" ] && [ -d "$WORK/$ROW_ID/constant/polyMesh" ]; then
+              tar -C "$WORK/$ROW_ID/constant" -cJf "$MESH_TMP/${ROW_ID}-polyMesh.tar.xz" polyMesh
+            fi
+          fi
+
+          MESH_BYTES=0
+          if [ -f "$MESH_TMP/${ROW_ID}-polyMesh.tar.xz" ]; then
+            MESH_BYTES="$(stat -c%s "$MESH_TMP/${ROW_ID}-polyMesh.tar.xz")"
+          fi
+
+          mkdir -p "$OUT/meshes"
+          if [ "$MESH_BYTES" -gt 0 ] && [ "$MESH_BYTES" -lt 250000000 ]; then
+            mv "$MESH_TMP/${ROW_ID}-polyMesh.tar.xz" "$OUT/meshes/"
+            printf 'included compressed mesh %s: %s bytes (< 250000000)\n' "$ROW_ID" "$MESH_BYTES" > "$OUT/meshes/summary.txt"
+          else
+            printf 'omitted compressed mesh %s: %s bytes (limit 250000000); boundary, log.checkMesh, and meta/worst-places.* are kept above\n' "$ROW_ID" "$MESH_BYTES" > "$OUT/meshes/summary.txt"
+          fi
+
+      - name: Upload row ${{ matrix.row }} artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m4-gmsh-${{ matrix.row }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/m4-gmsh-artifact-${{ matrix.row }}
+          overwrite: true
+          retention-days: 14
+
+  # Single joint verdict job: verifies identical commit SHA and preparer hashes across G1 and G2,
+  # combines row-eval.json into the authoritative joint rows.json and table.md, and uploads the verdict bundle.
+  verdict:
+    name: gmsh-verdict
+    needs: [row]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download G1 row artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: m4-gmsh-G1-${{ github.run_id }}
+          path: ${{ runner.temp }}/m4-gmsh-dl/G1
+
+      - name: Download G2 row artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: m4-gmsh-G2-${{ github.run_id }}
+          path: ${{ runner.temp }}/m4-gmsh-dl/G2
+
+      - name: Verify commit SHA, preparer hashes, and emit single joint verdict
+        shell: bash
+        run: |
+          set -euo pipefail
+          DL="$RUNNER_TEMP/m4-gmsh-dl"
+          EXPECTED="$RUNNER_TEMP/m4-gmsh-expected"
+          JOINT="$RUNNER_TEMP/m4-gmsh-verdict"
+          rm -rf "$EXPECTED" "$JOINT"
+          mkdir -p "$EXPECTED" "$JOINT/G1" "$JOINT/G2"
+
+          dotnet build docs/proof/w9-m4-trial/prepare -c Release -nologo -v q
+          PREP_BIN="docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          "$PREP_BIN" self-test
+          "$PREP_BIN" prepare --trial gmsh "$EXPECTED" > "$JOINT/verdict-prepare.log"
+
+          printf '%s\n' "${GITHUB_SHA}" > "$JOINT/commit.txt"
+          (
+            cd "$EXPECTED"
+            sha256sum trial-meta.json G1/hashes.sha256 G2/hashes.sha256 > "$JOINT/preparer-hashes.sha256"
+          )
+
+          for row in G1 G2; do
+            cmp -s "$JOINT/commit.txt" "$DL/$row/commit.txt" || {
+              echo "STOP: $row commit.txt does not match ${GITHUB_SHA}." >&2
+              exit 1
+            }
+            cmp -s "$JOINT/preparer-hashes.sha256" "$DL/$row/preparer-hashes.sha256" || {
+              echo "STOP: $row preparer-hashes.sha256 does not match the deterministic prepare output for ${GITHUB_SHA}." >&2
+              exit 1
+            }
+            cp "$DL/$row/$row/commit.txt" "$JOINT/$row/commit.txt"
+            cp "$DL/$row/$row/preparer-hashes.sha256" "$JOINT/$row/preparer-hashes.sha256"
+            cp "$DL/$row/$row/row-eval.json" "$JOINT/$row/row-eval.json"
+            [ -f "$DL/$row/gmsh-availability.txt" ] && cp "$DL/$row/gmsh-availability.txt" "$JOINT/$row/gmsh-availability.txt"
+            [ -f "$DL/$row/$row/meta/boundary.txt" ] && cp "$DL/$row/$row/meta/boundary.txt" "$JOINT/$row/boundary.txt"
+            [ -f "$DL/$row/$row/meta/worst-places.txt" ] && cp "$DL/$row/$row/meta/worst-places.txt" "$JOINT/$row/worst-places.txt"
+          done
+          cp "$EXPECTED/trial-meta.json" "$JOINT/trial-meta.json"
+
+          "$PREP_BIN" verdict --trial gmsh "$JOINT" | tee "$JOINT/verdict.log"
+
+      - name: Upload joint M4 Gmsh verdict artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m4-gmsh-verdict-${{ github.run_id }}
+          path: ${{ runner.temp }}/m4-gmsh-verdict
+          overwrite: true
+          retention-days: 14

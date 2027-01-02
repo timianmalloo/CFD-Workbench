@@ -32123,6 +32123,71 @@ window.DOCS_INDEX = {
       "sourceSha256": "399f7c6804c7720e90522a95ee1e5d3dc93bcb1bd9a44d9adc10fe874cbd628d"
     },
     {
+      "id": "proof-w9-m4-gmsh-protocol",
+      "path": "docs/proof/w9-m4-trial/gmsh-protocol.md",
+      "title": "M4 trial protocol — Gmsh on a blunt trailing edge (FR-378, Ruling 470)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any Gmsh run (Ruling 470): the same 0.40 mm blunt piece, the same unchanged gate and judge, pinned Gmsh 4.12.1+ds1-1.1build2 (GPL-2+ with Gmsh exception, executed as an external program, nothing shipped), every .geo keyword and option verified against the shipped 4.12.1 manual and binary, two settings (G1, G2), split CI jobs with 12.0 GiB RSS watch on every step, tokenized OpenFOAM boundary parser (never an indent regex), boundary/checkMesh/worst-places kept in every case, and a miniature dry replay on the same writer before the real run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "mesh-gate",
+        "blunt-trailing-edge",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-03-tip-coupon",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03-tip-bl-route",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ff69e23d2c75b283edbdc3f8532d855255f0c10a2c2e5d6144f7905a721e78dd"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -40036,5 +40101,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "30f1565daf16c41614510bb65dcafc1cc40a7dabbd544d31733bc48c8c6bc064"
+  "graphSha256": "4851c83821b332c87c7b0f5c4a19cdf5b032c5524e8777bbbc4244959e7ae9cc"
 };

@@ -15,6 +15,7 @@ internal sealed record BluntSurfaceArtifact(
     int ChordPoints,
     byte[] StlMmBytes,
     byte[] StlMetreBytes,
+    string GmshWingStlAsciiMm,
     StlCheck CheckMm,
     StlCheck CheckMetre,
     WingStlGeometry GeometryMetres,
@@ -117,7 +118,7 @@ internal static class BluntSurface
             bluntSections[i] = placed;
         }
 
-        var (stlMmBytes, stlMetreBytes, wettedTris, baseTris) = BuildClosedHalfStl(bluntSections);
+        var (stlMmBytes, stlMetreBytes, gmshWingStlAsciiMm, wettedTris, baseTris) = BuildClosedHalfStl(bluntSections);
 
         var checkMm = StlExport.Check(stlMmBytes);
         var checkMetre = StlExport.Check(stlMetreBytes);
@@ -138,7 +139,7 @@ internal static class BluntSurface
 
         return new BluntSurfaceArtifact(
             source, rootChord, stations, chordPoints,
-            stlMmBytes, stlMetreBytes, checkMm, checkMetre, geomMetres, gaps, wettedTris, baseTris);
+            stlMmBytes, stlMetreBytes, gmshWingStlAsciiMm, checkMm, checkMetre, geomMetres, gaps, wettedTris, baseTris);
     }
 
     private static void VerifyStlCheck(string label, StlCheck c)
@@ -204,13 +205,14 @@ internal static class BluntSurface
     /// outward-oriented binary STL in mm and its exact 0.001x metre copy. Also collects the non-root-cap wetted
     /// triangles and TE base triangles in metres for Hausdorff distance evaluation.
     /// </summary>
-    private static (byte[] Mm, byte[] Metre, List<Tri3D> Wetted, List<Tri3D> BaseTris) BuildClosedHalfStl(PlacedSection[] sections)
+    private static (byte[] Mm, byte[] Metre, string GmshAsciiMm, List<Tri3D> Wetted, List<Tri3D> BaseTris) BuildClosedHalfStl(PlacedSection[] sections)
     {
         var index = new Dictionary<(uint, uint, uint), int>();
         var verticesMm = new List<float>();
         var triangles = new List<int>();
         var isRootCap = new List<bool>();
         var isTeBase = new List<bool>();
+        var solidRole = new List<string>();
 
         static float ToMmFloat(double metres)
         {
@@ -229,10 +231,11 @@ internal static class BluntSurface
             return id;
         }
 
-        void T(int a, int b, int c, bool rootCap = false, bool teBase = false)
+        void T(int a, int b, int c, string role, bool rootCap = false, bool teBase = false)
         {
             if (a == b || b == c || a == c) return;
             triangles.Add(a); triangles.Add(b); triangles.Add(c);
+            solidRole.Add(role);
             isRootCap.Add(rootCap);
             isTeBase.Add(teBase);
         }
@@ -245,16 +248,16 @@ internal static class BluntSurface
             {
                 int ua = V(sections[i].Upper[j]), ub = V(sections[i].Upper[j + 1]),
                     uc = V(sections[i + 1].Upper[j + 1]), ud = V(sections[i + 1].Upper[j]);
-                T(ua, ub, uc); T(ua, uc, ud);
+                T(ua, ub, uc, "upper"); T(ua, uc, ud, "upper");
 
                 int la = V(sections[i].Lower[j]), lb = V(sections[i].Lower[j + 1]),
                     lc = V(sections[i + 1].Lower[j + 1]), ld = V(sections[i + 1].Lower[j]);
-                T(la, lc, lb); T(la, ld, lc);
+                T(la, lc, lb, "lower"); T(la, ld, lc, "lower");
             }
             int u0 = V(sections[i].Upper[n - 1]), u1 = V(sections[i + 1].Upper[n - 1]);
             int l0 = V(sections[i].Lower[n - 1]), l1 = V(sections[i + 1].Lower[n - 1]);
-            T(u0, l0, l1, teBase: true);
-            T(u0, l1, u1, teBase: true);
+            T(u0, l0, l1, "tebase", teBase: true);
+            T(u0, l1, u1, "tebase", teBase: true);
         }
 
         // Flat tip cap (starboard, +y outward).
@@ -262,16 +265,16 @@ internal static class BluntSurface
         for (int j = 0; j < n - 1; j++)
         {
             int a = V(tip.Upper[j]), b = V(tip.Upper[j + 1]), c = V(tip.Lower[j + 1]), d = V(tip.Lower[j]);
-            T(a, c, d); T(a, b, c);
+            T(a, c, d, "tip"); T(a, b, c, "tip");
         }
 
-        // Flat root cap at y = 0 (-y outward, excluded from wetted area).
+        // Flat root cap at y = 0 (-y outward, excluded from wetted area and from Gmsh surface).
         var root = sections[0];
         for (int j = 0; j < n - 1; j++)
         {
             int a = V(root.Upper[j]), b = V(root.Upper[j + 1]), c = V(root.Lower[j + 1]), d = V(root.Lower[j]);
-            T(a, d, c, rootCap: true);
-            T(a, c, b, rootCap: true);
+            T(a, d, c, "root", rootCap: true);
+            T(a, c, b, "root", rootCap: true);
         }
 
         int[] triArr = [.. triangles];
@@ -285,6 +288,7 @@ internal static class BluntSurface
 
         byte[] bytesMm = WriteBinaryStl(vertMm, triArr, "CFD Workbench w9-m4-base-blunt-0p40mm mm");
         byte[] bytesM = WriteBinaryStl(vertM, triArr, "CFD Workbench w9-m4-base-blunt-0p40mm m");
+        string gmshAsciiMm = WriteGmshAsciiStl(vertMm, triArr, solidRole);
 
         var wetted = new List<Tri3D>(isRootCap.Count);
         var baseTris = new List<Tri3D>();
@@ -296,7 +300,32 @@ internal static class BluntSurface
             if (isTeBase[t]) baseTris.Add(tri);
         }
 
-        return (bytesMm, bytesM, wetted, baseTris);
+        return (bytesMm, bytesM, gmshAsciiMm, wetted, baseTris);
+    }
+
+    private static string WriteGmshAsciiStl(float[] vertMm, int[] triArr, List<string> solidRole)
+    {
+        var sb = new StringBuilder(solidRole.Count * 140);
+        foreach (string solid in new[] { "upper", "lower", "tebase", "tip" })
+        {
+            sb.Append("solid ").Append(solid).Append('\n');
+            for (int t = 0; t < solidRole.Count; t++)
+            {
+                if (!string.Equals(solidRole[t], solid, StringComparison.Ordinal)) continue;
+                sb.Append("facet normal 0 0 0\nouter loop\n");
+                for (int corner = 0; corner < 3; corner++)
+                {
+                    int vid = triArr[3 * t + corner] * 3;
+                    sb.Append("vertex ")
+                      .Append(((double)vertMm[vid]).ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                      .Append(((double)vertMm[vid + 1]).ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                      .Append(((double)vertMm[vid + 2]).ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+                }
+                sb.Append("endloop\nendfacet\n");
+            }
+            sb.Append("endsolid ").Append(solid).Append('\n');
+        }
+        return sb.ToString();
     }
 
     private static byte[] WriteBinaryStl(float[] v, int[] triangles, string header)

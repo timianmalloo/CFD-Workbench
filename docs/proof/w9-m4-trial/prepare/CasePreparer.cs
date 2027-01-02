@@ -31,16 +31,19 @@ internal sealed record TeBoxSpec(
 internal static class CasePreparer
 {
     public const int CfMeshTrial = 3;
+    public const int GmshTrial = 4;
     public static readonly string[] RowIds = ["S1", "S2", "S3"];
     public static readonly string[] Trial2RowIds = ["T1"];
     public static readonly string[] CfMeshRowIds = ["C1", "C2"];
+    public static readonly string[] GmshRowIds = ["G1", "G2"];
 
     public static string[] RowIdsForTrial(int trial) => trial switch
     {
         1 => RowIds,
         2 => Trial2RowIds,
         CfMeshTrial => CfMeshRowIds,
-        _ => throw new ArgumentOutOfRangeException(nameof(trial), $"Unsupported trial {trial}; expected 1, 2, or 3 (cfmesh).")
+        GmshTrial => GmshRowIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(trial), $"Unsupported trial {trial}; expected 1, 2, 3 (cfmesh), or 4 (gmsh).")
     };
 
     private const string FeaturesEmptyLine = "    features ();";
@@ -110,6 +113,11 @@ internal static class CasePreparer
         if (trial == CfMeshTrial)
         {
             RunCfMesh(session, op, water, blunt, outDir);
+            return;
+        }
+        if (trial == GmshTrial)
+        {
+            GmshPreparer.RunGmsh(session, op, water, blunt, outDir);
             return;
         }
 
@@ -1438,6 +1446,11 @@ internal static class CasePreparer
         }
         return count;
     }
+
+    public static void RunGmshDryReplay(string outDir) => GmshPreparer.RunGmshDryReplay(outDir);
+    public static void FixAndVerifyGmshBoundary(string caseDir) => GmshPreparer.FixAndVerifyGmshBoundary(caseDir);
+    public static void VerifyOpenFoamBoundaryFile(string caseDir, bool requireTypedGmshPatches) =>
+        _ = GmshPreparer.VerifyOpenFoamBoundaryFile(caseDir, requireTypedGmshPatches);
 
     internal static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 

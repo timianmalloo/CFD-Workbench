@@ -38,6 +38,29 @@ internal static class Program
                 TrialJudge.CombineRowVerdicts(Path.GetFullPath(targetDir), trial ?? CasePreparer.CfMeshTrial);
                 return 0;
             }
+            if (cmd is "dry-replay" or "--dry-replay")
+            {
+                var (trial, row, targetDir) = ParseArgs(args[1..], defaultTrial: CasePreparer.GmshTrial);
+                if (targetDir is null || row is not null || (trial ?? CasePreparer.GmshTrial) != CasePreparer.GmshTrial)
+                {
+                    PrintUsage();
+                    return 2;
+                }
+                CasePreparer.RunGmshDryReplay(Path.GetFullPath(targetDir));
+                return 0;
+            }
+            if (cmd is "fix-gmsh-patches" or "--fix-gmsh-patches")
+            {
+                if (args.Length != 2) { PrintUsage(); return 2; }
+                CasePreparer.FixAndVerifyGmshBoundary(Path.GetFullPath(args[1]));
+                return 0;
+            }
+            if (cmd is "verify-boundary" or "--verify-boundary")
+            {
+                if (args.Length != 2) { PrintUsage(); return 2; }
+                CasePreparer.VerifyOpenFoamBoundaryFile(Path.GetFullPath(args[1]), requireTypedGmshPatches: true);
+                return 0;
+            }
             if (cmd is "self-test" or "--self-test")
             {
                 TrialJudge.SelfTest(repoRoot);
@@ -73,13 +96,13 @@ internal static class Program
             if (a is "--trial" or "-t")
             {
                 if (i + 1 >= rest.Length || !TryParseTrial(rest[++i], out int t))
-                    throw new ArgumentException("Expected --trial 1, --trial 2, or --trial cfmesh.");
+                    throw new ArgumentException("Expected --trial 1, --trial 2, --trial cfmesh, or --trial gmsh.");
                 trial = t;
             }
             else if (a.StartsWith("--trial=", StringComparison.Ordinal))
             {
                 if (!TryParseTrial(a["--trial=".Length..], out int t))
-                    throw new ArgumentException($"Invalid option '{a}'; expected --trial=1, --trial=2, or --trial=cfmesh.");
+                    throw new ArgumentException($"Invalid option '{a}'; expected --trial=1, --trial=2, --trial=cfmesh, or --trial=gmsh.");
                 trial = t;
             }
             else if (a is "--row" or "-r")
@@ -116,7 +139,12 @@ internal static class Program
             trial = CasePreparer.CfMeshTrial;
             return true;
         }
-        if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out int t) && t is 1 or 2 or CasePreparer.CfMeshTrial)
+        if (string.Equals(token, "gmsh", StringComparison.OrdinalIgnoreCase))
+        {
+            trial = CasePreparer.GmshTrial;
+            return true;
+        }
+        if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out int t) && t is 1 or 2 or CasePreparer.CfMeshTrial or CasePreparer.GmshTrial)
         {
             trial = t;
             return true;
@@ -143,9 +171,12 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage:");
-        Console.Error.WriteLine("  prepare prepare [--trial 1|2|cfmesh] <out-dir>            Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (1), T1 (2), or C1/C2 (cfmesh)");
-        Console.Error.WriteLine("  prepare judge [--trial 1|2|cfmesh] [--row <id>] <dir>     Evaluate trial row(s) with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + surface distance -> rows.json & table.md");
-        Console.Error.WriteLine("  prepare verdict [--trial cfmesh] <work-dir>               Verify same commit & preparer hashes across split row artifacts and write joint rows.json & table.md");
-        Console.Error.WriteLine("  prepare self-test                                         Verify prepare guards (T1, C1/C2, keywords, closure/winding, gate limits) and judge/verdict rules");
+        Console.Error.WriteLine("  prepare prepare [--trial 1|2|cfmesh|gmsh] <out-dir>            Build blunt base STL, verify 0.40 +/- 0.02 mm gaps, emit S1/S2/S3 (1), T1 (2), C1/C2 (cfmesh), or G1/G2 (gmsh)");
+        Console.Error.WriteLine("  prepare dry-replay --trial gmsh <out-dir>                      Emit miniature 4-solid blunt dry-replay case (DRY) using the exact same Gmsh .geo writer");
+        Console.Error.WriteLine("  prepare fix-gmsh-patches <case-dir>                            Parse constant/polyMesh/boundary, set wing=wall, symmetry=symmetry, farfield=patch, verify & copy to meta/boundary.txt");
+        Console.Error.WriteLine("  prepare verify-boundary <case-dir>                             Parse constant/polyMesh/boundary (indent-independent) and verify wing/symmetry/farfield patches");
+        Console.Error.WriteLine("  prepare judge [--trial 1|2|cfmesh|gmsh] [--row <id>] <dir>     Evaluate trial row(s) with MeshGateEvaluator v5 + PolyMeshProbe + low-layer map + worst places + surface distance -> rows.json & table.md");
+        Console.Error.WriteLine("  prepare verdict [--trial cfmesh|gmsh] <work-dir>               Verify same commit & preparer hashes across split row artifacts and write joint rows.json & table.md");
+        Console.Error.WriteLine("  prepare self-test                                              Verify prepare guards (T1, C1/C2, G1/G2, keywords, closure/winding, boundary parser, gate limits) and judge/verdict rules");
     }
 }
