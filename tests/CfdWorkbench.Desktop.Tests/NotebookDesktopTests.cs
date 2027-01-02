@@ -1075,16 +1075,16 @@ public static class NotebookDesktopTests
             wing_kit_mass: 5.0 kg @defaulted("kit");
           }
           water {
-            kind: salt @stated;
+            kind: salt @defaulted("ITTC");
             temp: 15.0 C @defaulted("ITTC");
             depth_ref: 0.45 m @stated;
           }
           envelope {
             max_span: <= 950 mm hard @stated;
-            target_ar: ~ 10.1 soft(0.85) @stated;
+            target_ar: ~ 10.1 soft(0.85) @defaulted;
           }
           objectives {
-            takeoff_speed: <= 10.8 kn high @stated;
+            takeoff_speed: <= 10.8 kn high @defaulted;
             drop_speed: >= 24.0 kn high @stated;
           }
           maneuvers {

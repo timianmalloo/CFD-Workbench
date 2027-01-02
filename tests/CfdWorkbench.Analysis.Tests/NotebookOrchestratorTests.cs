@@ -28,6 +28,7 @@ internal static class NotebookOrchestratorTests
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
         Check("Fr363_NotebookSpeeds_StatedCruiseAndTop_OnlyCruise_None_AndListWithOneUnit", () => RunFr363SpeedsAsync().GetAwaiter().GetResult());
         Check("Fr363_SpeedProvenance_RequiresRoleAndNumber_CrossRoleIsAssumed", () => RunFr363RoleProvenanceAsync().GetAwaiter().GetResult());
+        Check("Fr363_RelabelledRange_PersonsSpeedsStand_PhysicsTensionQuestionNamesSpeed", () => RunFr363RelabelledRangeAsync().GetAwaiter().GetResult());
         Check("Fr368_NotebookWater_ProjectWaterAndDecomp_Stated_HalfStated_None_AndSaveReopen", () => RunFr368WaterAsync().GetAwaiter().GetResult());
         Check("Fr368_NotebookWater_UsesSharedReadWingWater_RejectsConflictAndReadsUnitsAndOwners", () => RunFr368SharedWaterReaderAsync().GetAwaiter().GetResult());
     }
@@ -106,6 +107,86 @@ internal static class NotebookOrchestratorTests
         Equal(true, decomp3.Succeeded, decomp3.ErrorMessage ?? "");
         Equal("@stated", decomp3.Document!.FindObjective("cruise_speed")!.Tag.Kind, "prior stated cruise_speed preserved on refinement");
         Equal("@defaulted", decomp3.Document.FindObjective("top_speed")!.Tag.Kind, "cross-role top_speed rejected on refinement");
+    }
+
+    private static async Task RunFr363RelabelledRangeAsync()
+    {
+        const string userBrief = """
+            create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+            - 90KG rider, 8kts to 20+ kts, cavitation ~30kts
+            - Limit span to under 950mm, AR > 8, Area 600-800 cm2
+            """;
+        const string relabelledModelJson = """
+            {
+              "kind": "requirement-decomp",
+              "foilReq": "foilreq \"1.0\" {\n  brief { discipline: wingfoil-freeride; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope {\n    max_span: <= 950 mm hard @stated;\n    target_ar: >= 8.0 soft(0.8) @stated;\n    target_area: ~ 760 cm2 soft(0.8) @stated;\n  }\n  objectives {\n    takeoff_speed: <= 10.5 kn high @stated;\n    top_speed: >= 22.0 kn medium @stated;\n    cavitation_ceiling: >= 30.0 kn high @stated;\n  }\n}\n",
+              "summary": "90 kg wingfoil freeride and wave brief under 950 mm hard span cap.",
+              "provenance": [
+                { "fieldName": "rider.mass", "tag": "Stated", "valueDisplay": "90 kg", "reason": "User brief" }
+              ]
+            }
+            """;
+
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            string resp = "{\"id\":\"msg_fr363_relabel\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(relabelledModelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr363-relabel-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, new NotebookCandidateRunner());
+
+        var prev = await orchestrator.PrepareDecompPreviewAsync(userBrief);
+        Equal(true, prev.Allowed, prev.Message ?? "");
+        var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, null, userBrief);
+        Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+
+        var takeoff = decomp.Document!.FindObjective("takeoff_speed")!;
+        var top = decomp.Document.FindObjective("top_speed")!;
+        Equal((8.0, "@inferred"), (takeoff.Quantity!.Value, takeoff.Tag.Kind), "person's 8 kn takeoff end stands");
+        Equal((20.0, "@inferred"), (top.Quantity!.Value, top.Tag.Kind), "person's 20 kn top end stands");
+        Equal("End of the stated range 8 to 20 kn", takeoff.Tag.Rationale ?? "", "takeoff range rationale");
+        Equal("End of the stated range 8 to 20 kn", top.Tag.Rationale ?? "", "top range rationale");
+
+        Equal(true, decomp.Validation!.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
+            "8 kn on 760 cm2 for 90 kg rider must raise PHYSICS-TENSION");
+        Equal(true, decomp.GrillState is { OpenCount: > 0, ActiveQuestion: { QuestionId: GrillTreeEngine.Q2PhysicsTensionId } },
+            $"expected Q2 physics tension question, got open={decomp.GrillState?.OpenCount}, q={decomp.GrillState?.ActiveQuestion?.QuestionId}");
+        string qPrompt = decomp.GrillState!.ActiveQuestion!.Prompt;
+        Equal(true, qPrompt.Contains("at 8 kn", StringComparison.Ordinal) && !qPrompt.Contains("10.5", StringComparison.Ordinal),
+            $"physics tension prompt must name 8 kn: {qPrompt}");
+
+        var req2 = new CfdWorkbench.Core.Studio.FoilReq2Document(
+            CfdWorkbench.Core.Studio.FoilReq2Document.CurrentVersion,
+            decomp.Document.Brief,
+            decomp.Document.Rider,
+            decomp.Document.Water,
+            decomp.Document.Envelope,
+            Stiffness: null,
+            decomp.Document.References,
+            decomp.Document.Objectives,
+            decomp.Document.Maneuvers,
+            decomp.Document.OpenQuestions);
+        var studioQ = CfdWorkbench.Analysis.Studio.StudioOrchestrator.NextFoilReqQuestion(req2, []);
+        Equal(GrillTreeEngine.Q2PhysicsTensionId, studioQ?.QuestionId ?? "", "Studio Stage 1 question must be Q2 physics tension");
+        Equal(true, (studioQ?.Prompt ?? "").Contains("at 8 kn", StringComparison.Ordinal) && !(studioQ?.Prompt ?? "").Contains("10.5", StringComparison.Ordinal),
+            $"Studio Stage 1 prompt must name 8 kn: {studioQ?.Prompt}");
     }
 
     private static async Task RunFr368SharedWaterReaderAsync()
@@ -585,7 +666,7 @@ internal static class NotebookOrchestratorTests
         Equal(0, Volatile.Read(ref httpCalls), "Consent mismatch made 0 HTTP calls");
 
         // 4b. Execute consented decomposition over real loopback HttpListener -> verifies wire model = OptionalFastModelId.
-        nextModelText = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, high-camber-low-end]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives { takeoff_speed: <= 10.5 kn high @stated; drop_speed: >= 24.0 kn high @stated; }\n}\n","summary":"Parsed 90 kg advanced wingfoil-surf brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"90 kg","reason":"Brief"}]}""";
+        nextModelText = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 90 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @defaulted; }\n  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @defaulted; }\n  reference \"F4 Orca\" { traits: [high-aspect-glide, high-camber-low-end]; policy: \"conceptual-only-no-proprietary-geometry\"; confidence: Flagged; }\n  objectives { takeoff_speed: <= 10.5 kn high @defaulted; drop_speed: >= 24.0 kn high @defaulted; }\n}\n","summary":"Parsed 90 kg advanced wingfoil-surf brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"90 kg","reason":"Brief"}]}""";
 
         var decompOut = await orchestrator.ExecuteDecompAsync(preparedDecomp, preparedDecomp.Payload.PayloadSha256, session, injectionBrief);
         Equal(true, decompOut.Succeeded, $"Decomp failed: {decompOut.ErrorCode} {decompOut.ErrorMessage}");
