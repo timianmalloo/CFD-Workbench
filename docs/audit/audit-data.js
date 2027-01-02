@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:39:58Z",
+  "generated": "2027-01-02T03:05:52Z",
   "audit": [
     {
       "actor": null,
@@ -63324,6 +63324,87 @@ window.AUDIT_DATA = {
         "branch": "w9/m3-one-mesh",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MBA5RMA3VBXRVFS7X9S8ZZZ5",
+      "shortname": "M3, round 1d: the Security lens before code",
+      "datetime": "2027-01-02T03:05:49Z",
+      "session": "m3-1d-docs",
+      "prompt": "# M3, round 1d: the Security lens before code\n\nYou work in the current folder, the worktree of wave 9 M3 (branch w9/m3-one-mesh). Read `AGENTS.md`. Change docs/design/m3-one-mesh.md, docs/design/m3-one-mesh-slices.md and the proposed Amendment 2 in docs/adr/0014-openfoam-wsl2-windows-nvidia.md, with their HTML views and the derived index. No product code, no WSL, no push, no sub-agents; you need not commit.\nThe Security lens (Claude Opus 5.6) cleared slice 1 and offline code of slices 2 and 3, and holds its veto on slices 4, 5 and the amendment until the page settles five points, each with a red test. Check each against the code yourself; where the lens is wrong, say so with file and line.\n1. No slice installs SU2. The pin is `win-native` with an all-zero hash (CfdCaseModels.cs:15), the catalogue route is a Windows zip that the executor does not run (RouteCatalogue.cs:392, SetupExecutor.cs:292), and upstream publishes no Linux ARM64 build. Add an install slice: source and build recipe or artifact for each architecture, hash of archive and of executable, a place that only root can write, a smoke test, undo. Say what is unknown and the one experiment that settles it.\n2. Resume checks the hash of a manifest that lists file names only (Su2CaseEmitter.cs:68, CfdOutputHarvester.cs:291), and the mesh check is OpenFOAM's (CfdResumeGate.cs:143): an edited wing.cfg would start. The configuration is written anew from the record at each start, and mesh and restart hashes must match the record.\n3. Stock SU2_CFD attests no mesh. Either name the part that does (our launcher hashes wing.su2 before and after, in the same start) and what that proves and does not, or the result keeps \"mesh not proven\".\n4. The launch names no user, and on ARM64 the distribution's user is root with Windows drives reachable (SolverLauncherPolicy.cs:302). OpenFOAM starts so today. Propose: an unprivileged user for SU2 from the beginning and no --allow-run-as-root, or the same as OpenFOAM with the Owner's acceptance; give your recommendation with its cost, and a row for OpenFOAM either way.\n5. HOME lies inside the case (CfdCasePipelineService.cs:659): a planted .openmpi/mca-params.conf would steer MPI at a resume. A fresh HOME outside the case for each start.\nRows that cost a line each: the smoke test proves that eight ranks are ONE solver and not eight; SU2 copies its configuration path into 400 bytes unchecked: refuse longer paths in UTF-8 bytes; imported receipts are never trusted and a foreign case folder is never started; cap the size of history.csv when it is read; SU2 in THIRD-PARTY-NOTICES.md, and the LGPL text with the source if we hand out our own build.\nKeep the page within two sides and the plan at most seven slices, each with its red test first. Answer in under 200 words: each point with its line, and what you hold against the lens.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MBA5RNQ64JVCX68EQEC44S7E",
+      "shortname": "optimize-graph-m3-security-1d",
+      "datetime": "2027-01-02T03:05:51Z",
+      "session": "m3-1d-plan",
+      "prompt": "# M3, round 1d: the Security lens before code\n\nYou work in the current folder, the worktree of wave 9 M3 (branch w9/m3-one-mesh). Read `AGENTS.md`. Change docs/design/m3-one-mesh.md, docs/design/m3-one-mesh-slices.md and the proposed Amendment 2 in docs/adr/0014-openfoam-wsl2-windows-nvidia.md, with their HTML views and the derived index. No product code, no WSL, no push, no sub-agents; you need not commit.\nThe Security lens (Claude Opus 5.6) cleared slice 1 and offline code of slices 2 and 3, and holds its veto on slices 4, 5 and the amendment until the page settles five points, each with a red test. Check each against the code yourself; where the lens is wrong, say so with file and line.\n1. No slice installs SU2. The pin is `win-native` with an all-zero hash (CfdCaseModels.cs:15), the catalogue route is a Windows zip that the executor does not run (RouteCatalogue.cs:392, SetupExecutor.cs:292), and upstream publishes no Linux ARM64 build. Add an install slice: source and build recipe or artifact for each architecture, hash of archive and of executable, a place that only root can write, a smoke test, undo. Say what is unknown and the one experiment that settles it.\n2. Resume checks the hash of a manifest that lists file names only (Su2CaseEmitter.cs:68, CfdOutputHarvester.cs:291), and the mesh check is OpenFOAM's (CfdResumeGate.cs:143): an edited wing.cfg would start. The configuration is written anew from the record at each start, and mesh and restart hashes must match the record.\n3. Stock SU2_CFD attests no mesh. Either name the part that does (our launcher hashes wing.su2 before and after, in the same start) and what that proves and does not, or the result keeps \"mesh not proven\".\n4. The launch names no user, and on ARM64 the distribution's user is root with Windows drives reachable (SolverLauncherPolicy.cs:302). OpenFOAM starts so today. Propose: an unprivileged user for SU2 from the beginning and no --allow-run-as-root, or the same as OpenFOAM with the Owner's acceptance; give your recommendation with its cost, and a row for OpenFOAM either way.\n5. HOME lies inside the case (CfdCasePipelineService.cs:659): a planted .openmpi/mca-params.conf would steer MPI at a resume. A fresh HOME outside the case for each start.\nRows that cost a line each: the smoke test proves that eight ranks are ONE solver and not eight; SU2 copies its configuration path into 400 bytes unchecked: refuse longer paths in UTF-8 bytes; imported receipts are never trusted and a foreign case folder is never started; cap the size of history.csv when it is read; SU2 in THIRD-PARTY-NOTICES.md, and the LGPL text with the source if we hand out our own build.\nKeep the page within two sides and the plan at most seven slices, each with its red test first. Answer in under 200 words: each point with its line, and what you hold against the lens.",
+      "summary": "Planned and completed a serial code and upstream review, decision and red test mapping, render, derive and verification. No delegation. One layout tightening pass and one explicit architecture correction. Used native Python after Git Bash failed.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/m3-one-mesh.md",
+        "docs/design/m3-one-mesh-slices.md",
+        "docs/adr/0014-openfoam-wsl2-windows-nvidia.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Address the five Security findings in the M3 documents before code.",
+      "done_when": "Two-side design, up to seven red-first slices, proposed amendment, refreshed views and index, code corrections cited.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T02:56:01Z",
+      "duration_seconds": 590.0,
+      "change": "cl-01MBA5RN2N1RXME6ZVQJB2ZJC1",
+      "git": {
+        "sha": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
+        "short": "53944df01",
+        "branch": "w9/m3-one-mesh",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBA5RPMDY9GDBQSHSA3EC71B",
+      "shortname": "document-m3-security-1d",
+      "datetime": "2027-01-02T03:05:52Z",
+      "session": "m3-1d-docs",
+      "prompt": "# M3, round 1d: the Security lens before code\n\nYou work in the current folder, the worktree of wave 9 M3 (branch w9/m3-one-mesh). Read `AGENTS.md`. Change docs/design/m3-one-mesh.md, docs/design/m3-one-mesh-slices.md and the proposed Amendment 2 in docs/adr/0014-openfoam-wsl2-windows-nvidia.md, with their HTML views and the derived index. No product code, no WSL, no push, no sub-agents; you need not commit.\nThe Security lens (Claude Opus 5.6) cleared slice 1 and offline code of slices 2 and 3, and holds its veto on slices 4, 5 and the amendment until the page settles five points, each with a red test. Check each against the code yourself; where the lens is wrong, say so with file and line.\n1. No slice installs SU2. The pin is `win-native` with an all-zero hash (CfdCaseModels.cs:15), the catalogue route is a Windows zip that the executor does not run (RouteCatalogue.cs:392, SetupExecutor.cs:292), and upstream publishes no Linux ARM64 build. Add an install slice: source and build recipe or artifact for each architecture, hash of archive and of executable, a place that only root can write, a smoke test, undo. Say what is unknown and the one experiment that settles it.\n2. Resume checks the hash of a manifest that lists file names only (Su2CaseEmitter.cs:68, CfdOutputHarvester.cs:291), and the mesh check is OpenFOAM's (CfdResumeGate.cs:143): an edited wing.cfg would start. The configuration is written anew from the record at each start, and mesh and restart hashes must match the record.\n3. Stock SU2_CFD attests no mesh. Either name the part that does (our launcher hashes wing.su2 before and after, in the same start) and what that proves and does not, or the result keeps \"mesh not proven\".\n4. The launch names no user, and on ARM64 the distribution's user is root with Windows drives reachable (SolverLauncherPolicy.cs:302). OpenFOAM starts so today. Propose: an unprivileged user for SU2 from the beginning and no --allow-run-as-root, or the same as OpenFOAM with the Owner's acceptance; give your recommendation with its cost, and a row for OpenFOAM either way.\n5. HOME lies inside the case (CfdCasePipelineService.cs:659): a planted .openmpi/mca-params.conf would steer MPI at a resume. A fresh HOME outside the case for each start.\nRows that cost a line each: the smoke test proves that eight ranks are ONE solver and not eight; SU2 copies its configuration path into 400 bytes unchecked: refuse longer paths in UTF-8 bytes; imported receipts are never trusted and a foreign case folder is never started; cap the size of history.csv when it is read; SU2 in THIRD-PARTY-NOTICES.md, and the LGPL text with the source if we hand out our own build.\nKeep the page within two sides and the plan at most seven slices, each with its red test first. Answer in under 200 words: each point with its line, and what you hold against the lens.",
+      "summary": "Verified 64 local links and ranges, 6 red-first slices, unchanged accepted text, HTML controls and all three index digests. Estimated two A4 sides using Segoe UI metrics. Edge produced no PDF. Pinned check-docs with inherited temp permissions reached check-main-ci. Local Git transport fails because sh.exe cannot create its file mapping. No solver or product tests run.",
+      "kind": "skill",
+      "skill": "document",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/m3-one-mesh.md",
+        "docs/design/m3-one-mesh-slices.md",
+        "docs/adr/0014-openfoam-wsl2-windows-nvidia.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Address the five Security findings in the M3 documents before code.",
+      "done_when": "Two-side design, up to seven red-first slices, proposed amendment, refreshed views and index, code corrections cited.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T02:56:02Z",
+      "duration_seconds": 590.0,
+      "change": "cl-01MBA5RN2N1RXME6ZVQJB2ZJC1",
+      "git": {
+        "sha": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
+        "short": "53944df01",
+        "branch": "w9/m3-one-mesh",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -64781,6 +64862,30 @@ window.AUDIT_DATA = {
       "git": {
         "before": "bf7b806fb21f67048e671c8862179294b889aaaf",
         "after": "bf7b806fb21f67048e671c8862179294b889aaaf",
+        "branch": "w9/m3-one-mesh",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBA5RN2N1RXME6ZVQJB2ZJC1",
+      "datetime": "2027-01-02T03:05:50Z",
+      "session": "m3-1d-docs",
+      "kind": "design",
+      "skill": "document",
+      "title": "M3 round 1d proposed SU2 installation and start controls",
+      "prompt": "# M3, round 1d: the Security lens before code\n\nYou work in the current folder, the worktree of wave 9 M3 (branch w9/m3-one-mesh). Read `AGENTS.md`. Change docs/design/m3-one-mesh.md, docs/design/m3-one-mesh-slices.md and the proposed Amendment 2 in docs/adr/0014-openfoam-wsl2-windows-nvidia.md, with their HTML views and the derived index. No product code, no WSL, no push, no sub-agents; you need not commit.\nThe Security lens (Claude Opus 5.6) cleared slice 1 and offline code of slices 2 and 3, and holds its veto on slices 4, 5 and the amendment until the page settles five points, each with a red test. Check each against the code yourself; where the lens is wrong, say so with file and line.\n1. No slice installs SU2. The pin is `win-native` with an all-zero hash (CfdCaseModels.cs:15), the catalogue route is a Windows zip that the executor does not run (RouteCatalogue.cs:392, SetupExecutor.cs:292), and upstream publishes no Linux ARM64 build. Add an install slice: source and build recipe or artifact for each architecture, hash of archive and of executable, a place that only root can write, a smoke test, undo. Say what is unknown and the one experiment that settles it.\n2. Resume checks the hash of a manifest that lists file names only (Su2CaseEmitter.cs:68, CfdOutputHarvester.cs:291), and the mesh check is OpenFOAM's (CfdResumeGate.cs:143): an edited wing.cfg would start. The configuration is written anew from the record at each start, and mesh and restart hashes must match the record.\n3. Stock SU2_CFD attests no mesh. Either name the part that does (our launcher hashes wing.su2 before and after, in the same start) and what that proves and does not, or the result keeps \"mesh not proven\".\n4. The launch names no user, and on ARM64 the distribution's user is root with Windows drives reachable (SolverLauncherPolicy.cs:302). OpenFOAM starts so today. Propose: an unprivileged user for SU2 from the beginning and no --allow-run-as-root, or the same as OpenFOAM with the Owner's acceptance; give your recommendation with its cost, and a row for OpenFOAM either way.\n5. HOME lies inside the case (CfdCasePipelineService.cs:659): a planted .openmpi/mca-params.conf would steer MPI at a resume. A fresh HOME outside the case for each start.\nRows that cost a line each: the smoke test proves that eight ranks are ONE solver and not eight; SU2 copies its configuration path into 400 bytes unchecked: refuse longer paths in UTF-8 bytes; imported receipts are never trusted and a foreign case folder is never started; cap the size of history.csv when it is read; SU2 in THIRD-PARTY-NOTICES.md, and the LGPL text with the source if we hand out our own build.\nKeep the page within two sides and the plan at most seven slices, each with its red test first. Answer in under 200 words: each point with its line, and what you hold against the lens.",
+      "summary": "Six red-first slices separate Linux MPI qualification from starts. Require fresh configuration and HOME, recorded mesh and restart digests, an unprivileged user and limited launcher evidence. Security and Owner decisions remain open.",
+      "rationale": "A file-name manifest does not bind input bytes and a launcher cannot attest what the solver consumed.",
+      "artifacts": [
+        "docs/design/m3-one-mesh.md",
+        "docs/design/m3-one-mesh-slices.md",
+        "docs/adr/0014-openfoam-wsl2-windows-nvidia.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
+        "after": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
         "branch": "w9/m3-one-mesh",
         "pushed": null,
         "commits": []

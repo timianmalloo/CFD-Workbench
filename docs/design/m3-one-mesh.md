@@ -4,7 +4,7 @@ title: "One accepted wing mesh for OpenFOAM and SU2"
 type: design
 status: proposed
 owner: "M3"
-phase: "Wave 9 · conditional review"
+phase: "Wave 9 · round 1d"
 tags: [mesh, openfoam, su2, fr-377]
 links:
   - { to: forensic-review-rev5-backlog, rel: implements }
@@ -16,14 +16,14 @@ links:
   - { to: proof-su2-wing-run, rel: depends-on }
   - { to: rulings, rel: depends-on }
 review-by: "2027-02-01"
-summary: "OpenFOAM stays the default. Offer SU2 wing runs only behind the same guards, after the three conversion checks and Security review."
+summary: "OpenFOAM stays the default. SU2 requires a qualified Linux build, an unprivileged launch and regenerated inputs. Stock SU2 results keep the mesh warning."
 ---
 
 # One wing mesh for both solvers
 
-**FR-377.** The human chose OpenFOAM as default. [Ruling 456](../notes/rulings.md#L3812) directs the product to start SU2 in the same places under the same guards. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) is proposed. **Hide SU2 wherever a guard is missing.** Refuse explicit requests there.
+**FR-377.** OpenFOAM stays the default. [Ruling 456](../notes/rulings.md#L3812) requires the same wing entries and guards. Hide SU2 and refuse requests wherever one is missing. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) remains proposed.
 
-**Verified at bf7b806fb.** Fresh wing solves share MeshGate, stop and a sealed record. None checks free RAM. Only sweeps check free disk. SU2 starts are [blocked](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328).
+**Verified at 53944df01.** [SU2 is blocked](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328). Fresh wing solves share MeshGate, stop and sealed records. None checks RAM. Only sweeps check disk.
 
 | Start and source line | Setup, speed and tip consent today | Stop, restart and record |
 |---|---|---|
@@ -36,12 +36,18 @@ summary: "OpenFOAM stays the default. Offer SU2 wing runs only behind the same g
 | [Checkpoint API 585–664](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L585-L664) | No product caller. Recheck case, gate, files and consent | Cancel, child run. No live or speed check. |
 | [Setup smoke 326–346](../../src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs#L326-L346) | Cavity, checkMesh then icoFoam | Cancellable setup test only. |
 
-**Existing rules to reuse.** [Studio limits](../../src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs#L160-L168) are 6–30 kn, above 25 only with --experiment. Check water and angle when planning, including every sweep speed. The [tip rule](../../src/CfdWorkbench.Core/CfdRun/WingShapeRule.cs#L36-L75) includes sampling margin. Flag results beyond 0.3 mm. Beyond 3 mm require matching surface and distance by button or --squared-tip in mm. [Remeasure](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L396-L404) each structured wing.
+**Keep the limits.** [Studio](../../src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs#L160-L168) checks water, angle and every speed (6–30 kn, --experiment above 25). [Remeasure](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L396-L404) structured wings with [sampling margin](../../src/CfdWorkbench.Core/CfdRun/WingShapeRule.cs#L36-L75). Flag deviations above 0.3 mm. Above 3 mm require matching surface and distance by button or --squared-tip in mm.
 
-**SU2 work.** [Live setup](../../src/CfdWorkbench.Analysis/CfdRun/CfdRunSubstrateFactory.cs#L139-L147) checks the WSL2 survey. If the [latest OpenFOAM smoke test](../../src/CfdWorkbench.Core/SolverSetup/StepSelector.cs#L199-L212) passed in WSL, its registration must still match. No stored test also passes. Add live SU2 qualification even for cfd-run. Reuse [MeshGate](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L489-L545), [disk pauses](../../src/CfdWorkbench.Analysis/Studio/StudioSweepQueue.cs#L177-L187), [cancellation](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L904-L915) and [sealed records](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L955-L961). Write SU2 memory and disk estimates, rank cleanup, restart validation and mesh receipts.
+**Mesh.** Before any converted solve, explain orthogonality -nan, +0.35% volume and rank differences. Freeze the gated polyMesh. Verify conversion before atomic publication. Share MeshHash and PolyMeshHash across distinct solver keys. Remesh stale inputs.
 
-**New memory guard.** Show “Solve time unknown” before start. [Conversion](../proof/su2-wing-mesh/README.md#L277) took 444 s and 0.91 GB. [Eight ranks](../proof/su2-wing-run/README.md#L150) peaked at 31.5 GiB sampled, shared pages counted repeatedly. Estimate 6.7 KiB/node provisionally. Check host and guest before start and with exact nodes before conversion. Short or unknown means pause, change machine or cancel.
+**Budget.** Show “Solve time unknown”. [Conversion](../proof/su2-wing-mesh/README.md#L277) took 444 s and 0.91 GB. [Eight ranks](../proof/su2-wing-run/README.md#L150) peaked at 31.5 GiB sampled, counting shared pages repeatedly. Allow 6.7 KiB/node provisionally. Check host and guest RAM and disk before start and again at exact node count before conversion. Pause if short or unknown.
 
-**Three checks pending.** Explain orthogonality `-nan`, +0.35% volume and rank differences before any converted solve. Freeze the gated polyMesh, verify conversion, then publish atomically. Both records pin MeshHash and PolyMeshHash, with distinct solver keys. Reject swaps. Remesh stale or unproven inputs. Without the process reading the approved hash, show **mesh not proven**.
+**Security proposal.** Of [six slices](m3-one-mesh-slices.md), only 1 and offline work in 2–3 have clearance.
 
-**Security veto before code.** Propose only `/opt/cfdw/su2-8.5.0/bin/SU2_CFD` with wing.cfg via fixed MPI in the qualified distro. See [argv, checks and five slices](m3-one-mesh-slices.md). Every SU2 result says **forces compared with nothing** until M5 and **convergence not judged** until the CFD lens approves a rule. Never call a difference agreement.
+- **Install.** Pin Linux MPI archive and executable hashes for x64 and ARM64. Only root writes the install tree. Smoke-test one eight-rank solve per live distro.
+- **Each start.** Reject foreign folders and imported receipts. Rebuild wing.cfg from the local record. Match wing.su2 and any restart to recorded hashes.
+- **Evidence.** Launcher hashes before and after cannot prove what stock SU2 read. Keep **mesh not proven**.
+- **Identity.** Provision an unprivileged SU2 user and retest staging and stop. OpenFOAM still risks root access. Mounted Windows files remain exposed.
+- **HOME.** Create a fresh private directory outside the case every time.
+
+Every SU2 result says **forces compared with nothing** until M5 and **convergence not judged** until the CFD lens approves a rule. Never call a difference agreement.

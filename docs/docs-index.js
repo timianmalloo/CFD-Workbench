@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9a06f6adaaccf9f11ce25bec95a7d59efd411aca03432ee0a02a4c26ae055b76"
+      "sourceSha256": "6dffa2a78f27420e79d02a06a10c4a412a0d7339a7e031eccf40c909eefb48e6"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6112,10 +6112,10 @@ window.DOCS_INDEX = {
       "type": "design",
       "status": "proposed",
       "owner": "M3",
-      "phase": "Wave 9 · conditional review",
+      "phase": "Wave 9 · round 1d",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "OpenFOAM stays the default. Offer SU2 wing runs only behind the same guards, after the three conversion checks and Security review.",
+      "summary": "OpenFOAM stays the default. SU2 requires a qualified Linux build, an unprivileged launch and regenerated inputs. Stock SU2 results keep the mesh warning.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6157,7 +6157,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "74c0cbf12fd7b410719ed01f9a9d66ef54a7b12e4bd641024f891b728d112322"
+      "sourceSha256": "42dc654f99eeb66c2c2713889b447bfb1ae1c31f051edc7f054eb5b6f4424f95"
     },
     {
       "id": "design-m3-one-mesh-slices",
@@ -6166,10 +6166,10 @@ window.DOCS_INDEX = {
       "type": "design",
       "status": "proposed",
       "owner": "M3",
-      "phase": "Wave 9 · round 1c",
+      "phase": "Wave 9 · round 1d",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "Five red-first slices. Separate mesh-independent routing from conversion proof, solver qualification, process control and the offer at each entry.",
+      "summary": "Six red-first slices cover routing, conversion, results, Linux installation, controlled starts and offers. Security review remains open.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6197,10 +6197,18 @@ window.DOCS_INDEX = {
         {
           "to": "proof-su2-wing-run",
           "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-setup-resilience",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "001b48b093af4c291613a709452d1f0bbc4631fffba922b7c2712601f28eac5c"
+      "sourceSha256": "bfccd0c67f7844fb12463dc922ba786b36577993842d5310fc12c56f6913b1dc"
     },
     {
       "id": "design-next-cad-increment",
@@ -39544,5 +39552,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b8887be4f25bf8d0f0f4575528472668883556a446d66f2ec61c931234d41369"
+  "graphSha256": "1556bc18e435892f91634d92c6521e1fe01054427d90743d32ec5f59aac55453"
 };
